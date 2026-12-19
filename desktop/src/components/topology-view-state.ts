@@ -1,4 +1,4 @@
-import type { TopologyGraph } from "../types";
+import type { EstateSnapshot, TopologyGraph } from "../types";
 
 /** What happened to a run of items that are not drawn cards; the view maps it to `desktop.topology.counts`. */
 export type CountsKind = "folded" | "collapsed" | "unconnected" | "tiles" | "external" | "hidden";
@@ -104,4 +104,28 @@ export function resolveAggregateActivation(
     return { kind: "open-resource", resourceId: memberIds[0] };
   }
   return { kind: "toggle", expandedId: expandedId === nodeId ? undefined : nodeId };
+}
+
+// Open a readable example of the actual estate. This is a starting scope,
+// never a limit on what the user can select or how much the graph draws.
+export function startingGroup(estate: EstateSnapshot) {
+  const degree = new Map<string, number>();
+  for (const {sourceId, targetId} of estate.edges) {
+    degree.set(sourceId, (degree.get(sourceId) ?? 0) + 1);
+    degree.set(targetId, (degree.get(targetId) ?? 0) + 1);
+  }
+  let best: EstateSnapshot["resourceGroupSummaries"][number] | undefined;
+  let bestScore = -1;
+  for (const group of estate.resourceGroupSummaries) {
+    if (!group.resourceCount) continue;
+    const links = group.resourceIds.reduce((sum, id) => sum + (degree.get(id) ?? 0), 0);
+    // Prefer compact connected groups over dense hubs with hundreds of hosts.
+    const density = links / Math.max(12, group.resourceCount);
+    const score = links ? 1 + density / Math.max(1, group.resourceCount / 25) : 1 / group.resourceCount;
+    if (score > bestScore || (score === bestScore && best && group.id < best.id)) {
+      best = group;
+      bestScore = score;
+    }
+  }
+  return best;
 }

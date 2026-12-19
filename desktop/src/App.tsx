@@ -1,6 +1,10 @@
 import { WebsiteContext, useWebsiteCapture } from "./website-capture";
 import { collectionFeedback } from "./collection-feedback";
 import { CollectionDialog } from "./components/CollectionDialog";
+import {
+  WorkspaceSidebar,
+  WorkspaceSwitcher,
+} from "./components/WorkspaceSwitcher";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { readPreference, writePreference } from "./preferences";
 import {
@@ -14,23 +18,15 @@ import {
   useState,
 } from "react";
 import {
+  Building2,
+  CalendarDays,
   ChevronDown,
-  Compass,
+  Database,
   FolderSearch2,
-  Globe,
-  History,
-  Layers,
-  LayoutDashboard,
   LoaderCircle,
-  type LucideIcon,
-  PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
   Search,
   Settings,
-  ShieldAlert,
-  Tags,
-  Upload,
 } from "lucide-react";
 import {
   cancelCollect,
@@ -70,10 +66,16 @@ import type {
   ThemePreference,
   ViewId,
 } from "./types";
-import { dayMonthTime, errorMessage, fill, snapshotStatusLabel } from "./format";
+import {
+  dayMonthTime,
+  dayMonthYear,
+  errorMessage,
+  fill,
+  snapshotStatusLabel,
+} from "./format";
 import { installLabels, useLabels, type Labels } from "./labels";
 import { matchesResourceSearch, useResourceTypeMap } from "./estate-lookups";
-import { ErrorStrip, EstateTabs } from "./components/view-chrome";
+import { ErrorStrip } from "./components/view-chrome";
 
 const TopologyView = lazy(() =>
   import("./components/TopologyView").then((module) => ({
@@ -89,29 +91,8 @@ function readUiScale(): number {
   return UI_SCALES.includes(stored as (typeof UI_SCALES)[number]) ? stored : 1;
 }
 
-/**
- * The side-nav entries; labels come from `desktop.nav` under the same ids.
- * Navigation uses one outline icon set. Azure artwork stays in the workspace,
- * where it identifies real subscriptions, groups and resources.
- */
-const views: Array<{ id: Exclude<ViewId, "settings">; icon: LucideIcon }> = [
-  { id: "overview", icon: LayoutDashboard },
-  { id: "estate", icon: Layers },
-  { id: "topology", icon: Compass },
-  { id: "regions", icon: Globe },
-  { id: "findings", icon: ShieldAlert },
-  { id: "governance", icon: Tags },
-  { id: "history", icon: History },
-  { id: "exports", icon: Upload },
-];
-
-/** Query results is Estate's second tab, so the rail lights Estate for it. */
-function railSection(view: ViewId): ViewId {
-  return view === "inventory" ? "estate" : view;
-}
-
 function readThemePreference(): ThemePreference {
-  const stored = readPreference<string>("theme", "system");
+  const stored = readPreference<string>("theme", "dark");
   return stored === "light" || stored === "dark" ? stored : "system";
 }
 
@@ -149,7 +130,7 @@ function frameLabel(
 
 export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
-    readPreference("sidebar-collapsed", false),
+    readPreference("sidebar-collapsed", true),
   );
   function toggleSidebar() {
     setSidebarCollapsed((current) => {
@@ -167,7 +148,10 @@ export default function App() {
     setUiScale((current) => {
       if (direction === 0) return 1;
       const index = UI_SCALES.indexOf(current as (typeof UI_SCALES)[number]);
-      const next = UI_SCALES[Math.min(UI_SCALES.length - 1, Math.max(0, index + direction))];
+      const next =
+        UI_SCALES[
+          Math.min(UI_SCALES.length - 1, Math.max(0, index + direction))
+        ];
       return next ?? 1;
     });
   }
@@ -312,7 +296,11 @@ export default function App() {
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
-      if (!(event.metaKey || event.ctrlKey)) return;
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        document.querySelector("dialog[open]")
+      )
+        return;
       if (event.key.toLowerCase() === "k") {
         event.preventDefault();
         searchRef.current?.focus();
@@ -351,11 +339,13 @@ export default function App() {
   const searchMatches = useMemo(() => {
     const value = search.trim().toLowerCase();
     if (!estate || !value) return [];
-    return estate.resources
-      .filter((resource) =>
-        matchesResourceSearch(resource, value, estate.azureMetadata),
-      )
-      .slice(0, 8);
+    const matches = [];
+    for (const resource of estate.resources) {
+      if (matchesResourceSearch(resource, value, estate.azureMetadata))
+        matches.push(resource);
+      if (matches.length === 8) break;
+    }
+    return matches;
   }, [estate, search]);
   const shortcutLabel = navigator.platform.toLowerCase().includes("mac")
     ? shell.shortcut_mac
@@ -387,6 +377,7 @@ export default function App() {
       event.preventDefault();
       chooseSearchResult(activeSearchIndex);
     } else if (event.key === "Escape") {
+      event.stopPropagation();
       setSearchOpen(false);
     }
   }
@@ -475,11 +466,16 @@ export default function App() {
       await loadSnapshot(result.snapshotId);
       setCollectionMessage(
         [
-          fill(result.status === "warnings" ? shell.collected_warnings : shell.collected, {
-            rows: result.rowsIngested.toLocaleString(),
-            status: result.status,
-            failed: result.queriesFailed,
-          }),
+          fill(
+            result.status === "warnings"
+              ? shell.collected_warnings
+              : shell.collected,
+            {
+              rows: result.rowsIngested.toLocaleString(),
+              status: result.status,
+              failed: result.queriesFailed,
+            },
+          ),
           result.screenshots
             ? (result.screenshots.error ??
               (result.screenshots.cancelled
@@ -567,151 +563,103 @@ export default function App() {
     dispatchNavigation({ type: "back" });
   }, []);
 
+  const overview =
+    view === "overview" && !!estate && !!bootstrap && !selectedResource;
+  const floating = overview || sidebarCollapsed;
+  const workspaceNavigation = {
+    section: view === "inventory" ? ("estate" as const) : view,
+    highFindings,
+    onSelect: (id: ViewId) => {
+      if (overview && id === "overview") {
+        document.querySelector(".overview-workspace")?.scrollTo({ top: 0 });
+      } else openSection(id);
+    },
+  };
+  const tenantName =
+    bootstrap?.tenants.find(
+      (tenant) => tenant.tenantId === bootstrap.activeTenantId,
+    )?.name ?? settingsWords.tenant;
+  const previousFrame = navigation.history.at(-1);
+  const previousLabel = frameLabel(previousFrame, nav, estate);
+
+  const commandActions = (
+    <div className="commandbar-actions">
+      <button
+        className="quiet-button"
+        disabled={websites.blocked || settingsDirty}
+        onClick={handleDatabase}
+        title={bootstrap?.databasePath}
+      >
+        <FolderSearch2 size={15} />
+        {shell.open_data}
+      </button>
+      <button
+        className="collect-button"
+        onClick={() => setCollectionOpen(true)}
+        aria-haspopup="dialog"
+        disabled={!bootstrap || settingsDirty}
+        title={
+          bootstrap?.hasCredentials
+            ? `${shell.collect_hint} ${websiteWords.collect_note}`
+            : fill(shell.configure_credentials, {
+                path: bootstrap?.configPath ?? "azdocs.toml",
+              })
+        }
+      >
+        {collecting || websites.busy ? (
+          <LoaderCircle className="spin" size={15} />
+        ) : (
+          <RefreshCw size={15} />
+        )}
+        {collecting
+          ? shell.collecting
+          : websites.busy
+            ? websiteWords.states.running
+            : shell.collect}
+      </button>
+    </div>
+  );
+
   return (
     <WebsiteContext.Provider value={websites}>
-      <div className="app-shell">
-        <div
-          className={
-            sidebarCollapsed ? "app-body sidebar-collapsed" : "app-body"
-          }
-        >
-          {/* The whole rail moves the window: "deep" makes every descendant a
-              drag handle, and Tauri still lets buttons take their clicks. */}
-          <nav
-            className="side-nav"
-            id="primary-navigation"
-            aria-label={shell.primary_navigation}
-            data-tauri-drag-region="deep"
-          >
-            <div className="sidebar-brand">
-              <div className="brand-product" role="img" aria-label="azdocs">
-                <span className="brand-mark" aria-hidden="true" />
-                <span className="brand-copy" aria-hidden="true">
-                  <strong>azdocs</strong>
-                  <small>{shell.tagline}</small>
-                </span>
-              </div>
-            </div>
-            <div className="nav-list">
-              {views.map((item) => {
-                const Icon = item.icon;
-                const badge =
-                  item.id === "findings" && highFindings > 0
-                    ? highFindings
-                    : undefined;
-                return (
-                  <button
-                    key={item.id}
-                    className={railSection(view) === item.id ? "nav-row active" : "nav-row"}
-                    onClick={() => openSection(item.id)}
-                    aria-current={railSection(view) === item.id ? "page" : undefined}
-                    title={
-                      badge
-                        ? `${nav[item.id]} · ${fill(nav.high_findings_badge, { count: badge })}`
-                        : nav[item.id]
-                    }
-                    aria-label={
-                      badge
-                        ? `${nav[item.id]} · ${fill(nav.high_findings_badge, { count: badge })}`
-                        : nav[item.id]
-                    }
-                  >
-                    <Icon size={18} aria-hidden="true" />
-                    <span>{nav[item.id]}</span>
-                    {badge ? <span className="nav-badge">{badge}</span> : null}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="nav-spacer" />
-            <div className="sidebar-footer">
-              <button
-                className={view === "settings" ? "nav-row active" : "nav-row"}
-                onClick={() => openSection("settings")}
-                aria-current={view === "settings" ? "page" : undefined}
-                title={nav.settings}
-                aria-label={nav.settings}
-              >
-                <Settings size={18} aria-hidden="true" />
-                <span>{nav.settings}</span>
-              </button>
-            </div>
-          </nav>
-
+      <div
+        className="app-shell atlas-shell"
+        data-view={selectedResource ? "record" : view}
+        data-overview={overview}
+      >
+        <div className={floating ? "app-body" : "app-body pinned"}>
+          {!floating && (
+            <WorkspaceSidebar {...workspaceNavigation} onHide={toggleSidebar} />
+          )}
           <div className="app-main">
             <header className="commandbar" data-tauri-drag-region>
-              <button
-                className="icon-button sidebar-toggle"
-                onClick={toggleSidebar}
-                aria-expanded={!sidebarCollapsed}
-                aria-controls="primary-navigation"
-                aria-label={
-                  sidebarCollapsed
-                    ? overviewWords.dashboard.expand_sidebar
-                    : overviewWords.dashboard.collapse_sidebar
-                }
-                title={
-                  sidebarCollapsed
-                    ? overviewWords.dashboard.expand_sidebar
-                    : overviewWords.dashboard.collapse_sidebar
-                }
+              <div className="workspace-launcher" data-tauri-drag-region>
+                <strong
+                  className="app-brand"
+                  data-tauri-drag-region="deep"
+                  aria-label="azdocs"
+                  role="img"
+                >
+                  <span className="brand-mark" aria-hidden="true" />
+                  <span>azdocs</span>
+                </strong>
+                <WorkspaceSwitcher
+                  {...workspaceNavigation}
+                  pinned={!floating}
+                  onToggleSidebar={overview ? undefined : toggleSidebar}
+                  onShortcuts={() => setShortcutsOpen(true)}
+                >
+                  {commandActions}
+                </WorkspaceSwitcher>
+              </div>
+              <div
+                className={search ? "global-search has-value" : "global-search"}
               >
-                {sidebarCollapsed ? (
-                  <PanelLeftOpen size={18} />
-                ) : (
-                  <PanelLeftClose size={18} />
-                )}
-              </button>
-              <label className="snapshot-control tenant-control">
-                <span>{settingsWords.tenant}</span>
-                <select
-                  value={bootstrap?.activeTenantId ?? ""}
-                  disabled={loading || websites.blocked || settingsDirty}
-                  onChange={(event) => void handleTenant(event.target.value)}
-                  aria-label={settingsWords.select_tenant}
-                >
-                  <option value="" disabled>
-                    {settingsWords.select_tenant}
-                  </option>
-                  {bootstrap?.tenants.map((tenant) => (
-                    <option key={tenant.tenantId} value={tenant.tenantId}>
-                      {tenant.name}
-                      {tenant.configured
-                        ? ""
-                        : ` · ${settingsWords.tenant_offline}`}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={14} aria-hidden="true" />
-              </label>
-              <label className="snapshot-control">
-                <span>{shell.snapshot}</span>
-                <select
-                  value={estate?.id ?? ""}
-                  onChange={(event) => void loadSnapshot(event.target.value)}
-                  disabled={
-                    !bootstrap?.snapshots.length ||
-                    loading ||
-                    websites.blocked ||
-                    settingsDirty
-                  }
-                  aria-label={shell.snapshot_picker}
-                >
-                  {bootstrap?.snapshots.map((snapshot) => (
-                    <option key={snapshot.id} value={snapshot.id}>
-                      {fill(shell.snapshot_option, {
-                        date: dayMonthTime(snapshot.createdAt),
-                        count: snapshot.resources,
-                      })}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={14} aria-hidden="true" />
-              </label>
-              <div className="global-search">
-                <Search size={15} aria-hidden="true" />
+                <Search size={17} aria-hidden="true" />
                 <input
                   ref={searchRef}
+                  type="search"
+                  onBlur={() => setSearchOpen(false)}
                   disabled={settingsDirty}
                   value={search}
                   onChange={(event) => {
@@ -725,7 +673,7 @@ export default function App() {
                   aria-label={shell.search_aria}
                   role="combobox"
                   aria-autocomplete="list"
-                  aria-expanded={searchOpen && searchMatches.length > 0}
+                  aria-expanded={searchOpen && Boolean(search)}
                   aria-controls="global-resource-results"
                   aria-activedescendant={
                     searchOpen && searchMatches.length > 0
@@ -749,7 +697,9 @@ export default function App() {
                           id={`global-resource-result-${index}`}
                           role="option"
                           aria-selected={index === activeSearchIndex}
-                          className={index === activeSearchIndex ? "active" : ""}
+                          className={
+                            index === activeSearchIndex ? "active" : ""
+                          }
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => chooseSearchResult(index)}
                         >
@@ -770,54 +720,83 @@ export default function App() {
                   </div>
                 ) : null}
               </div>
-              {!isTauri ? (
-                <em className="preview-badge">{shell.preview_badge}</em>
-              ) : null}
-              <div className="commandbar-actions">
+              <div className="snapshot-tools" data-tauri-drag-region>
+                <label className="tenant-control" title={tenantName}>
+                  <Building2 aria-hidden="true" size={16} />
+                  <span>{tenantName}</span>
+                  <select
+                    value={bootstrap?.activeTenantId ?? ""}
+                    disabled={loading || websites.blocked || settingsDirty}
+                    onChange={(event) => void handleTenant(event.target.value)}
+                    aria-label={settingsWords.select_tenant}
+                  >
+                    <option value="" disabled>
+                      {settingsWords.select_tenant}
+                    </option>
+                    {bootstrap?.tenants.map((tenant) => (
+                      <option key={tenant.tenantId} value={tenant.tenantId}>
+                        {tenant.name}
+                        {tenant.configured
+                          ? ""
+                          : ` · ${settingsWords.tenant_offline}`}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </label>
+                <label className="snapshot-control">
+                  <CalendarDays size={17} aria-hidden="true" />
+                  <span className="sr-only">{shell.snapshot}</span>
+                  <span>
+                    {estate ? dayMonthYear(estate.createdAt) : shell.snapshot}
+                  </span>
+                  <select
+                    value={estate?.id ?? ""}
+                    onChange={(event) => void loadSnapshot(event.target.value)}
+                    disabled={
+                      !bootstrap?.snapshots.length ||
+                      loading ||
+                      websites.blocked ||
+                      settingsDirty
+                    }
+                    aria-label={shell.snapshot_picker}
+                  >
+                    {bootstrap?.snapshots.map((snapshot) => (
+                      <option key={snapshot.id} value={snapshot.id}>
+                        {fill(shell.snapshot_option, {
+                          date: dayMonthTime(snapshot.createdAt),
+                          count: snapshot.resources,
+                        })}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </label>
                 <button
-                  className="quiet-button"
-                  disabled={websites.blocked}
-                  onClick={handleDatabase}
-                  title={bootstrap?.databasePath}
+                  className="settings-trigger"
+                  aria-label={nav.settings}
+                  aria-current={view === "settings" ? "page" : undefined}
+                  title={nav.settings}
+                  onClick={() => openSection("settings")}
                 >
-                  <FolderSearch2 size={15} />
-                  {shell.open_data}
-                </button>
-                <button
-                  className="collect-button"
-                  onClick={() => setCollectionOpen(true)}
-                  aria-haspopup="dialog"
-                  disabled={!bootstrap}
-                  title={
-                    bootstrap?.hasCredentials
-                      ? `${shell.collect_hint} ${websiteWords.collect_note}`
-                      : fill(shell.configure_credentials, {
-                          path: bootstrap?.configPath ?? "azdocs.toml",
-                        })
-                  }
-                >
-                  {collecting || websites.busy ? (
-                    <LoaderCircle className="spin" size={15} />
-                  ) : (
-                    <RefreshCw size={15} />
-                  )}
-                  {collecting
-                    ? shell.collecting
-                    : websites.busy
-                      ? websiteWords.states.running
-                      : shell.collect}
+                  <Settings size={18} aria-hidden="true" />
                 </button>
               </div>
             </header>
 
             <main
               className={
-                view === "topology" ? "workspace workspace-topology" : "workspace"
+                view === "topology"
+                  ? "workspace workspace-topology"
+                  : "workspace"
               }
             >
               {collecting && !collectionOpen && collectionMessage ? (
                 <div className="collection-strip" role="status">
-                  <LoaderCircle className={collecting ? "spin" : ""} size={15} />
+                  <LoaderCircle
+                    className={collecting ? "spin" : ""}
+                    size={15}
+                  />
                   <span>{collectionMessage}</span>
                   <button
                     className="quiet-button"
@@ -828,7 +807,10 @@ export default function App() {
                 </div>
               ) : null}
               {error ? (
-                <ErrorStrip message={error} onDismiss={() => setError(undefined)} />
+                <ErrorStrip
+                  message={error}
+                  onDismiss={() => setError(undefined)}
+                />
               ) : null}
 
               {navigation.result &&
@@ -836,7 +818,9 @@ export default function App() {
               !selectedResource ? (
                 <div className="dashboard-result-scope">
                   <button className="quiet-button" onClick={navigateBack}>
-                    {overviewWords.dashboard.back}
+                    {previousFrame?.section === "overview"
+                      ? overviewWords.dashboard.back
+                      : fill(nav.back_to, { target: previousLabel })}
                   </button>
                   <span>
                     {fill(overviewWords.dashboard.filter, {
@@ -845,7 +829,9 @@ export default function App() {
                   </span>
                   <button
                     className="quiet-button"
-                    onClick={() => dispatchNavigation({ type: "clear-results" })}
+                    onClick={() =>
+                      dispatchNavigation({ type: "clear-results" })
+                    }
                   >
                     {overviewWords.dashboard.clear_filter}
                   </button>
@@ -878,6 +864,7 @@ export default function App() {
                 <>
                   {view === "overview" && bootstrap && !selectedResource ? (
                     <OverviewView
+                      key={estate.id}
                       bootstrap={bootstrap}
                       estate={estate}
                       comparison={comparison}
@@ -888,16 +875,23 @@ export default function App() {
                       onOpenRegions={() => openSection("regions")}
                     />
                   ) : null}
-                  {(view === "estate" || view === "inventory") && !selectedResource ? (
-                    <EstateTabs active={view} onSelect={openSection} />
-                  ) : null}
-                  {view === "estate" && !selectedResource ? (
+                  {view === "estate" ? (
                     <EstateExplorer
+                      key={estate.id}
                       estate={estate}
+                      hidden={!!selectedResource}
+                      onChangeView={openSection}
                       search={search}
                       scope={scope}
                       dashboardFilter={navigation.result?.filter}
                       onScopeChange={setScope}
+                      onOpenGroup={(groupId) =>
+                        navigateRelationships({
+                          ...navigation.relationships,
+                          location: { kind: "group", groupId },
+                          expandedAggregateId: undefined,
+                        })
+                      }
                       onSelectResource={openResource}
                     />
                   ) : null}
@@ -911,16 +905,14 @@ export default function App() {
                         backLabel={
                           navigation.history.length > 0
                             ? fill(nav.back_to, {
-                                target: frameLabel(
-                                  navigation.history.at(-1),
-                                  nav,
-                                  estate,
-                                ),
+                                target: previousLabel,
                               })
                             : undefined
                         }
                         onBack={
-                          navigation.history.length > 0 ? navigateBack : undefined
+                          navigation.history.length > 0
+                            ? navigateBack
+                            : undefined
                         }
                         onNavigate={navigateRelationships}
                         onWorkspaceChange={updateRelationships}
@@ -936,6 +928,7 @@ export default function App() {
                   ) : null}
                   {view === "inventory" && !selectedResource ? (
                     <InventoryView
+                      onChangeView={openSection}
                       estate={estate}
                       search={search}
                       dashboardFilter={navigation.result?.filter}
@@ -943,6 +936,7 @@ export default function App() {
                   ) : null}
                   {view === "findings" && !selectedResource ? (
                     <FindingsView
+                      key={estate.id}
                       estate={estate}
                       search={search}
                       dashboardFilter={navigation.result?.filter}
@@ -951,13 +945,11 @@ export default function App() {
                   ) : null}
                   {view === "governance" && bootstrap && !selectedResource ? (
                     <GovernanceView
+                      key={estate.id}
                       estate={estate}
                       requiredTags={bootstrap.requiredTags}
-                      onOpenFindings={(destination) =>
-                        destination
-                          ? openDashboardResults(destination)
-                          : openSection("findings")
-                      }
+                      onOpenResource={openResource}
+                      onOpenResults={openDashboardResults}
                     />
                   ) : null}
                   {view === "history" && bootstrap && !selectedResource ? (
@@ -965,6 +957,9 @@ export default function App() {
                       bootstrap={bootstrap}
                       estate={estate}
                       previousComparison={comparison}
+                      onClearResults={() =>
+                        dispatchNavigation({ type: "clear-results" })
+                      }
                       onLoadSnapshot={(id) => void loadSnapshot(id)}
                       dashboardFilter={navigation.result?.filter}
                       onOpenResource={openResource}
@@ -986,11 +981,7 @@ export default function App() {
                         type={resourceTypeMap.get(selectedResource.azureType)}
                         estate={estate}
                         backLabel={fill(nav.back_to, {
-                          target: frameLabel(
-                            navigation.history.at(-1),
-                            nav,
-                            estate,
-                          ),
+                          target: previousLabel,
                         })}
                         onBack={navigateBack}
                         onSelectResource={openResource}
@@ -1016,11 +1007,14 @@ export default function App() {
           <span className={`status-dot ${estate?.status ?? "unknown"}`} />
           <span>
             {estate
-              ? (estate.status === "warnings" ? snapshotStatusLabel(estate.status) : fill(shell.status_snapshot, { status: estate.status }))
+              ? estate.status === "warnings"
+                ? snapshotStatusLabel(estate.status)
+                : fill(shell.status_snapshot, { status: estate.status })
               : shell.status_none}
           </span>
           <span className="status-divider" />
-          <span className="mono">
+          <Database size={13} aria-hidden="true" />
+          <span className="mono status-path" title={bootstrap?.databasePath}>
             {bootstrap?.databasePath ?? shell.status_resolving}
           </span>
           {bootstrap ? (
@@ -1032,6 +1026,7 @@ export default function App() {
             </>
           ) : null}
           <span className="status-spacer" />
+          {!isTauri && <em className="preview-badge">{shell.preview_badge}</em>}
           <span>
             {(selectedResource ?? relationshipResource)
               ? fill(shell.status_selection, {
@@ -1117,6 +1112,7 @@ function EmptyWorkspace({
   const { shell, settings } = useLabels().desktop;
   return (
     <div className="empty-workspace">
+      <Database size={36} aria-hidden="true" />
       <h1>{shell.empty_title}</h1>
       <p>{shell.empty_detail}</p>
       <div>

@@ -1,0 +1,674 @@
+//! Stored query rows are fetched on demand. Only one result set is retained.
+use crate::{
+    components::*,
+    data::Estate,
+    theme::{palette, words},
+};
+use azdocs::{
+    labels::fill,
+    model::rows::{cell_to_string, columns},
+};
+use gpui_kit::{
+    assets::IconName,
+    component::{
+        Icon, Sizable,
+        button::{Button, ButtonVariants},
+        h_flex,
+        input::{InputEvent, InputState},
+        scroll::ScrollableElement,
+        v_flex,
+    },
+    prelude::FluentBuilder,
+    *,
+};
+use serde_json::Value;
+use std::sync::Arc;
+
+mod evidence;
+pub(crate) use evidence::collected;
+
+pub(crate) struct QueryResource(pub String);
+impl EventEmitter<QueryResource> for Queries {}
+
+#[derive(Default)]
+struct IndexedRows {
+    rows: Vec<Value>,
+    columns: Vec<String>,
+    search: Vec<String>,
+}
+
+impl IndexedRows {
+    fn new(rows: Vec<Value>) -> Self {
+        Self {
+            columns: columns(&rows),
+            search: rows
+                .iter()
+                .map(|row| row.to_string().to_lowercase())
+                .collect(),
+            rows,
+        }
+    }
+
+    fn matching(&self, query: &str) -> Vec<usize> {
+        if query.is_empty() {
+            return (0..self.rows.len()).collect();
+        }
+        self.search
+            .iter()
+            .enumerate()
+            .filter_map(|(ix, text)| text.contains(query).then_some(ix))
+            .collect()
+    }
+}
+
+pub(crate) struct QueryHistory {
+    current: Option<String>,
+    evidence: bool,
+    search: SharedString,
+    summaries: bool,
+    selected: Option<usize>,
+    scroll: Point<Pixels>,
+}
+
+pub(crate) struct Queries {
+    restoring: Option<QueryHistory>,
+    estate: Arc<Estate>,
+    current: Option<String>,
+    evidence: bool,
+    search: Entity<InputState>,
+    indexed: Arc<IndexedRows>,
+    filtering: Option<Task<()>>,
+    summaries: bool,
+    summary_view: Option<Entity<evidence::Evidence>>,
+    visible: Vec<usize>,
+    selected: Option<usize>,
+    load: Option<Task<()>>,
+    error: Option<String>,
+    scroll: UniformListScrollHandle,
+    _changes: Subscription,
+}
+
+impl Queries {
+    pub fn new(estate: Arc<Estate>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let placeholder = words(cx).desktop.estate.query_search.clone();
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
+        let changes = cx.subscribe(&search, |s, _, e, cx| {
+            if matches!(e, InputEvent::Change) {
+                s.restoring = None;
+                s.filter(cx);
+            }
+        });
+        Self {
+            estate,
+            restoring: None,
+            current: None,
+            evidence: false,
+            search,
+            indexed: Default::default(),
+            filtering: None,
+            summaries: false,
+            summary_view: None,
+            visible: vec![],
+            selected: None,
+            load: None,
+            error: None,
+            scroll: UniformListScrollHandle::new(),
+            _changes: changes,
+        }
+    }
+    pub(crate) fn history(&self, cx: &App) -> QueryHistory {
+        QueryHistory {
+            current: self.current.clone(),
+            evidence: self.evidence,
+            search: self.search.read(cx).value(),
+            summaries: self.summaries,
+            selected: self.selected,
+            scroll: self.scroll.0.borrow().base_handle.offset(),
+        }
+    }
+    pub(crate) fn restore(
+        &mut self,
+        history: QueryHistory,
+        win: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.search
+            .update(cx, |v, cx| v.set_value(history.search.clone(), win, cx));
+        let changed = self.current != history.current;
+        if changed && let Some(name) = &history.current {
+            self.fetch(name.clone(), cx);
+        }
+        self.evidence = history.evidence;
+        self.summaries = history.summaries;
+        self.restoring = Some(history);
+        if self.load.is_none() {
+            self.filter(cx);
+        }
+        cx.notify();
+    }
+    pub fn activate(&mut self, cx: &mut Context<Self>) {
+        if self.current.is_none()
+            && let Some(name) = self.estate.inventory.values().flatten().next()
+        {
+            self.fetch(name.clone(), cx);
+        }
+    }
+    fn fetch(&mut self, name: String, cx: &mut Context<Self>) {
+        self.restoring = None;
+        self.current = Some(name.clone());
+        self.error = None;
+        self.selected = None;
+        self.filtering = None;
+        self.summaries = false;
+        self.indexed = Default::default();
+        self.visible.clear();
+        let estate = self.estate.clone();
+        let job = cx.background_spawn(async move { estate.query(&name).map(IndexedRows::new) });
+        self.load = Some(cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |s, cx| {
+                s.load = None;
+                match result {
+                    Ok(rows) => {
+                        s.indexed = Arc::new(rows);
+                        s.filter(cx);
+                    }
+                    Err(error) => s.error = Some(error.to_string()),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+    fn filter(&mut self, cx: &mut Context<Self>) {
+        let q = self.search.read(cx).value().trim().to_lowercase();
+        // Dropping the previous foreground task detaches its result even if the
+        // worker has already started scanning a previous table or search.
+        self.filtering = None;
+        if self.indexed.rows.len() <= 512 || q.is_empty() {
+            self.show(self.indexed.matching(&q), cx);
+            return;
+        }
+        let indexed = self.indexed.clone();
+        let job = cx.background_spawn(async move { indexed.matching(&q) });
+        self.filtering = Some(cx.spawn(async move |this, cx| {
+            let visible = job.await;
+            let _ = this.update(cx, |s, cx| {
+                s.filtering = None;
+                s.show(visible, cx);
+            });
+        }));
+    }
+
+    fn show(&mut self, visible: Vec<usize>, cx: &mut Context<Self>) {
+        self.visible = visible;
+        if let Some(history) = self.restoring.take() {
+            self.selected = history.selected.filter(|ix| self.visible.contains(ix));
+            let mut scroll = self.scroll.0.borrow_mut();
+            scroll.deferred_scroll_to_item = None;
+            scroll.base_handle.set_offset(history.scroll);
+        } else {
+            self.selected = None;
+            self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        }
+        cx.notify();
+    }
+}
+impl Render for Queries {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let w = &words(cx).desktop;
+        let p = palette(cx);
+        let mut root = v_flex().flex_1().min_w_0();
+        let t = &w.inventory;
+        let estate = &self.estate;
+        let tabs = h_flex()
+            .p_1()
+            .bg(p.canvas)
+            .rounded_lg()
+            .child(
+                Button::new("back-resources")
+                    .ghost()
+                    .small()
+                    .flex_1()
+                    .icon(Icon::new(IconName::Layers))
+                    .label(w.estate.tab_resources.clone())
+                    .on_click(|_, win, cx| win.dispatch_action(Box::new(crate::ShowEstate), cx)),
+            )
+            .child(
+                choice("query-results", true, cx)
+                    .small()
+                    .flex_1()
+                    .label(w.nav.inventory.clone()),
+            );
+        let mut side = v_flex()
+            .w(px(284.))
+            .flex_none()
+            .bg(p.panel)
+            .border_r_1()
+            .border_color(p.line)
+            .child(section(cx).child(tabs))
+            .child(
+                div().px_3().pt_3().child(
+                    choice("summaries", self.summaries, cx)
+                        .w_full()
+                        .label(t.summaries.clone())
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.summaries ^= true;
+                            if s.summaries && s.summary_view.is_none() {
+                                s.summary_view =
+                                    Some(cx.new(|cx| {
+                                        evidence::Evidence::new(s.estate.clone(), None, cx)
+                                    }));
+                            }
+                            cx.notify()
+                        })),
+                ),
+            );
+        if self.summaries
+            && let Some(view) = &self.summary_view
+        {
+            root = root.child(
+                div()
+                    .id("summary-scroll")
+                    .flex_1()
+                    .overflow_y_scrollbar()
+                    .child(view.clone()),
+            );
+        }
+        let Some((current, category, names)) = self.current.as_ref().and_then(|current| {
+            estate
+                .inventory
+                .iter()
+                .find(|(_, v)| v.contains(current))
+                .map(|(k, v)| (current, k, v))
+        }) else {
+            return h_flex()
+                .items_stretch()
+                .flex_1()
+                .min_w_0()
+                .child(side)
+                .child(root.when(!self.summaries, |v| {
+                    v.child(empty(&t.empty_title, &t.empty_detail, cx))
+                }));
+        };
+        let mut cats = v_flex().p_3().gap_1().child(
+            h_flex()
+                .p_2()
+                .justify_between()
+                .child(caption(&w.estate.query_categories, cx))
+                .child(count(estate.inventory.len(), cx)),
+        );
+        for (i, (key, values)) in estate.inventory.iter().enumerate() {
+            let Some(name) = values.first().cloned() else {
+                continue;
+            };
+            let color = p.kinds[i % p.kinds.len()];
+            cats = cats.child(
+                choice(
+                    ("query-category", i),
+                    !self.summaries && key == category,
+                    cx,
+                )
+                .h_10()
+                .w_full()
+                .child(
+                    h_flex()
+                        .w_full()
+                        .gap_2()
+                        .child(dot(color))
+                        .child(div().flex_1().child(humanize(key)))
+                        .child(count(values.len(), cx)),
+                )
+                .on_click(cx.listener(move |s, _, _, cx| s.fetch(name.clone(), cx))),
+            );
+        }
+        side = side
+            .child(
+                div()
+                    .id("query-categories")
+                    .flex_1()
+                    .overflow_y_scrollbar()
+                    .child(cats),
+            )
+            .child(div().p_4().text_xs().text_color(p.secondary).child(fill(
+                &t.collected_value,
+                &[
+                    (
+                        "inventory",
+                        &estate.inventory.values().map(Vec::len).sum::<usize>(),
+                    ),
+                    ("total", &estate.runs.len()),
+                ],
+            )));
+        if self.summaries {
+            return h_flex()
+                .items_stretch()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .child(side)
+                .child(root);
+        }
+        let option = |name: &str| {
+            let label = name.replace('_', " ");
+            if let Some(n) = estate
+                .runs
+                .iter()
+                .find(|r| r.query_name == name)
+                .and_then(|r| r.row_count)
+            {
+                let rows = fill(t.row_count.pick(n as usize), &[("count", &n)]);
+                fill(&t.query_option, &[("name", &label), ("rows", &rows)])
+            } else {
+                label
+            }
+        };
+        let options = names
+            .iter()
+            .map(|name| (option(name), name.clone(), name == current))
+            .collect();
+        root = root
+            .p_5()
+            .gap_3()
+            .child(
+                h_flex()
+                    .gap_3()
+                    .child(caption(&t.table, cx))
+                    .child(picker(
+                        Button::new("query").max_w(px(285.)).label(option(current)),
+                        options,
+                        cx.processor(|s, name, _, cx| s.fetch(name, cx)),
+                    ))
+                    .child(div().flex_1().min_w_0().child(search(
+                        "row-search",
+                        &self.search,
+                        &w.estate.query_search,
+                    )))
+                    .child(div().text_xs().text_color(p.secondary).child(fill(
+                        &t.position,
+                        &[
+                            (
+                                "index",
+                                &(names.iter().position(|n| n == current).unwrap_or_default() + 1),
+                            ),
+                            ("total", &names.len()),
+                            ("category", category),
+                        ],
+                    ))),
+            )
+            .when_some(estate.descriptions.get(current), |v, text| {
+                v.child(div().text_sm().text_color(p.secondary).child(text.clone()))
+            })
+            .child(
+                h_flex().child(
+                    Button::new("provenance")
+                        .small()
+                        .ghost()
+                        .icon(Icon::new(if self.evidence {
+                            IconName::ChevronDown
+                        } else {
+                            IconName::ChevronRight
+                        }))
+                        .label(t.provenance.clone())
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.evidence ^= true;
+                            cx.notify()
+                        })),
+                ),
+            );
+        let wrap = |body: Div| {
+            h_flex()
+                .items_stretch()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .child(side)
+                .child(body)
+        };
+        if self.load.is_some() {
+            return wrap(root.child(empty(&w.inventory.reading, "", cx)));
+        }
+        if let Some(error) = &self.error {
+            return wrap(root.child(empty(&w.errors.generic, error, cx)));
+        }
+        if self.evidence {
+            let mut details = v_flex().p_5().gap_3().child(caption(current, cx));
+            if let Some(run) = self.estate.runs.iter().find(|r| r.query_name == *current) {
+                if let (Some(rows), Some(ms)) = (run.row_count, run.duration_ms) {
+                    details =
+                        details.child(fill(&w.history.run_detail, &[("rows", &rows), ("ms", &ms)]));
+                }
+                if let Some(err) = &run.error {
+                    details = details.child(div().text_color(p.danger).child(err.clone()));
+                }
+                if let Some(value) = &run.provenance {
+                    details = details.child(field(
+                        &w.inventory.provenance,
+                        &serde_json::to_string_pretty(value).unwrap_or_default(),
+                        cx,
+                    ));
+                } else {
+                    details = details.child(w.inventory.provenance_missing.clone());
+                }
+            } else {
+                details = details.child(w.inventory.provenance_missing.clone());
+            }
+            return wrap(
+                root.child(
+                    div()
+                        .id("query-evidence")
+                        .flex_1()
+                        .bg(p.panel)
+                        .overflow_y_scrollbar()
+                        .child(reveal("show-query", details)),
+                ),
+            );
+        }
+        if let Some(error) = estate
+            .runs
+            .iter()
+            .find(|r| &r.query_name == current)
+            .and_then(|r| r.error.as_deref())
+        {
+            root = root.child(
+                div()
+                    .text_sm()
+                    .text_color(p.danger)
+                    .child(fill(&t.failed, &[("error", &error)])),
+            );
+            if self.indexed.rows.is_empty() {
+                return wrap(root);
+            }
+        }
+        if self.visible.is_empty() {
+            return wrap(root.child(empty(
+                if self.indexed.rows.is_empty() {
+                    &t.no_rows
+                } else {
+                    &t.no_search_rows
+                },
+                "",
+                cx,
+            )));
+        }
+        let named = self.indexed.columns.iter().any(|k| k == "name");
+        let mut cols = self
+            .indexed
+            .columns
+            .iter()
+            .filter(|k| !named || *k != "id")
+            .cloned()
+            .collect::<Vec<_>>();
+        if cols.is_empty() {
+            cols.push(words(cx).common.columns.value.clone());
+        }
+        let cell = |v: String| div().flex_1().min_w(px(132.)).truncate().px_3().child(v);
+        let width = cols.len() as f32 * 132.;
+        let heading = h_flex()
+            .w_full()
+            .h_9()
+            .flex_none()
+            .text_xs()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(p.secondary)
+            .bg(p.track)
+            .children(cols.iter().cloned().map(cell));
+        let list = uniform_list(
+            "query-rows",
+            self.visible.len(),
+            cx.processor(move |s, range: std::ops::Range<usize>, _, cx| {
+                range
+                    .map(|pos| {
+                        let ix = s.visible[pos];
+                        let row = &s.indexed.rows[ix];
+                        let active = s.selected == Some(ix);
+                        h_flex()
+                            .id(("query-row", ix))
+                            .test_support()
+                            .w_full()
+                            .h_9()
+                            .text_xs()
+                            .cursor_pointer()
+                            .border_b_1()
+                            .border_color(p.line)
+                            .bg(if active { p.selected } else { p.panel })
+                            .hover(move |v| v.bg(if active { p.selected } else { p.hover }))
+                            .children(cols.iter().map(|k| {
+                                cell(cell_to_string(if row.is_object() {
+                                    row.get(k)
+                                } else {
+                                    Some(row)
+                                }))
+                            }))
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.selected = (!active).then_some(ix);
+                                cx.notify()
+                            }))
+                    })
+                    .collect::<Vec<_>>()
+            }),
+        )
+        .track_scroll(&self.scroll)
+        .size_full();
+        let table = div()
+            .id(SharedString::from(format!("grid-{current}")))
+            .flex_1()
+            .min_h_0()
+            .bg(p.panel)
+            .overflow_x_scrollbar()
+            .child(
+                v_flex()
+                    .min_w(px(width))
+                    .w_full()
+                    .h_full()
+                    .child(heading)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .child(list)
+                            .vertical_scrollbar(&self.scroll),
+                    ),
+            );
+        let mut body = h_flex().items_stretch().flex_1().min_h_0().child(table);
+        if let Some(ix) = self.selected {
+            let resource = estate.query_resource(current, &self.indexed.rows[ix]);
+            let fields = v_flex()
+                .p_4()
+                .gap_3()
+                .when_some(resource, |v, ri| {
+                    let resource = &estate.rows[ri].resource;
+                    let id = resource.id.clone();
+                    v.child(
+                        Button::new("query-open-resource")
+                            .label(w.topology.graph.open_record.clone())
+                            .tooltip(resource.name.clone())
+                            .icon(Icon::new(IconName::ArrowRight))
+                            .on_click(
+                                cx.listener(move |_, _, _, cx| cx.emit(QueryResource(id.clone()))),
+                            ),
+                    )
+                })
+                .children(
+                    self.indexed
+                        .columns
+                        .iter()
+                        .map(|k| field(k, &cell_to_string(self.indexed.rows[ix].get(k)), cx)),
+                )
+                .when(self.indexed.columns.is_empty(), |v| {
+                    v.child(field(
+                        &words(cx).common.columns.value,
+                        &self.indexed.rows[ix].to_string(),
+                        cx,
+                    ))
+                });
+            body = body.child(
+                div()
+                    .w(px(295.))
+                    .border_l_1()
+                    .border_color(p.line)
+                    .id(("record", ix))
+                    .overflow_y_scrollbar()
+                    .child(
+                        h_flex().justify_end().child(
+                            Button::new("close-row")
+                                .ghost()
+                                .icon(Icon::new(IconName::X))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.selected = None;
+                                    cx.notify()
+                                })),
+                        ),
+                    )
+                    .child(reveal(("fields", ix), fields)),
+            );
+        }
+        let mut status = fill(
+            t.row_count.pick(self.visible.len()),
+            &[("count", &self.visible.len())],
+        );
+        if let Some(ms) = estate
+            .runs
+            .iter()
+            .find(|r| &r.query_name == current)
+            .and_then(|r| r.duration_ms)
+        {
+            status += &fill(&t.collected_in, &[("ms", &ms)]);
+        }
+        wrap(
+            root.child(body)
+                .child(div().text_xs().text_color(p.secondary).child(status)),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::IndexedRows;
+    use serde_json::json;
+    use std::time::Instant;
+
+    #[test]
+    fn unit_index_matches_nested_json_without_reserialising_rows_on_search() {
+        for n in [1000, 10_000] {
+            let rows = (0..n).map(|ix| json!({
+                "id": format!("/subscriptions/acme/resourceGroups/demo/providers/Microsoft.Compute/virtualMachines/vm-{ix}"),
+                "name": format!("vm-{ix}"), "tags": {"Owner":"Müller"}, "status":"Active"
+            })).collect();
+            let start = Instant::now();
+            let indexed = IndexedRows::new(rows);
+            let built = start.elapsed();
+            let bytes = indexed.search.capacity() * size_of::<String>()
+                + indexed.search.iter().map(String::capacity).sum::<usize>();
+            let start = Instant::now();
+            assert_eq!(indexed.matching("müller").len(), n);
+            assert_eq!(indexed.matching("vm-90\""), [90]);
+            assert!(indexed.matching("missing").is_empty());
+            assert_eq!(indexed.matching("").len(), n);
+            eprintln!(
+                "{n} rows, index {bytes} bytes in {built:?}, three searches + clear {:?}",
+                start.elapsed()
+            );
+        }
+    }
+}

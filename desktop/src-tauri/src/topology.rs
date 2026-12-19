@@ -369,49 +369,30 @@ fn estate_graph(
         .iter()
         .map(|s| (s.subscription_id.as_str(), s.display_name.as_str()))
         .collect();
-    let mut lane_ids: Vec<&str> = groups
-        .iter()
-        .map(|g| g.subscription_id.as_str())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    lane_ids.sort_by_key(|id| {
-        (
-            subscription_names.get(id).copied().unwrap_or(id).to_owned(),
-            (*id).to_owned(),
-        )
+    // Accumulate once per group. An estate can span hundreds of subscriptions.
+    // Expansion stays explicit, and ordering never depends on map iteration.
+    let expanded: HashSet<&str> = expanded_subscriptions.iter().map(String::as_str).collect();
+    let mut by_subscription = HashMap::new();
+    for group in &groups {
+        let id = group.subscription_id.as_str();
+        let lane = by_subscription.entry(id).or_insert_with(|| LaneDto {
+            subscription_id: id.to_owned(),
+            name: subscription_names.get(id).copied().unwrap_or(id).to_owned(),
+            expanded: expanded.contains(id),
+            group_count: 0,
+            resource_count: 0,
+            finding_count: 0,
+        });
+        lane.group_count += 1;
+        lane.resource_count += group.resources.len();
+        lane.finding_count += group.finding_count;
+    }
+    let mut lanes: Vec<_> = by_subscription.into_values().collect();
+    lanes.sort_by(|a, b| {
+        a.name
+            .cmp(&b.name)
+            .then_with(|| a.subscription_id.cmp(&b.subscription_id))
     });
-
-    // Expansion is explicit: the map opens with every subscription collapsed
-    // to its bar and the reader expands the ones they want to read. Choosing
-    // "the busiest" for them filled the default window before they had a
-    // bearing on the estate.
-    let lane_group_count = |lane: &str| groups.iter().filter(|g| g.subscription_id == lane).count();
-    let expanded: HashSet<&str> = expanded_subscriptions.iter().map(|s| s.as_str()).collect();
-
-    let lanes: Vec<LaneDto> = lane_ids
-        .iter()
-        .map(|lane| LaneDto {
-            subscription_id: (*lane).to_owned(),
-            name: subscription_names
-                .get(lane)
-                .copied()
-                .unwrap_or(lane)
-                .to_owned(),
-            expanded: expanded.contains(lane),
-            group_count: lane_group_count(lane),
-            resource_count: groups
-                .iter()
-                .filter(|g| g.subscription_id == *lane)
-                .map(|g| g.resources.len())
-                .sum(),
-            finding_count: groups
-                .iter()
-                .filter(|g| g.subscription_id == *lane)
-                .map(|g| g.finding_count)
-                .sum(),
-        })
-        .collect();
 
     // Nodes: a card per connected group in an expanded lane, one ×N tile per
     // expanded lane for the groups nothing crosses into, and one bar per

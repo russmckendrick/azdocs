@@ -1,5 +1,6 @@
+import { PagedItems } from "./progressive-list";
 import { WebsiteScreenshots } from "./WebsiteScreenshots";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -80,6 +81,7 @@ export function ResourceDetailView({
   const resourceGroup = estate.resourceGroups.find(
     (item) => item.subscriptionId === resource.subscriptionId && item.name.toLowerCase() === resource.resourceGroup,
   );
+  const resourceIndex=useMemo(()=>new Map(estate.resources.map(r=>[r.id,r])),[estate.resources]);
   const relatedFindings = estate.findings.filter((finding) => finding.resourceId === resource.id);
   const relatedEdges = estate.edges.filter((edge) => edge.sourceId === resource.id || edge.targetId === resource.id);
   const tags = Object.entries(resource.tags ?? {}).sort(([left], [right]) => left.localeCompare(right));
@@ -179,7 +181,7 @@ export function ResourceDetailView({
             </div>
             {relatedFindings.length > 0 ? (
               <div className="resource-record-findings">
-                {relatedFindings.map((finding, index) => (
+                <PagedItems items={relatedFindings} key={resource.id}>{(finding, index) => (
                   <article key={`${finding.queryName}-${index}`}>
                     <header>
                       <span className={`record-severity ${finding.severity}`}>{common.severity[finding.severity].name}</span>
@@ -187,7 +189,7 @@ export function ResourceDetailView({
                     </header>
                     <EvidenceData label={words.finding_evidence} value={finding.detail} compact />
                   </article>
-                ))}
+                )}</PagedItems>
               </div>
             ) : (
               <EmptyState
@@ -234,10 +236,10 @@ export function ResourceDetailView({
             </div>
             {relatedEdges.length > 0 ? (
               <div className="resource-record-relationships">
-                {relatedEdges.map((edge, index) => {
+                <PagedItems items={relatedEdges} key={resource.id}>{(edge, index) => {
                   const outbound = edge.sourceId === resource.id;
                   const otherId = outbound ? edge.targetId : edge.sourceId;
-                  const other = estate.resources.find((candidate) => candidate.id === otherId);
+                  const other = resourceIndex.get(otherId);
                   const otherType = other ? resourceTypeMap.get(other.azureType) : undefined;
                   const relationshipEvidence = {
                     sourceId: edge.sourceId,
@@ -256,7 +258,7 @@ export function ResourceDetailView({
                       <EvidenceData label={words.relationship_evidence} value={relationshipEvidence} compact />
                     </article>
                   );
-                })}
+                }}</PagedItems>
               </div>
             ) : <p className="muted-copy">{words.no_relationship_rows}</p>}
           </section>

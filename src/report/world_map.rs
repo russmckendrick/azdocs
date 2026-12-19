@@ -93,8 +93,8 @@ fn frame_for(view: View) -> &'static Frame {
     })
 }
 
-#[cfg(test)]
-fn project(longitude: f64, latitude: f64) -> (f64, f64) {
+/// The same cropped Natural Earth projection used by the desktop map.
+pub fn project(longitude: f64, latitude: f64) -> (f64, f64) {
     project_in(View::Print, longitude, latitude)
 }
 

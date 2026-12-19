@@ -1,3 +1,4 @@
+import { SearchField, SegmentedControl } from "./workspace-controls";
 import {
   useCallback,
   useEffect,
@@ -13,7 +14,6 @@ import {
   Keyboard,
   LoaderCircle,
   Plus,
-  Search,
   Trash2,
 } from "lucide-react";
 import type {
@@ -52,7 +52,6 @@ import {
 } from "../settings-model";
 import { errorMessage, fill } from "../format";
 import { useLabels } from "../labels";
-import { ViewHeading } from "./view-chrome";
 import { PermissionStatus } from "./PermissionStatus";
 import { SettingsConnectionDialog } from "./SettingsConnectionDialog";
 
@@ -750,19 +749,14 @@ export function SettingsView(props: Props) {
           testButton.current?.focus();
         }}
       />
-      <ViewHeading title={settings.title} description={settings.description} />
-      <nav className="view-tabs" aria-label={settings.title}>
-        {(["tenants", "defaults", "application"] as const).map((id) => (
-          <button
-            type="button"
-            key={id}
-            aria-current={tab === id ? "page" : undefined}
-            onClick={() => setTab(id)}
-          >
-            {words[id]}
-          </button>
-        ))}
-      </nav>
+      <h1 className="sr-only">{settings.title}</h1>
+      <SegmentedControl
+        navigation
+        label={settings.title}
+        value={tab}
+        onChange={setTab}
+        options={([ "tenants", "defaults", "application" ] as const).map(value => ({ value, label: words[value] }))}
+      />
       {error && (
         <div className="settings-alert" role="alert">
           {error}
@@ -843,15 +837,7 @@ export function SettingsView(props: Props) {
                   className="tenant-settings-list"
                   aria-label={words.tenants}
                 >
-                  <div className="tenant-search">
-                    <Search size={15} />
-                    <input
-                      aria-label={words.search_tenants}
-                      placeholder={words.search_tenants}
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </div>
+                  <SearchField placeholder={words.search_tenants} value={search} onChange={setSearch} />
                   <div className="tenant-list-items">
                     {Object.entries(values.tenants)
                       .filter(([ref, p]) =>
@@ -1253,21 +1239,16 @@ export function SettingsView(props: Props) {
                 <section className="settings-section">
                   <h2>{words.appearance}</h2>
                   <Field label={settings.theme} detail={settings.theme_detail}>
-                    <div className="settings-theme-options">
-                      {(["system", "light", "dark"] as const).map((option) => (
-                        <button
-                          type="button"
-                          key={option}
-                          aria-pressed={props.themePreference === option}
-                          className={
-                            props.themePreference === option ? "on" : ""
-                          }
-                          onClick={() => props.onThemeChange(option)}
-                        >
-                          {settings.theme_options[option]}
-                        </button>
-                      ))}
-                    </div>
+                    <SegmentedControl
+                      className="settings-theme-options"
+                      label={settings.theme}
+                      value={props.themePreference}
+                      onChange={props.onThemeChange}
+                      options={(["system", "light", "dark"] as const).map(value => ({
+                        value,
+                        label: settings.theme_options[value],
+                      }))}
+                    />
                   </Field>
                 </section>
                 <section className="settings-section settings-about">

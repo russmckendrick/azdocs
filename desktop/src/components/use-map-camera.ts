@@ -109,6 +109,7 @@ export function useMapCamera(width: number, height: number, unitsPerPixel: () =>
 
   return {
     camera,
+    setCamera,
     panning,
     zoomIn,
     zoomOut,

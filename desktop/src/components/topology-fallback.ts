@@ -1,5 +1,5 @@
 // Browser-only stand-in for the Rust `topology_graph` command, used by the
-// illustrative workspace (`npm run dev` outside Tauri). It mirrors the Rust
+// illustrative workspace (`pnpm run dev` outside Tauri). It mirrors the Rust
 // contract — every resource drawn, folded or aggregated, with honest counts —
 // on the small mock estate; the packaged app always uses the Rust builder.
 
@@ -82,9 +82,21 @@ function resourceNode(resource: Resource, extra: Partial<TopologyNode> = {}): To
   };
 }
 
-export function buildFallbackTopology(estate: EstateSnapshot, request: TopologyRequest): TopologyGraph {
+type PreviewNetwork = typeof import("../mock-data").mockNetwork;
+
+function append<T>(map: Map<string, T[]>, key: string, value: T) {
+  const row = map.get(key);
+  if (row) row.push(value);
+  else map.set(key, [value]);
+}
+
+export function buildFallbackTopology(
+  estate: EstateSnapshot,
+  request: TopologyRequest,
+  network?: PreviewNetwork,
+): TopologyGraph {
   const mode = request.mode;
-  if (mode.kind === "group") return groupGraph(estate, mode.groupId);
+  if (mode.kind === "group") return groupGraph(estate, mode.groupId, request.scope.showUnconnected, network);
   if (mode.kind === "neighbourhood") {
     return neighbourhoodGraph(estate, mode.resourceId, mode.depth ?? 1, mode.kindClasses ?? []);
   }
@@ -96,9 +108,11 @@ function estateGraph(estate: EstateSnapshot, expandedSubscriptions: string[], sh
   // Mirrors `estate_graph` in topology.rs: only a connected group becomes a
   // card, and only the subscriptions the reader expanded are laid out.
   const connected = (group: { externalLinkCount: number }) => group.externalLinkCount > 0;
+  const groupsByLane=new Map<string,typeof topology.groups>();
+  for(const group of topology.groups)append(groupsByLane,group.subscriptionId,group);
   const laneSummaries = estate.subscriptions
     .map((subscription) => {
-      const groups = topology.groups.filter((group) => group.subscriptionId === subscription.id);
+      const groups = groupsByLane.get(subscription.id) ?? [];
       return {
         subscriptionId: subscription.id,
         name: subscription.displayName,
@@ -131,7 +145,7 @@ function estateGraph(estate: EstateSnapshot, expandedSubscriptions: string[], sh
   const unconnectedGroups = expandedGroups.filter((group) => !connected(group));
   const unconnectedByLane = new Map<string, typeof unconnectedGroups>();
   for (const group of unconnectedGroups) {
-    unconnectedByLane.set(group.subscriptionId, [...(unconnectedByLane.get(group.subscriptionId) ?? []), group]);
+    append(unconnectedByLane,group.subscriptionId,group);
   }
   const nodes: TopologyNode[] = [
     ...expandedGroups
@@ -226,9 +240,13 @@ function estateGraph(estate: EstateSnapshot, expandedSubscriptions: string[], sh
   };
 }
 
-function groupGraph(estate: EstateSnapshot, groupId: string): TopologyGraph {
-  const topology = buildResourceGroupTopology(estate);
-  const group = topology.groups.find((candidate) => candidate.id === groupId);
+function groupGraph(
+  estate: EstateSnapshot,
+  groupId: string,
+  showUnconnected: boolean,
+  network?: PreviewNetwork,
+): TopologyGraph {
+  const group = estate.resourceGroupSummaries.find((candidate) => candidate.id === groupId);
   if (!group) {
     return {
       level: "group",
@@ -236,11 +254,21 @@ function groupGraph(estate: EstateSnapshot, groupId: string): TopologyGraph {
       nodes: [],
       links: [],
       kindClasses: [],
-      counts: { total: 0, drawn: 0, folded: 0, aggregated: 0, external: 0, hiddenByFilter: 0, totalLinks: 0, drawnLinks: 0 },
+      counts: {
+        total: 0,
+        drawn: 0,
+        folded: 0,
+        aggregated: 0,
+        external: 0,
+        hiddenByFilter: 0,
+        totalLinks: 0,
+        drawnLinks: 0,
+      },
     };
   }
   const memberIds = new Set(group.resourceIds);
   const members = estate.resources.filter((resource) => memberIds.has(resource.id));
+  const allResources = new Map(estate.resources.map((resource) => [resource.id, resource]));
   const byId = new Map(members.map((resource) => [resource.id, resource]));
 
   // Fold NICs and disks into their VM, mirroring the Rust builder.
@@ -273,24 +301,66 @@ function groupGraph(estate: EstateSnapshot, groupId: string): TopologyGraph {
   }
   const foldedHosts = new Map<string, string[]>();
   for (const [child, host] of foldedInto) {
-    foldedHosts.set(host, [...(foldedHosts.get(host) ?? []), child]);
+    append(foldedHosts, host, child);
   }
 
   const nodes: TopologyNode[] = [];
   const unconnectedByType = new Map<string, Resource[]>();
+  const placement = new Map<string, string>();
+  const networks = new Set(
+    members.filter((r) => r.azureType === "microsoft.network/virtualnetworks").map((r) => r.id),
+  );
+  const subnets = new Map<string, string>();
+  for (const subnet of network?.subnets ?? []) {
+    if (!networks.has(subnet.vnetId)) continue;
+    const id = "subnet:" + subnet.id;
+    subnets.set(subnet.id, id);
+    nodes.push({
+      id,
+      kind: "subnet",
+      name: subnet.name,
+      subtitle: subnet.prefix,
+      parentId: "vnet:" + subnet.vnetId,
+      zone: "core",
+      memberIds: [],
+      groupIds: [],
+      count: 0,
+      findingCount: 0,
+    });
+  }
+  for (const [source, subnet] of network?.placement ?? []) {
+    const parent = subnets.get(subnet);
+    if (parent && memberIds.has(source)) placement.set(resolve(source), parent);
+  }
+  let hiddenByFilter = 0;
   let drawn = 0;
   for (const resource of members) {
     if (foldedInto.has(resource.id)) continue;
+    if (networks.has(resource.id)) {
+      drawn++;
+      nodes.push(
+        resourceNode(resource, {
+          id: "vnet:" + resource.id,
+          kind: "vnet",
+          zone: "core",
+          subtitle: network?.prefixes.get(resource.id) ?? "",
+          memberIds: [resource.id],
+        }),
+      );
+      continue;
+    }
     const folded = foldedHosts.get(resource.id) ?? [];
-    const connected = touched.has(resource.id) || folded.length > 0;
+    const connected = touched.has(resource.id) || folded.length > 0 || placement.has(resource.id);
     if (!connected) {
-      unconnectedByType.set(resource.azureType, [...(unconnectedByType.get(resource.azureType) ?? []), resource]);
+      if (showUnconnected) append(unconnectedByType, resource.azureType, resource);
+      else hiddenByFilter++;
       continue;
     }
     drawn += 1;
     nodes.push(
       resourceNode(resource, {
-        subtitle: folded.length > 0 ? `+${folded.length} attached` : "",
+        subtitle: folded.length > 0 ? fill(NODE_WORDS.attached_suffix, { count: folded.length }) : "",
+        parentId: placement.get(resource.id),
         zone: "core",
         memberIds: folded,
         findingCount:
@@ -299,7 +369,9 @@ function groupGraph(estate: EstateSnapshot, groupId: string): TopologyGraph {
     );
   }
   let aggregated = 0;
-  for (const [azureType, unconnected] of [...unconnectedByType.entries()].sort(([left], [right]) => (left < right ? -1 : 1))) {
+  for (const [azureType, unconnected] of [...unconnectedByType.entries()].sort(([left], [right]) =>
+    left < right ? -1 : 1,
+  )) {
     if (unconnected.length === 1) {
       drawn += 1;
       nodes.push(resourceNode(unconnected[0], { zone: "unconnected" }));
@@ -320,16 +392,37 @@ function groupGraph(estate: EstateSnapshot, groupId: string): TopologyGraph {
     });
   }
 
-  const nodeIds = new Set(nodes.map((node) => node.id));
+  const externals = new Set<string>();
+  const endpoint = (id: string) => {
+    if (networks.has(id)) return "vnet:" + id;
+    if (memberIds.has(id)) return resolve(id);
+    const resource = allResources.get(id);
+    if (!resource) return undefined;
+    const stub = "external:" + id;
+    if (!externals.has(id)) {
+      externals.add(id);
+      nodes.push(
+        resourceNode(resource, {
+          id: stub,
+          kind: "external",
+          zone: "external",
+          subtitle: fill(NODE_WORDS.in_group, {
+            group: resource.resourceGroup ?? DEFAULT_LABELS.common.subscription_scope,
+          }),
+        }),
+      );
+    }
+    return stub;
+  };
   const merged = new Map<string, TopologyLink>();
   let totalLinks = 0;
   for (const edge of estate.edges) {
     if (!memberIds.has(edge.sourceId) && !memberIds.has(edge.targetId)) continue;
     totalLinks += 1;
     if (["nic_in_subnet", "in_vnet", "subnet_of"].includes(edge.kind)) continue;
-    const source = resolve(edge.sourceId);
-    const target = resolve(edge.targetId);
-    if (source === target || !nodeIds.has(source) || !nodeIds.has(target)) continue;
+    const source = endpoint(edge.sourceId);
+    const target = endpoint(edge.targetId);
+    if (!source || !target || source === target) continue;
     const key = `${source}\0${target}\0${edge.kind}`;
     const existing = merged.get(key);
     if (existing) existing.count += 1;
@@ -356,8 +449,8 @@ function groupGraph(estate: EstateSnapshot, groupId: string): TopologyGraph {
       drawn,
       folded: foldedInto.size,
       aggregated,
-      external: 0,
-      hiddenByFilter: 0,
+      external: externals.size,
+      hiddenByFilter,
       totalLinks,
       drawnLinks: links.length,
     },
@@ -387,8 +480,8 @@ function neighbourhoodGraph(
   const adjacency = new Map<string, Array<{ id: string; kind: EdgeKind }>>();
   for (const edge of estate.edges) {
     if (!byId.has(edge.sourceId) || !byId.has(edge.targetId)) continue;
-    adjacency.set(edge.sourceId, [...(adjacency.get(edge.sourceId) ?? []), { id: edge.targetId, kind: edge.kind }]);
-    adjacency.set(edge.targetId, [...(adjacency.get(edge.targetId) ?? []), { id: edge.sourceId, kind: edge.kind }]);
+    append(adjacency,edge.sourceId,{id:edge.targetId,kind:edge.kind});
+    append(adjacency,edge.targetId,{id:edge.sourceId,kind:edge.kind});
   }
 
   const hops = new Map<string, number>([[resourceId, 0]]);
@@ -415,7 +508,7 @@ function neighbourhoodGraph(
   for (const [id, hop] of hops) {
     if (hop === 0) continue;
     const key = `${hop}\0${byId.get(id)?.azureType ?? ""}`;
-    byHopType.set(key, [...(byHopType.get(key) ?? []), id]);
+    append(byHopType,key,id);
   }
   const aggregateOf = new Map<string, string>();
   const nodes: TopologyNode[] = [resourceNode(subject, { hop: 0 })];

@@ -153,6 +153,27 @@ describe.each([1440, 1060, 800])("topology layout at %ipx", (width) => {
     expect(plan.positions.get("service-a")?.x).toBeGreaterThan(plan.positions.get("member-b")?.x ?? 0);
   });
 
+  it("unit_separates_sibling_routes_when_subnet_members_connect_to_different_services", () => {
+    const groupView = graph("group", [
+      node("vnet", "vnet"),
+      node("subnet", "subnet", { parentId: "vnet" }),
+      node("endpoint", "resource", { parentId: "subnet", zone: "core" }),
+      node("vm", "resource", { parentId: "subnet", zone: "core" }),
+      node("sql", "resource", { zone: "core" }),
+      node("ip", "resource", { zone: "core" }),
+    ], {
+      links: [
+        { sourceId: "endpoint", targetId: "sql", label: "private", kindClass: "data", count: 1 },
+        { sourceId: "ip", targetId: "vm", label: "attached", kindClass: "structure", count: 1 },
+      ],
+    });
+    const { positions } = layoutTopology(groupView, { width, height: 760 });
+    expect(positions.get("vm")!.x).toBe(positions.get("endpoint")!.x);
+    expect(positions.get("vm")!.y).not.toBe(positions.get("endpoint")!.y);
+    expect(positions.get("vm")!.y > positions.get("endpoint")!.y)
+      .toBe(positions.get("ip")!.y > positions.get("sql")!.y);
+  });
+
   it("aligns service and external rails with their connected network neighbours", () => {
     const groupView = graph("group", [
       node("vnet", "vnet"),

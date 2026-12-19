@@ -25,39 +25,31 @@ export function resourceMatchesDashboard(
         resource.resourceGroup === filter.resourceGroup) &&
       (!filter.azureType || resource.azureType === filter.azureType) &&
       (filter.location === undefined ||
-        (resource.location ?? "") === filter.location) &&
+        (resource.location ?? "").toLowerCase() === filter.location.toLowerCase()) &&
       (!filter.resourceIds || filter.resourceIds.includes(resource.id)))
   );
 }
 
-export function findingMatchesDashboard(
-  finding: Finding,
-  estate: EstateSnapshot,
-  filter?: DashboardFilter,
+/** Compile a selection once so a large group costs one lookup per finding. */
+export function dashboardFindingFilter(
+  resources: ReadonlyMap<string, Resource>,
+  filter: DashboardFilter = {},
 ) {
-  return (
-    !filter ||
-    ((!filter.severity || finding.severity === filter.severity) &&
+  const selected = filter.resourceIds ? new Set(filter.resourceIds) : undefined;
+  return (finding: Finding) => {
+    const id = finding.resourceId;
+    const resource = id ? resources.get(id) : undefined;
+    return (
+      (!filter.severity || finding.severity === filter.severity) &&
       (!filter.queryName || finding.queryName === filter.queryName) &&
       (!filter.category || finding.category === filter.category) &&
       (!filter.subscriptionId ||
-        estate.resources.some(
-          (resource) =>
-            resource.id === finding.resourceId &&
-            resource.subscriptionId === filter.subscriptionId,
-        )) &&
+        resource?.subscriptionId === filter.subscriptionId) &&
       (!filter.resourceGroup ||
-        estate.resources.some(
-          (resource) =>
-            resource.id === finding.resourceId &&
-            resource.resourceGroup === filter.resourceGroup &&
-            (!filter.subscriptionId ||
-              resource.subscriptionId === filter.subscriptionId),
-        )) &&
-      (!filter.resourceIds ||
-        (!!finding.resourceId &&
-          filter.resourceIds.includes(finding.resourceId))))
-  );
+        resource?.resourceGroup === filter.resourceGroup) &&
+      (!selected || (!!id && selected.has(id)))
+    );
+  };
 }
 
 export function dashboardData(estate: EstateSnapshot, subscriptionId?: string) {
@@ -77,12 +69,13 @@ export function dashboardData(estate: EstateSnapshot, subscriptionId?: string) {
   const tagged = resources.filter(
     (resource) => Object.keys(resource.tags ?? {}).length > 0,
   );
+  const typeCounts = new Map<string, number>();
+  for (const { azureType } of resources)
+    typeCounts.set(azureType, (typeCounts.get(azureType) ?? 0) + 1);
   const types = estate.resourceTypes
     .map((type) => ({
       ...type,
-      count: resources.filter(
-        (resource) => resource.azureType === type.azureType,
-      ).length,
+      count: typeCounts.get(type.azureType) ?? 0,
     }))
     .filter((type) => type.count > 0)
     .sort(
@@ -105,15 +98,24 @@ export function dashboardData(estate: EstateSnapshot, subscriptionId?: string) {
   ) as EstateSnapshot["severityCounts"];
   const checks = new Map<
     string,
-    { queryName: string; severity: Finding["severity"]; count: number }
+    {
+      queryName: string;
+      title?: string;
+      severity: Finding["severity"];
+      count: number;
+    }
   >();
   for (const finding of findings) {
     const key = `${finding.queryName}:${finding.severity}`;
     const check = checks.get(key);
-    if (check) check.count += 1;
-    else
+    if (check) {
+      check.count += 1;
+      // A resource-specific title could misrepresent a grouped check.
+      if (check.title !== finding.title) check.title = undefined;
+    } else
       checks.set(key, {
         queryName: finding.queryName,
+        title: finding.title,
         severity: finding.severity,
         count: 1,
       });
@@ -173,7 +175,8 @@ export function dashboardComparison(
     (snapshot) => snapshot.id === diff?.baseSnapshotId,
   );
   return diff &&
-    base && hasCompleteInventory(base.status) &&
+    base &&
+    hasCompleteInventory(base.status) &&
     hasCompleteInventory(estate.status) &&
     base.tenantId === estate.tenantId
     ? { diff, base }
@@ -198,26 +201,36 @@ export function queryCoverage(estate: EstateSnapshot) {
 
 /** A padded, whole-resource axis makes small changes legible without clipping extrema. */
 export function resourceHistoryScale(values: number[]) {
-  const valid = values.filter(value => Number.isFinite(value) && value >= 0);
+  const valid = values.filter((value) => Number.isFinite(value) && value >= 0);
   if (!valid.length) return { min: 0, max: 1, ticks: [0, 1] };
   const low = Math.min(...valid);
   const high = Math.max(...valid);
   const padding = Math.max(1, (high - low) * 0.15, high * 0.005);
   const roughStep = Math.max(1, (high - low + padding * 2) / 4);
   const magnitude = 10 ** Math.floor(Math.log10(roughStep));
-  const multiple = [1, 2, 5, 10].find(value => value * magnitude >= roughStep) ?? 10;
+  const multiple =
+    [1, 2, 5, 10].find((value) => value * magnitude >= roughStep) ?? 10;
   const step = multiple * magnitude;
   const min = Math.max(0, Math.floor((low - padding) / step) * step);
   const max = Math.max(min + step, Math.ceil((high + padding) / step) * step);
-  const ticks = Array.from({ length: Math.round((max - min) / step) + 1 }, (_, index) => min + index * step);
+  const ticks = Array.from(
+    { length: Math.round((max - min) / step) + 1 },
+    (_, index) => min + index * step,
+  );
   return { min, max, ticks };
 }
 
 /** Thin only the interactive markers; the line and snapshot list retain every observation. */
-export function resourceHistoryMarkers<T extends { x: number; y: number }>(points: T[]) {
+export function resourceHistoryMarkers<T extends { x: number; y: number }>(
+  points: T[],
+) {
   const markers: T[] = [];
   for (const point of [...points].reverse()) {
-    if (!markers.some(marker => Math.hypot(marker.x - point.x, marker.y - point.y) < 24)) {
+    if (
+      !markers.some(
+        (marker) => Math.hypot(marker.x - point.x, marker.y - point.y) < 24,
+      )
+    ) {
       markers.push(point);
     }
   }

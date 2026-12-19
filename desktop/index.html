@@ -18,7 +18,7 @@
           var raw = localStorage.getItem(key);
           try { return JSON.parse(raw); } catch (error) { return raw; }
         };
-        var theme = read("azdocs-theme");
+        var theme = read("azdocs-theme") ?? "dark";
         if (theme === "light" || theme === "dark") {
           document.documentElement.dataset.theme = theme;
         }
@@ -32,12 +32,6 @@
     </script>
   </head>
   <body>
-    <!--
-    The desktop app is a premium desktop data application: a dark navy
-    navigation frame in both modes, a cool neutral workspace, restrained
-    Azure blue, Inter throughout, and colour reserved for data and signals.
-    The full sheet lives at docs/reference/design.md.
-    -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

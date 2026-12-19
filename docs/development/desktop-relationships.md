@@ -1,6 +1,6 @@
 # Desktop map
 
-This is the implementation contract for the desktop **Map** workspace (the
+This is the implementation contract for the desktop **Explore** workspace (the
 `topology` route; "relationship" is the word for an edge, not the section). It exists to prevent a visually plausible refactor from restoring
 the defects already removed: clipped entry frames, centre-to-centre links,
 shared connector trunks, crossed service routes, labels under lines, and
@@ -73,6 +73,20 @@ must not affect counts, filters, keyboard order, selection, tracing, camera
 targets, accessible summaries, or record navigation.
 
 ## Scope layouts and entry cameras
+
+On first entry, Explore chooses a compact group with recorded links from
+the snapshot summaries. A direct request for a particular map takes
+precedence. The navigator exposes the estate map and all groups. Its
+Connections list indexes the current DTO links, so a pinned selection
+can frame both endpoints and isolate one connector even for parallel links.
+Selecting a canvas edge uses the same DTO index as the Connections list.
+Clearing it restores ordinary keyboard and pointer tracing.
+
+Focus mode hides the app chrome while keeping the current graph mounted.
+For graphs of 24 or more logical nodes, the minimap paints a cached silhouette
+from the layout bounds, excluding frames and synthetic ports. The viewport
+rectangle follows Cytoscape's extent without redrawing the silhouette on pan.
+Both pointer and arrow-key interaction translate back into model coordinates.
 
 All ordering is stable: semantic position first, then name and normalised id
 as the deterministic tie-breaker. Layout must not depend on object insertion
@@ -154,7 +168,9 @@ Port assignment follows these rules:
    then by stable edge id. This preserves the spatial order of the peers and
    keeps reciprocal links adjacent.
 4. Project the opposite endpoint onto the real boundary, clamped to the
-   middle `15–85%` so connectors clear rounded corners.
+   middle `15–85%` so connectors clear rounded corners. A lone service port
+   sits at the midpoint of its side. Service boundaries use the visible Azure
+   symbol, with south-facing ports below its caption.
 5. Pack projected ports with up to `14px` separation. When measured bounds are
    unavailable, distribute them deterministically across the same safe span.
 6. Derive a stable taxi turn in the `30–70%` range and use a horizontal or
@@ -189,7 +205,9 @@ the remote endpoint and away from the traced node. Parallel labels at the same
 endpoint receive stable `24px` slots derived from sorted link identity. The
 placer tries the preferred side, both perpendicular sides, and the opposite
 side; it avoids node boxes and labels already placed in the frame, then clamps
-the final fallback inside an `8px` safe area.
+the final fallback inside an `8px` safe area. For a pinned horizontal link
+the placer first tries the middle of the path when the label clears both
+ends and all other nodes.
 
 Region, relationship, and node overlays resynchronise through pan, zoom, drag,
 resize, camera animation, and semantic zoom. Relationship plates remain above

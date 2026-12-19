@@ -4,6 +4,8 @@ mod bindings;
 pub mod capture;
 mod commands;
 mod dto;
+#[path = "../../shared/endpoints.rs"]
+mod endpoints;
 mod error;
 mod groups;
 mod labels;
@@ -42,6 +44,11 @@ impl AppState {
             export_roots: std::sync::Mutex::new(std::collections::BTreeSet::new()),
         }
     }
+}
+
+/// Generate the embedded macOS plist once, including when a capture-only host links this crate.
+pub fn desktop_context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -130,7 +137,7 @@ pub fn run() {
                 handler(invoke)
             }
         })
-        .run(tauri::generate_context!());
+        .run(desktop_context());
 
     if let Err(error) = app {
         eprintln!("azdocs desktop failed to start: {error}");

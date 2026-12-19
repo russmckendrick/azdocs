@@ -14,6 +14,7 @@ pub mod site;
 pub mod theme;
 pub mod websites;
 pub(crate) mod world_map;
+pub use world_map::project as project_location;
 pub mod xlsx;
 
 mod document;

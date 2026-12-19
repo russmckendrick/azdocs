@@ -27,18 +27,20 @@ themes by `pnpm run screenshots` (see [browser preview](#browser-preview)).
 
 ![Overview in the light theme](assets/desktop-overview-light.png)
 
-![Map in the dark theme](assets/desktop-map-dark.png)
+![Explore in the dark theme](assets/desktop-map-dark.png)
 
 | View | Light | Dark |
 |---|---|---|
+| Workspace switcher | [light](assets/desktop-switcher-light.png) | [dark](assets/desktop-switcher-dark.png) |
 | Overview | [light](assets/desktop-overview-light.png) | [dark](assets/desktop-overview-dark.png) |
 | Estate | [light](assets/desktop-estate-light.png) | [dark](assets/desktop-estate-dark.png) |
-| Map | [light](assets/desktop-map-light.png) | [dark](assets/desktop-map-dark.png) |
+| Explore | [light](assets/desktop-map-light.png) | [dark](assets/desktop-map-dark.png) |
 | Regions | [light](assets/desktop-regions-light.png) | [dark](assets/desktop-regions-dark.png) |
 | Estate › Query results | [light](assets/desktop-query-results-light.png) | [dark](assets/desktop-query-results-dark.png) |
 | Findings | [light](assets/desktop-findings-light.png) | [dark](assets/desktop-findings-dark.png) |
 | Governance | [light](assets/desktop-governance-light.png) | [dark](assets/desktop-governance-dark.png) |
 | Changes | [light](assets/desktop-changes-light.png) | [dark](assets/desktop-changes-dark.png) |
+| Exports | [light](assets/desktop-exports-light.png) | [dark](assets/desktop-exports-dark.png) |
 
 ## Install a release
 
@@ -79,21 +81,61 @@ pnpm run tauri build
 
 ## What you can explore
 
-- **Estate** keeps the subscription/resource-group hierarchy, searchable
-  resource ledger, and resource inspector visible together. Filter by scope,
-  type, location, resource name, ARM type, group, or tags. Once the view is
-  down to one resource type, the table can show the columns of a query that
+Select the workspace name next to the azdocs logo or press `Cmd+J`
+(`Ctrl+J` on Windows and Linux). Search by name or task, such as
+`tags` for Governance or `diagrams` for Exports. Use the arrow keys to
+move between workspaces and Enter to open one. Escape closes the switcher.
+The check mark shows the current workspace.
+
+The switcher also offers **Open data**, **Collect snapshot** and
+**Keyboard shortcuts**. Outside Overview, choose **Pin sidebar** to keep
+the workspace list visible. The search field in the middle of the toolbar
+searches resources. The tenant, snapshot and Settings controls stay on the
+right.
+
+New installations open in Dark mode. Settings preserves
+your choice of Light, Dark or System. The atlas, its dialogs and snapshot
+details follow that choice. The navigation frame stays navy.
+
+- **Overview** opens Estate Atlas. Choose Resources, Findings or Tags and
+  select a group to inspect its evidence. Larger estates are grouped by
+  subscription or severity. Search the group directory by name or
+  subscription to reach any group. **Snapshot details** opens the charts,
+  collection coverage, changes and priority checks.
+- **Estate** pairs a searchable subscription and group tree with a resource
+  table. Search across all branches, including groups on later pages.
+  Select a group and choose **Explore** to open its diagram. The search above
+  the table filters resources within the current scope. **With findings**,
+  **Connected** and **Untagged** show subsets of those results. The breakdown
+  shows tag coverage for the current results. Select a resource type or location
+  there to filter the table, then select it again to clear that filter.
+  The table shows up to 200 resources per page. Use the first and last page
+  controls to jump across long inventories. Back from a resource record
+  restores the table page. On smaller windows, use the left and right panel
+  buttons to open the navigator and breakdown.
+  You can also filter by location, resource name, ARM type, group, or tags.
+  For a single resource type, the table can show the columns of a query that
   describes that type — address spaces for VNets, SKUs and sizes for VMs —
   scoped to the selected subscription or group; child rows such as subnets or
   NSG rules sit under their parent. **Summary** returns to the standard
   columns. A resource's record lists every such row under **Collected
   detail**, including patching, backup, Defender and health rows that name it.
-  The **Query results** tab browses every collected query's stored rows by
-  category, including those about policy, roles and recommendations rather
-  than one resource type, with each query's recorded KQL and sources.
-- **Map** is a full-bleed, hierarchical graph workspace. Its initial
-  camera fits the readable connected core; **Fit all** is the first control in
-  the icon ribbon when you need the complete overview. The **estate** level
+  **Query results** groups stored rows by category, including policy, roles
+  and recommendations. Search within a table or open its recorded KQL and
+  sources. Query tables display up to 250 rows per page.
+- **Explore** starts with a group from the snapshot, favouring compact groups
+  with recorded relationships. Use the navigator to search groups and
+  resources across subscriptions, or narrow the search to one subscription.
+  Select a group for its Azure diagram or a resource for its neighbourhood.
+  Choose **Connections** to search the diagram's connectors by endpoint or
+  relationship. Select a result or click a connector on the diagram to frame
+  both ends and trace the path. Click the connector again, click empty space
+  or press **Escape** to clear the trace.
+  **Focus mode** in the upper right gives the diagram the full app window.
+  Press **Escape** to return to the previous layout once a trace is cleared.
+  On diagrams with 24 or more nodes, click or drag on the lower-right
+  overview to pan, or focus it and use the arrow keys. The minus button
+  collapses it. On smaller screens the navigator opens from the upper left. **Estate map** returns to the full estate. The estate level
   opens with every subscription collapsed to a bar in a strip across the
   top; expand one and it is laid out below as a full-width grid of the
   resource groups that have cross-group relationships. Groups nothing crosses
@@ -113,12 +155,12 @@ pnpm run tauri build
   deterministic outer columns.
 
   Zoom is semantic: full labels at readable scale, primary labels at the
-  middle rung, then icon/count overview tiles. Text is never rendered below
-  11px and relationship labels appear only on the active traced path. Keyboard
+  middle rung, then icon/count overview tiles. Relationship labels appear
+  on the active traced path. Outside a pinned connection, keyboard
   focus wins over pointer hover, which wins over the selected neighbourhood
-  subject; unrelated routes fade without disappearing. Each active label sits
-  beside the remote endpoint on an opaque plate and moves with pan, zoom,
-  drag, resize, and camera animation. The camera
+  subject. Unrelated routes fade. The relationship label follows its endpoint
+  as you move the diagram. On a straight horizontal connection with enough
+  space, pinning the trace puts the label directly on the line. The camera
   adapts its fit to the graph level and available viewport: sparse group and
   neighbourhood maps may zoom above 1:1, while Fit all remains an overview.
   Scope changes and drill actions use Cytoscape's native viewport animation
@@ -127,13 +169,13 @@ pnpm run tauri build
   action on the card, or press **R** while the card has keyboard focus, to open
   its neighbourhood directly. The record repeats this as **Explore N
   relationships**. Back returns through the exact group, record, and
-  neighbourhood history, while the trail in the title bar — Map ›
+  neighbourhood history, while the trail in the title bar — Explore ›
   subscription › group › resource, ending in the current page's own name —
   moves directly through the hierarchy: the subscription crumb returns to
   the map with that subscription expanded, and the group crumb opens its
   group map. Aggregate tiles expand in place to expose
   their members. Spatial arrow keys move between graph
-  items. The joined icon ribbon exposes Fit all, zoom, selected-path motion,
+  items. The floating toolbar provides focus, Fit all, zoom, path motion,
   subscription-lane reset, and help with visible tooltips and accessible names.
   The slim bottom rail reports how many groups or resources are drawn
   and where the rest went (collapsed subscriptions, unconnected tiles, folded
@@ -144,43 +186,69 @@ pnpm run tauri build
   and identified as stale with Retry and Revert controls. Relationships remain
   Rust post-pass edges already stored in SQLite; opening this view does not add
   API calls.
-- **Regions** draws every Azure datacentre azdocs knows on one world map and
-  highlights, labels and sizes the regions this snapshot uses; the other
-  datacentres stay as quiet dots. Click any datacentre for its details —
-  location, coordinates, availability zones, paired region, opening year,
-  status and data residency — with **Open resources** for regions in use.
-  Zoom with the corner controls and drag to pan. The table
-  beneath lists each active region with its physical location, geography and
-  share of resources, and a marker or row opens the Estate filtered to that
-  region. Coordinates come from Microsoft's published region data (see
-  [Azure metadata](../development/azure-metadata.md)); a location the
-  catalogue cannot place, such as `global`, is noted under the table.
-- **Findings** orders stored audit evidence by severity and links every
-  resource-scoped result back to its resource properties. Tick findings to
-  copy their resource ids or save them as a CSV with the same columns as
-  `findings.csv` from the CLI. A resource record's **Review findings** and a
-  group in **Governance** open the list already narrowed to that resource or
-  group, with the same result chip the overview uses.
-- **Changes** shows collection history, query health and the comparison with
-  the preceding usable snapshot: added and removed resources, every changed
-  resource with its field-level before and after values, new and resolved
-  findings, relationships added or removed, and a trend table over the last
-  usable snapshots. Any older snapshot can be chosen as the base; if a
+- **Regions** opens an offline globe focused on the region with the most
+  mapped resources. Drag to rotate or switch to **Map** to see both hemispheres.
+  Use the zoom controls or focus the map and use the arrow keys, **+**, **−**
+  and **0** to move, zoom and reset. The crosshair returns to the selection.
+  Search the directory by region name, code, physical location or geography.
+  Select a row, pin or label to inspect resource types, availability zones,
+  pairing, opening year and data residency. Select a paired region to visit it.
+  On smaller windows, open **Region details** below the map.
+  **Open resources** takes you to Estate with the location filter applied.
+  Shares use mapped resources as the denominator. Locations outside the
+  [Azure region catalogue](../development/azure-metadata.md), including
+  `global`, stay accessible under **Unmapped locations**.
+- **Findings** lets you search resource names, checks and stored evidence.
+  Choose a category or severity to filter the list and choose it again to
+  clear that filter. Severity counts reflect the incoming scope, search and
+  category. Select a finding to inspect its summary, raw JSON and audit
+  context. Use the up and down arrows to move through the list and Escape
+  to close the inspector. Choose the affected resource to open its record.
+  Tick findings to copy their resource IDs or save a CSV with the same
+  columns as `findings.csv` from the CLI. **Select all shown** applies to
+  the rows loaded so far.
+- **Governance** shows tag coverage alongside the tags stored on each
+  resource. Filter by **Tagged** or **Untagged**, search tag keys and
+  values, or open a resource directly. Select a key or subscription meter
+  to see its resources in Estate. The configured tags reflect today's
+  settings. Missing tags come from the stored audit. Select a group to
+  open its findings, or **Governance findings** to open the category.
+  The result bar lets you go back or clear the incoming filter.
+- **Changes** compares the open snapshot with a base snapshot. Select a
+  capture in the ledger or a point on the resource history chart to open
+  it. Choose **Added**, **Changed** or **Removed** to filter the resource
+  list. Select that count again to clear it. Search resource names, field
+  paths and before or after values. Expand a field count for a side-by-side
+  comparison. Selecting a resource name opens its record. The adjacent
+  pane keeps new and resolved findings and relationship changes visible.
+  The trend table and collection health show the stored history and query
+  results.
+  Any older snapshot can be chosen as the base. If a
   comparison fails the last good one stays on screen with the error above it.
   The comparison is fetched after the estate has painted, so opening a large
   snapshot never waits on it.
 - **Exports** generates four outcome-led artifacts from the active snapshot,
   optionally scoped to one subscription, one resource group or findings at a
-  severity or above:
-  the print-ready PDF Field Report, an editable Word Report, the Excel Data
-  Workbook, or the Draw.io Diagram Workbook. The app deliberately omits format
-  matrices and theme choice; HTML, CSV, Markdown, scoped diagrams, Mermaid,
-  SVG and PNG remain available to CLI and automation users.
+  severity or above. Choose the PDF assessment, editable Word report, Excel
+  workbook or draw.io workbook. PDF and Word include a document style picker
+  and an optional technical reference. Check the run summary for the
+  selected format, style, scope and destination. **Reset scope** clears
+  the filters and keeps the selected document options. The browser preview
+  simulates the export without writing files. In estates with more than 100 groups,
+  the resource group field opens a searchable directory.
 
-The global search shortcut is `Cmd+K` on macOS or `Ctrl+K` on Windows and
-Linux; `Cmd+/` (`Ctrl+/`) lists every shortcut, as does **Settings ›
-About**; `Cmd` (`Ctrl`) with `+`, `-` and `0` scales the text between 100%
-and 150%, remembered between sessions. Every resource pane and navigation action is keyboard reachable. The
+Use `Cmd` on macOS and `Ctrl` on Windows and Linux with these keys.
+
+| Key | Action |
+|---|---|
+| `J` | Open or close the workspace switcher |
+| `1` through `4` | Overview, Estate, Explore, Regions |
+| `5` through `8` | Findings, Governance, Changes, Exports |
+| `K` | Focus resource search |
+| `/` | Show keyboard shortcuts |
+| `+`, `-`, `0` | Increase, decrease or reset text size |
+
+Text size ranges from 100% to 150% and persists between sessions. The
 estate explorer's type, location, tag and sort filters are remembered per
 tenant between sessions, and a resource record's ARM id copies to the
 clipboard with one click.

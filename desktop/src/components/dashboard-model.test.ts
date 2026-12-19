@@ -4,13 +4,14 @@ import {
   dashboardComparison,
   dashboardData,
   dashboardHistory,
-  findingMatchesDashboard,
+  dashboardFindingFilter,
   queryCoverage,
   resourceMatchesDashboard,
   resourceHistoryScale,
 } from "./dashboard-model";
 
 describe("dashboard evidence", () => {
+  const resources = new Map(mockEstate.resources.map((r) => [r.id, r]));
   it("conserves scoped resources across type and region charts", () => {
     for (const subscription of mockEstate.subscriptions) {
       const data = dashboardData(mockEstate, subscription.id);
@@ -74,9 +75,7 @@ describe("dashboard evidence", () => {
       resourceMatchesDashboard(mockEstate.resources[0], { resourceIds: [] }),
     ).toBe(false);
     expect(
-      findingMatchesDashboard(mockEstate.findings[0], mockEstate, {
-        resourceIds: [],
-      }),
+      dashboardFindingFilter(resources, { resourceIds: [] })(mockEstate.findings[0]),
     ).toBe(false);
   });
   it("narrows resources and findings to one resource group", () => {
@@ -85,8 +84,8 @@ describe("dashboard evidence", () => {
     const filter = { subscriptionId: resource.subscriptionId, resourceGroup: resource.resourceGroup! };
     expect(resourceMatchesDashboard(resource, filter)).toBe(true);
     expect(resourceMatchesDashboard({ ...resource, resourceGroup: "elsewhere" }, filter)).toBe(false);
-    expect(findingMatchesDashboard(finding, mockEstate, filter)).toBe(true);
-    expect(findingMatchesDashboard({ ...finding, resourceId: null }, mockEstate, filter)).toBe(false);
+    expect(dashboardFindingFilter(resources, filter)(finding)).toBe(true);
+    expect(dashboardFindingFilter(resources, filter)({ ...finding, resourceId: null })).toBe(false);
   });
   it("distinguishes a missing location from an unfiltered location", () => {
     const resource = { ...mockEstate.resources[0], location: null };
@@ -101,14 +100,14 @@ describe("dashboard evidence", () => {
   it("matches query names exactly rather than as search substrings", () => {
     const finding = mockEstate.findings[0];
     expect(
-      findingMatchesDashboard(finding, mockEstate, {
+      dashboardFindingFilter(resources, {
         queryName: finding.queryName,
-      }),
+      })(finding),
     ).toBe(true);
     expect(
-      findingMatchesDashboard(finding, mockEstate, {
+      dashboardFindingFilter(resources, {
         queryName: finding.queryName.slice(0, -1),
-      }),
+      })(finding),
     ).toBe(false);
   });
   it("excludes future and foreign-tenant history while retaining incomplete records", () => {

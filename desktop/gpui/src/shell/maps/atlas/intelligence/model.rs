@@ -1,0 +1,181 @@
+//! Snapshot-wide review. Keep the spatial model lazy and the comparison off the UI thread.
+use super::*;
+use azdocs::{labels::Labels, model::Finding, store::Store};
+
+#[derive(Default)]
+pub(in crate::shell::maps) struct State {
+    pub(super) summary: Option<Summary>,
+    pub(super) pending: Option<Task<()>>,
+    pub(super) comparison: Option<anyhow::Result<Comparison>>,
+}
+
+#[derive(Default)]
+pub(super) struct Delta {
+    pub(super) count: usize,
+    pub(super) names: Vec<String>,
+}
+impl Delta {
+    fn add(&mut self, id: &str) {
+        self.count += 1;
+        if self.names.len() < 3 {
+            self.names
+                .push(id.rsplit('/').next().unwrap_or(id).to_owned());
+        }
+    }
+}
+pub(super) struct Comparison {
+    pub(super) base: String,
+    pub(super) date: String,
+    pub(super) rows: [Delta; 3],
+}
+impl Comparison {
+    pub(super) fn load(e: &Estate) -> anyhow::Result<Option<Self>> {
+        let snap = e.snapshot();
+        let base = if let Some(v) = &e.comparison {
+            v["baseSnapshotId"].as_str()
+        } else {
+            e.snapshots
+                .iter()
+                .skip(e.current + 1)
+                .find(|s| s.tenant == snap.tenant)
+                .map(|s| s.id.as_str())
+        };
+        let Some(base) = base else { return Ok(None) };
+        let date = e
+            .history
+            .iter()
+            .find(|v| v.id == base)
+            .map_or_else(|| base.to_owned(), |v| v.date.clone());
+        let mut rows: [Delta; 3] = Default::default();
+        if let Some(path) = &e.path {
+            let diff = Store::open_read_only(path)?
+                .with_tenant(Some(&snap.tenant))
+                .snapshot_changes(base, &snap.id)?
+                .resources;
+            for r in diff.added {
+                rows[0].add(&r.id)
+            }
+            for r in diff.changed {
+                rows[1].add(&r.resource.id)
+            }
+            for r in diff.removed {
+                rows[2].add(&r.id)
+            }
+        } else if let Some(v) = &e.comparison {
+            for (i, key) in ["added", "changed", "removed"].into_iter().enumerate() {
+                for id in v[key]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|id| id.as_str())
+                {
+                    rows[i].add(id);
+                }
+            }
+        }
+        Ok(Some(Self {
+            base: base.into(),
+            date,
+            rows,
+        }))
+    }
+}
+
+pub(super) struct Summary {
+    pub(super) note: String,
+    pub(super) severity: [usize; 4],
+    pub(super) affected: usize,
+    pub(super) connected: usize,
+    pub(super) tagged: usize,
+    pub(super) gaps: Vec<usize>,
+    pub(super) partial_gaps: bool,
+    pub(super) groups: Vec<usize>,
+    pub(super) headline: String,
+    pub(super) emphasis: String,
+}
+
+pub(super) fn resource(e: &Estate, f: &Finding) -> Option<usize> {
+    e.row_index(f.resource_id.as_deref()?)
+}
+
+fn headline(e: &Estate, w: &Labels, counts: [usize; 4]) -> (String, String) {
+    let Some(first) = e.findings.first() else {
+        return (w.desktop.overview.no_findings.clone(), String::new());
+    };
+    let level = first.severity;
+    let n = counts[level as usize];
+    let g = &w.gpui;
+    let severity = w.common.severity.get(level.as_str()).label.to_lowercase();
+    let args: [(&str, &dyn std::fmt::Display); 2] = [("count", &n), ("severity", &severity)];
+    // An unlinked finding also rules out a subscription-specific headline.
+    let subscription =
+        |f: &Finding| resource(e, f).map(|ix| &e.groups[e.rows[ix].group].subscription);
+    if let Some(id) = subscription(first)
+        && e.findings
+            .iter()
+            .filter(|f| f.severity == level)
+            .all(|f| subscription(f) == Some(id))
+        && let Some(branch) = e.subscriptions.iter().find(|s| s.id == *id)
+    {
+        let phrase = match n {
+            1 => &g.priority_single,
+            2 => &g.priority_both,
+            _ => &g.priority_many,
+        };
+        return (fill(phrase, &args), format!("{}.", branch.name));
+    }
+    if n == 1 {
+        return (first.title.clone(), String::new());
+    }
+    (fill(&g.priority_total, &args), g.priority_spread.clone())
+}
+
+impl Summary {
+    pub(super) fn new(e: &Estate, w: &Labels) -> Self {
+        let mut severity = [0; 4];
+        for f in &e.findings {
+            severity[f.severity as usize] += 1;
+        }
+        let (headline, emphasis) = headline(e, w, severity);
+        let mut groups: Vec<_> = (0..e.groups.len()).collect();
+        groups.sort_by_key(|&ix| {
+            let g = &e.groups[ix];
+            (std::cmp::Reverse(g.members.len()), &g.name, &g.id)
+        });
+        groups.truncate(3);
+        let mut gaps = Vec::new();
+        let mut partial_gaps = false;
+        let (mut tagged, mut connected, mut affected) = (0, 0, 0);
+        for (ix, r) in e.rows.iter().enumerate() {
+            tagged += usize::from(r.tagged());
+            connected += usize::from(!r.links.is_empty());
+            affected += usize::from(!r.issues.is_empty());
+            let missing = r
+                .issues
+                .iter()
+                .any(|f| f.query_name == "missing_required_tags");
+            partial_gaps |= r.tagged() && missing;
+            if gaps.len() < 2 && (!r.tagged() || missing) {
+                gaps.push(ix)
+            }
+        }
+        let note = e
+            .history
+            .iter()
+            .find(|v| v.id == e.snapshot().id)
+            .and_then(|v| v.notes.clone())
+            .unwrap_or_default();
+        Self {
+            note,
+            severity,
+            affected,
+            connected,
+            tagged,
+            gaps,
+            partial_gaps,
+            groups,
+            headline,
+            emphasis,
+        }
+    }
+}

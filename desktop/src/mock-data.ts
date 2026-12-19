@@ -177,6 +177,14 @@ const findings: Finding[] = [
     title: "Network security group is not associated",
     detail: { summary: "nsg-unused has no subnet or NIC association." },
   },
+  ...[ids.plan, ids.web].map(resourceId => ({
+    queryName: "missing_required_tags",
+    category: "governance",
+    severity: "low" as const,
+    resourceId,
+    title: `${resourceId.split("/").at(-1)} is missing tags: env, owner`,
+    detail: { id: resourceId, missing: ["env", "owner"] },
+  })),
 ];
 
 const edges: Edge[] = [
@@ -453,7 +461,7 @@ export const mockBootstrap: AppBootstrap = {
       notes: "Weekly estate review",
       subscriptions: 2,
       resources: 15,
-      findings: 4,
+      findings: findings.length,
     },
     {
       id: "9d12c813-2026",
@@ -580,6 +588,18 @@ const mockRows: Record<string, QueryRows> = {
   },
 };
 
+// The wire snapshot collapses placement edges to their owning VNets.
+// Keep the preview's pre-collapse endpoints with its recorded subnet rows.
+export const mockNetwork = {
+  prefixes: new Map(mockRows.virtual_networks.rows.map(row => [
+    String(row.id), Array.isArray(row.addressPrefixes) ? String(row.addressPrefixes[0]) : "",
+  ])),
+  subnets: mockRows.subnets.rows.map(row => ({
+    id:String(row.id), name:String(row.name), vnetId:String(row.vnetId), prefix:String(row.addressPrefix),
+  })),
+  placement: new Map([ids.nic,ids.privateEndpoint].map(id=>[id, `${ids.vnetApp}/subnets/snet-app`])),
+};
+
 export function mockQueryRows(queryName: string): QueryRows {
   return (
     mockRows[queryName] ?? {
@@ -619,8 +639,8 @@ export const mockComparison: SnapshotComparison = {
     changed: [ids.web, ids.storage, ids.nsg],
     fields: {
       [ids.web]: [
-        { field: "properties", path: "httpsOnly", before: false, after: true },
-        { field: "tags", path: "owner", before: null, after: "platform" },
+        { field: "properties", path: "httpsOnly", before: true, after: false },
+        { field: "tags", path: "owner", before: "platform", after: null },
       ],
       [ids.storage]: [
         {
@@ -647,6 +667,7 @@ export const mockComparison: SnapshotComparison = {
         resourceId: ids.storage,
         title: "Public blob access enabled",
       },
+      ...findings.filter((f) => f.category === "governance"),
     ],
     findingsResolved: [
       {
@@ -660,7 +681,7 @@ export const mockComparison: SnapshotComparison = {
         queryName: "missing_required_tags",
         category: "governance",
         severity: "low",
-        resourceId: ids.web,
+        resourceId: ids.storage,
         title: "Missing required tags: owner",
       },
     ],
@@ -689,12 +710,12 @@ export const mockComparison: SnapshotComparison = {
     },
     targetCounts: {
       resources: 15,
-      findings: 4,
-      high: 1,
+      findings: findings.length,
+      high: 2,
       medium: 1,
-      low: 2,
+      low: 3,
       info: 0,
-      edges: 12,
+      edges: edges.length,
       subscriptions: 2,
       resourceGroups: 3,
     },
@@ -947,13 +968,13 @@ export const mockEstate: EstateSnapshot = {
       status: "complete",
       subscriptions: 2,
       resources: 15,
-      tagged: 12,
-      findings: 4,
-      high: 1,
+      tagged: 13,
+      findings: findings.length,
+      high: 2,
       medium: 1,
-      low: 2,
+      low: 3,
       info: 0,
-      edges: 12,
+      edges: edges.length,
     },
   ],
 };

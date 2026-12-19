@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { ArrowUpRight, ChevronRight, X } from "lucide-react";
+import { DetailDialog } from "./DetailDialog";
+import type { ReactNode } from "react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import {
   ALL_RESOURCES_ICON,
   AUDIT_ICON,
@@ -14,11 +15,17 @@ import type {
   SnapshotComparison,
   SnapshotSummary,
 } from "../types";
-import { snapshotStatusLabel, fill, plural, resourceName, spaced } from "../format";
+import {
+  snapshotStatusLabel,
+  fill,
+  plural,
+  resourceName,
+  spaced,
+} from "../format";
 import { useLabels } from "../labels";
 import { stableCompare } from "../ordering";
 import {
-  findingMatchesDashboard,
+  dashboardFindingFilter,
   resourceMatchesDashboard,
 } from "./dashboard-model";
 import { ShowMore } from "./progressive-list";
@@ -58,7 +65,6 @@ export function DashboardModal({
   onOpenRelationships: (id: string) => void;
   onLoadSnapshot: (id: string) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const {
     common,
     desktop: {
@@ -67,9 +73,6 @@ export function DashboardModal({
       history,
     },
   } = useLabels();
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
   const { kind, filter } = selection;
   const resourceById = new Map(
     estate.resources.map((resource) => [resource.id, resource]),
@@ -120,18 +123,27 @@ export function DashboardModal({
       </button>
     );
   }
-  let rows: ReactNode[] = [];
+  // Only materialise the visible page of results. A selection can cover the
+  // entire estate, and large ID filters must not be scanned once per row.
+  let rows: Array<() => ReactNode> = [];
+  const { resourceIds, ...constraints } = filter;
+  const selected =
+    kind !== "findings" && resourceIds ? new Set(resourceIds) : undefined;
   let action = () => open("estate");
   let actionLabel = d.open_results;
   let note: string | undefined;
   let icon = ALL_RESOURCES_ICON;
   if (kind === "resources" || kind === "tags") {
     rows = estate.resources
-      .filter((resource) => resourceMatchesDashboard(resource, filter))
+      .filter(
+        (resource) =>
+          resourceMatchesDashboard(resource, constraints) &&
+          (!selected || selected.has(resource.id)),
+      )
       .sort(
         (a, b) => stableCompare(a.name, b.name) || stableCompare(a.id, b.id),
       )
-      .map((resource) => resourceRow(resource.id));
+      .map((resource) => () => resourceRow(resource.id));
     if (kind === "tags") {
       icon = TAGS_ICON;
       note = d.tags_note;
@@ -139,8 +151,8 @@ export function DashboardModal({
   } else if (kind === "findings") {
     icon = AUDIT_ICON;
     rows = estate.findings
-      .filter((finding) => findingMatchesDashboard(finding, estate, filter))
-      .map((finding) => (
+      .filter(dashboardFindingFilter(resourceById, filter))
+      .map((finding) => () => (
         <div className="dashboard-modal-finding">
           <button
             onClick={() =>
@@ -186,7 +198,11 @@ export function DashboardModal({
     note = d.relationships_note;
     const ids = new Set(
       estate.resources
-        .filter((resource) => resourceMatchesDashboard(resource, filter))
+        .filter(
+          (resource) =>
+            resourceMatchesDashboard(resource, constraints) &&
+            (!selected || selected.has(resource.id)),
+        )
         .map((resource) => resource.id),
     );
     rows = estate.edges
@@ -196,7 +212,7 @@ export function DashboardModal({
           ids.has(edge.sourceId) ||
           ids.has(edge.targetId),
       )
-      .map((edge) => (
+      .map((edge) => () => (
         <div className="dashboard-modal-edge">
           {resourceRow(edge.sourceId, true)}
           <span>
@@ -217,7 +233,7 @@ export function DashboardModal({
           (!filter.category || run.category === filter.category) &&
           (!filter.queryName || run.queryName === filter.queryName),
       )
-      .map((run) => (
+      .map((run) => () => (
         <button
           className="dashboard-modal-record"
           onClick={() => {
@@ -258,31 +274,33 @@ export function DashboardModal({
   } else if (kind === "changes") {
     note = d.changes_note;
     rows = (comparison?.[filter.changeKind ?? "changed"] ?? []).map(
-      (id) => resourceRow(id),
+      (id) => () => resourceRow(id),
     );
     action = () => open("history");
   } else if (kind === "snapshot" && selection.snapshot) {
     const snapshot = selection.snapshot;
     note = d.snapshot_note;
     rows = [
-      <dl className="dashboard-snapshot-stats">
-        <div>
-          <dt>{history.estate}</dt>
-          <dd>{snapshot.resources}</dd>
-        </div>
-        <div>
-          <dt>{d.audit}</dt>
-          <dd>{snapshot.findings}</dd>
-        </div>
-        <div>
-          <dt>{history.status}</dt>
-          <dd>{snapshotStatusLabel(snapshot.status)}</dd>
-        </div>
-        <div>
-          <dt>{d.scope}</dt>
-          <dd>{snapshot.subscriptions}</dd>
-        </div>
-      </dl>,
+      () => (
+        <dl className="dashboard-snapshot-stats">
+          <div>
+            <dt>{history.estate}</dt>
+            <dd>{snapshot.resources}</dd>
+          </div>
+          <div>
+            <dt>{d.audit}</dt>
+            <dd>{snapshot.findings}</dd>
+          </div>
+          <div>
+            <dt>{history.status}</dt>
+            <dd>{snapshotStatusLabel(snapshot.status)}</dd>
+          </div>
+          <div>
+            <dt>{d.scope}</dt>
+            <dd>{snapshot.subscriptions}</dd>
+          </div>
+        </dl>
+      ),
     ];
     action = () => {
       onClose();
@@ -292,54 +310,25 @@ export function DashboardModal({
   }
   const list = useProgressiveList(rows, [selection], 50);
   return (
-    <dialog
-      ref={dialog}
+    <DetailDialog
       className="dashboard-modal"
-      aria-labelledby="dashboard-modal-title"
-      aria-describedby="dashboard-modal-description"
+      title={selection.title}
+      icon={icon}
+      description={
+        <>
+          {selection.scopeName}
+          {kind !== "snapshot"
+            ? ` · ${fill(d.details, { count: rows.length })}`
+            : ""}
+        </>
+      }
       onClose={onClose}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") event.stopPropagation();
-      }}
-      onCancel={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          const box = event.currentTarget.getBoundingClientRect();
-          if (
-            event.clientX < box.left ||
-            event.clientX > box.right ||
-            event.clientY < box.top ||
-            event.clientY > box.bottom
-          )
-            event.currentTarget.close();
-        }
-      }}
     >
-      <header>
-        <img src={icon} alt="" />
-        <div>
-          <h2 id="dashboard-modal-title">{selection.title}</h2>
-          <p id="dashboard-modal-description">
-            {selection.scopeName}
-            {kind !== "snapshot"
-              ? ` · ${fill(d.details, { count: rows.length })}`
-              : ""}
-          </p>
-        </div>
-        <button
-          className="icon-button"
-          aria-label={d.close}
-          onClick={() => dialog.current?.close()}
-          autoFocus
-        >
-          <X size={20} />
-        </button>
-      </header>
       <div className="dashboard-modal-body">
         {note && <p className="dashboard-note">{note}</p>}
         <div className="dashboard-modal-records">
           {list.visible.map((row, index) => (
-            <div key={index}>{row}</div>
+            <div key={index}>{row()}</div>
           ))}
         </div>
         {!rows.length && <p className="dashboard-empty">{d.empty}</p>}
@@ -359,6 +348,6 @@ export function DashboardModal({
           <ArrowUpRight size={16} />
         </button>
       </footer>
-    </dialog>
+    </DetailDialog>
   );
 }

@@ -12,6 +12,9 @@ release time; see docs/development/releasing.md.
 | @tauri-apps/api | 2.11.1 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri |
 | @tauri-apps/plugin-dialog | 2.7.3 | MIT OR Apache-2.0 | https://github.com/tauri-apps/plugins-workspace |
 | cytoscape | 3.34.3 | MIT | https://github.com/cytoscape/cytoscape.js |
+| d3-array | 3.2.5 | ISC | https://github.com/d3/d3-array |
+| d3-geo | 3.1.2 | ISC | https://github.com/d3/d3-geo |
+| internmap | 2.0.3 | ISC | https://github.com/mbostock/internmap |
 | lucide-react | 1.47.0 | ISC | https://github.com/lucide-icons/lucide |
 | react | 19.3.0 | MIT | https://github.com/react/react |
 | react-dom | 19.3.0 | MIT | https://github.com/react/react |

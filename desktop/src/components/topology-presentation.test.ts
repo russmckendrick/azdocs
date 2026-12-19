@@ -9,6 +9,7 @@ import {
   placeRelationshipLabel,
   relationshipLabelSide,
   resolveTraceNode,
+  serviceBoundary,
 } from "./topology-presentation";
 
 function graph(links: TopologyGraph["links"]): TopologyGraph {
@@ -189,4 +190,19 @@ describe("relationship presentation", () => {
     expect(placement.side).toBe("top");
     expect(placement.y).toBeLessThan(70);
   });
+});
+
+it("anchors side ports to the Azure symbol and routes bottom ports below the caption", () => {
+  const bounds = serviceBoundary({ x: 100, y: 100 });
+  expect(connectorPortPosition(bounds, { side: "left", offset: 0.5 })).toEqual({ x: 66, y: 78 });
+  expect(connectorPortPosition(bounds, { side: "bottom", offset: 0.5 })).toEqual({ x: 100, y: 158 });
+});
+
+it("centres a pinned label on a clear horizontal connector", () => {
+  const result = placeRelationshipLabel(
+    { x: 50, y: 100 }, { x1: 360, x2: 490, y1: 60, y2: 140 },
+    { width: 100, height: 24 }, { x1: 0, y1: 0, x2: 700, y2: 300 }, [], 0,
+    { start: { x: 120, y: 100 }, end: { x: 360, y: 100 } },
+  );
+  expect(result).toMatchObject({ x: 190, y: 88 });
 });

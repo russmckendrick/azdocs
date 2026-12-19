@@ -19,6 +19,14 @@ function inGroup(groupId = "group-a"): NavigationState {
 }
 
 describe("workspace navigation", () => {
+  it("unit_reopens_the_same_group_when_following_explore_from_estate", () => {
+    const estate = navigationReducer(inGroup(), { type: "open-section", section: "estate" });
+    const graph = navigationReducer(estate, { type: "navigate-relationships", workspace: estate.relationships });
+    expect(graph.section).toBe("topology");
+    expect(graph.relationships.location).toEqual({ kind: "group", groupId: "group-a" });
+    expect(navigationReducer(graph, { type: "back" }).section).toBe("estate");
+  });
+
   it("returns through resource and relationship surfaces without losing the group", () => {
     let state = navigationReducer(inGroup(), { type: "open-section", section: "topology" });
     state = navigationReducer(state, { type: "open-resource", resourceId: "resource-a" });

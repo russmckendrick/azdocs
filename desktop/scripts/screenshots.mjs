@@ -21,7 +21,7 @@ const chrome =
     win32: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   }[process.platform];
 
-// aria-label prefixes of the side-nav rows, in the order the docs show them,
+// Workspace names in the order the docs show them,
 // and for a view that is a tab inside a section, the tab's text.
 const VIEWS = [
   ["overview", "Overview"],
@@ -32,6 +32,7 @@ const VIEWS = [
   ["findings", "Findings"],
   ["governance", "Governance"],
   ["changes", "Changes"],
+  ["exports", "Exports"],
 ];
 
 mkdirSync(outDir, { recursive: true });
@@ -45,17 +46,52 @@ try {
       // Number tickers and camera moves settle instantly.
       { name: "prefers-reduced-motion", value: "reduce" },
     ]);
+    await page.evaluateOnNewDocument(() => {
+      localStorage.setItem("azdocs-theme", JSON.stringify("system"));
+      localStorage.setItem("azdocs-sidebar-collapsed", "true");
+    });
     await page.goto(url, { waitUntil: "networkidle0" });
-    await page.waitForSelector('button[aria-label^="Estate"]');
+    await page.waitForSelector(".estate-atlas");
     await page.waitForSelector(".loading-workspace", { hidden: true });
     for (const [slug, label, tab] of VIEWS) {
-      await page.click(`nav.side-nav button[aria-label^="${label}"]`);
-      if (tab) await page.click(`nav.view-tabs ::-p-text(${tab})`);
+      if (process.argv.includes("--regions-only") && slug !== "regions") continue;
+      if (process.argv.includes("--estate-only") && !["estate", "query-results"].includes(slug)) continue;
+      if (process.argv.includes("--map-only") && slug !== "map") continue;
+      await page.click(".switcher-trigger");
+      await page.click(`.workspace-picker button[aria-label="${label}"]`);
+      if (tab) {
+        await page.waitForSelector("nav.view-tabs");
+        await page.click(`nav.view-tabs ::-p-text(${tab})`);
+      }
+      if (slug === "estate") {
+        await page.waitForSelector(".tree-disclosure");
+        await page.click(".tree-disclosure");
+        await page.click(".group-row .tree-selection");
+      }
+      if (slug === "changes") {
+        await page.click(".change-fields summary em");
+      }
+      if (slug === "exports") {
+        await page.waitForSelector(".theme-specimen");
+      }
+      if (slug === "map") {
+        await page.waitForSelector(".graph-node-primary");
+      }
+      await page.mouse.move(1, 1);
       // The map lays out on a canvas; give it a moment after the route.
       await new Promise((done) => setTimeout(done, slug === "map" ? 2500 : 600));
       const file = resolve(outDir, `desktop-${slug}-${theme}.png`);
       await page.screenshot({ path: file });
       console.log(`wrote ${file}`);
+      if (slug === "findings") {
+        await page.click(".switcher-trigger");
+        await page.waitForSelector(".workspace-picker input:focus");
+        await page.mouse.move(1, 1);
+        const switcher = resolve(outDir, `desktop-switcher-${theme}.png`);
+        await page.screenshot({ path: switcher });
+        console.log(`wrote ${switcher}`);
+        await page.keyboard.press("Escape");
+      }
     }
     await page.close();
   }

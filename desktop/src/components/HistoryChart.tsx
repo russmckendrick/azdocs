@@ -18,9 +18,11 @@ import {
 
 export function HistoryChart({
   series,
+  mode = "dialog",
   onSelect,
 }: {
   series: SnapshotSummary[];
+  mode?: "dialog" | "ledger";
   onSelect: (snapshot: SnapshotSummary) => void;
 }) {
   const {
@@ -130,7 +132,7 @@ export function HistoryChart({
               key={snapshot.id}
               role="button"
               tabIndex={0}
-              aria-haspopup="dialog"
+              aria-haspopup={mode === "dialog" ? "dialog" : undefined}
               aria-label={description(snapshot)}
               onClick={() => onSelect(snapshot)}
               onKeyDown={(event) => {
@@ -169,7 +171,7 @@ export function HistoryChart({
       {complete.length < 2 && (
         <p className="dashboard-note">{words.dashboard.history_empty}</p>
       )}
-      {series.length > 0 && (
+      {mode === "dialog" && series.length > 0 && (
         <details className="dashboard-history-records">
           <summary>
             <ChevronRight size={12} aria-hidden="true" />

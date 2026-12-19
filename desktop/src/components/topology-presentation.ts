@@ -1,5 +1,5 @@
 import type { TopologyGraph, TopologyLink } from "../types";
-import type { Placement } from "./topology-layout";
+import { GRAPH_SIZE, type Placement } from "./topology-layout";
 import { stableCompare } from "../ordering";
 import { capitalise, fill } from "../format";
 import { DEFAULT_LABELS, type Labels } from "../labels";
@@ -54,6 +54,19 @@ export interface LabelRect {
   y1: number;
   x2: number;
   y2: number;
+  bottomExit?: number;
+}
+
+// Side ports meet the Azure symbol. A south-facing link must also clear its caption.
+export const SERVICE_SIZE = 68;
+export const SERVICE_TOP = 2;
+
+export function serviceBoundary(center: Placement): LabelRect {
+  const y1 = center.y - GRAPH_SIZE.resourceHeight / 2 + SERVICE_TOP;
+  return {
+    x1: center.x - SERVICE_SIZE / 2, x2: center.x + SERVICE_SIZE / 2,
+    y1, y2: y1 + SERVICE_SIZE, bottomExit: center.y + GRAPH_SIZE.resourceHeight / 2,
+  };
 }
 
 export function connectorPortPosition(bounds: LabelRect, port: ConnectorPort): Placement {
@@ -66,7 +79,7 @@ export function connectorPortPosition(bounds: LabelRect, port: ConnectorPort): P
   if (port.side === "top") {
     return { x: bounds.x1 + (bounds.x2 - bounds.x1) * port.offset, y: bounds.y1 };
   }
-  return { x: bounds.x1 + (bounds.x2 - bounds.x1) * port.offset, y: bounds.y2 };
+  return { x: bounds.x1 + (bounds.x2 - bounds.x1) * port.offset, y: bounds.bottomExit ?? bounds.y2 };
 }
 
 export interface RelationshipLabelPlacement {
@@ -236,7 +249,9 @@ export function connectorPortAssignments(
     ];
     for (const endpoint of endpoints) {
       const key = `${endpoint.nodeId}\0${endpoint.side}`;
-      endpointGroups.set(key, [...(endpointGroups.get(key) ?? []), endpoint]);
+      const bucket = endpointGroups.get(key);
+      if (bucket) bucket.push(endpoint);
+      else endpointGroups.set(key, [endpoint]);
     }
   }
 
@@ -248,7 +263,10 @@ export function connectorPortAssignments(
     const first = endpoints[0];
     const endpointBounds = bounds.get(first.nodeId);
     const verticalSide = first.side === "left" || first.side === "right";
-    const projected = endpointBounds
+    // A lone service port is centred. A frame still projects that service
+    // onto its side, so a peering link can run straight to the frame.
+    const singleServicePort = endpoints.length === 1 && endpointBounds?.bottomExit !== undefined;
+    const projected = endpointBounds && !singleServicePort
       ? projectedPortOffsets(
         endpoints,
         verticalSide ? endpointBounds.y1 : endpointBounds.x1,
@@ -375,6 +393,7 @@ export function placeRelationshipLabel(
   bounds: LabelRect,
   obstacles: readonly LabelRect[],
   slot: number,
+  path?: { start: Placement; end: Placement },
 ): RelationshipLabelPlacement {
   const preferred = relationshipLabelSide(trace, {
     x: (endpoint.x1 + endpoint.x2) / 2,
@@ -405,6 +424,17 @@ export function placeRelationshipLabel(
     const rect = placementRect(candidate, size.width, size.height);
     return obstacles.every((obstacle) => !rectsOverlap(rect, obstacle));
   };
+  // A pinned, straight connector has room for a label on the path itself.
+  // Keep both arrowheads clear and fall back to the endpoint for short turns.
+  if (path && Math.abs(path.start.y - path.end.y) < 1
+    && Math.abs(path.start.x - path.end.x) >= size.width + 48) {
+    const midpoint = {
+      x: (path.start.x + path.end.x - size.width) / 2,
+      y: path.start.y - size.height / 2,
+      side: preferred,
+    };
+    if (inside(midpoint) && clear(midpoint)) return midpoint;
+  }
   return candidates.find((candidate) => inside(candidate) && clear(candidate))
     ?? candidates.find(inside)
     ?? {

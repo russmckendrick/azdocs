@@ -18,7 +18,7 @@ export interface TopologyLayoutPlan {
   entryNodeIds: string[];
 }
 
-export type TopologyCameraTarget = "core" | "selection" | "all";
+export type TopologyCameraTarget = "core" | "selection" | "all" | "connection";
 
 export interface TopologyCameraProfile {
   minZoom: number;
@@ -35,10 +35,12 @@ export function cameraProfile(
 ): TopologyCameraProfile {
   const shortEdge = Math.min(viewport.width, viewport.height);
   const narrow = viewport.width < 900;
-  if (mode === "all") {
+  if (mode === "all" || mode === "connection") {
+    // An expanded subscription can be hundreds of rows high. A readability
+    // floor on explicit fits would leave the far endpoint outside the frame.
     return {
-      minZoom: 0.1,
-      maxZoom: 1,
+      minZoom: 0.001,
+      maxZoom: mode === "all" ? 1 : 1.35,
       padding: clamp(shortEdge * 0.07, 48, 80),
       duration: 320,
     };
@@ -59,7 +61,7 @@ export function cameraProfile(
       : targetCount <= 3 ? 1.52 : targetCount <= 7 ? 1.32 : 1.14;
   const narrowMaximum = level === "estate" ? 1.05 : 1.18;
   return {
-    minZoom: narrow ? 0.72 : 0.82,
+    minZoom: narrow ? 0.57 : 0.82,
     maxZoom: narrow ? Math.min(roomyMaximum, narrowMaximum) : roomyMaximum,
     padding: clamp(shortEdge * 0.085, 56, 92),
     duration: 340,
@@ -79,15 +81,16 @@ export function cameraTargetIds(
 ) {
   if (mode === "selection" && selectedNodeId && allNodeIds.includes(selectedNodeId)) return [selectedNodeId];
   if (mode === "all") return [...allNodeIds];
-  const entry = plan.entryNodeIds.filter((id) => allNodeIds.includes(id));
+  const available = new Set(allNodeIds);
+  const entry = plan.entryNodeIds.filter((id) => available.has(id));
   if (entry.length > 0) return entry;
-  const core = plan.coreNodeIds.filter((id) => allNodeIds.includes(id));
+  const core = plan.coreNodeIds.filter((id) => available.has(id));
   return core.length > 0 ? core : [...allNodeIds];
 }
 
 export const GRAPH_SIZE = {
-  resourceWidth: 172,
-  resourceHeight: 76,
+  resourceWidth: 164,
+  resourceHeight: 116,
   groupWidth: 244,
   groupHeight: 118,
   aggregateWidth: 188,
@@ -158,12 +161,20 @@ function layoutEstate(graph: TopologyGraph, viewport: GraphViewport): TopologyLa
     cursorY = rows * (GRAPH_SIZE.laneBarHeight + 20) + 104;
   }
 
+  const laneNodes = new Map<string, TopologyNode[]>();
+  for (const node of graph.nodes) {
+    if (!node.lane) continue;
+    const existing = laneNodes.get(node.lane);
+    if (existing) existing.push(node);
+    else laneNodes.set(node.lane, [node]);
+  }
   for (const lane of expandedLanes) {
-    const cards = graph.nodes
+    const nodes = laneNodes.get(lane.subscriptionId) ?? [];
+    const cards = nodes
       .filter((node) => node.kind === "resource-group" && node.lane === lane.subscriptionId)
       .sort((left, right) => stableCompare(left.name, right.name) || stableCompare(left.id, right.id));
     // The lane's unconnected-groups tile takes the last cell, after every card.
-    const tiles = graph.nodes
+    const tiles = nodes
       .filter((node) => node.kind === "aggregate" && node.lane === lane.subscriptionId)
       .sort((left, right) => stableCompare(left.id, right.id));
     const cells = [...cards, ...tiles];
@@ -192,21 +203,39 @@ function childMap(graph: TopologyGraph) {
   const children = new Map<string, TopologyNode[]>();
   for (const node of graph.nodes) {
     if (!node.parentId) continue;
-    children.set(node.parentId, [...(children.get(node.parentId) ?? []), node]);
+    const siblings = children.get(node.parentId);
+    if (siblings) siblings.push(node);
+    else children.set(node.parentId, [node]);
   }
   return children;
+}
+
+// Keep link order and multiplicity for the connection-aware rails. Index
+// once so the sort comparator never scans the entire relationship set.
+function neighboursById(graph: TopologyGraph) {
+  const neighbours = new Map<string, string[]>();
+  function add(id: string, peer: string) {
+    const list = neighbours.get(id);
+    if (list) list.push(peer);
+    else neighbours.set(id, [peer]);
+  }
+  for (const {sourceId, targetId} of graph.links) {
+    add(sourceId, targetId);
+    if (sourceId !== targetId) add(targetId, sourceId);
+  }
+  return neighbours;
 }
 
 function positionExternalRail(
   graph: TopologyGraph,
   positions: Map<string, Placement>,
   externalNodes: TopologyNode[],
+  peers: Map<string, string[]>,
 ) {
   const anchors = withContainerAnchors(graph, positions);
   const desired = externalNodes.map((node) => {
-    const neighbours = graph.links
-      .filter((link) => link.sourceId === node.id || link.targetId === node.id)
-      .map((link) => anchors.get(link.sourceId === node.id ? link.targetId : link.sourceId)?.y)
+    const neighbours = (peers.get(node.id) ?? [])
+      .map((peer) => anchors.get(peer)?.y)
       .filter((value): value is number => value !== undefined);
     const y = neighbours.length > 0
       ? neighbours.reduce((total, value) => total + value, 0) / neighbours.length
@@ -227,11 +256,11 @@ function withContainerAnchors(
   positions: ReadonlyMap<string, Placement>,
 ) {
   const anchors = new Map(positions);
+  const children = childMap(graph);
   for (const kind of ["subnet", "vnet"] as const) {
     for (const node of graph.nodes.filter((candidate) => candidate.kind === kind)) {
       if (anchors.has(node.id)) continue;
-      const childPositions = graph.nodes
-        .filter((candidate) => candidate.parentId === node.id)
+      const childPositions = (children.get(node.id) ?? [])
         .map((candidate) => anchors.get(candidate.id))
         .filter((position): position is Placement => position !== undefined);
       if (childPositions.length === 0) continue;
@@ -245,13 +274,12 @@ function withContainerAnchors(
 }
 
 function neighbourAverageY(
-  graph: TopologyGraph,
+  peers: Map<string, string[]>,
   positions: ReadonlyMap<string, Placement>,
   nodeId: string,
 ) {
-  const neighbours = graph.links
-    .filter((link) => link.sourceId === nodeId || link.targetId === nodeId)
-    .map((link) => positions.get(link.sourceId === nodeId ? link.targetId : link.sourceId)?.y)
+  const neighbours = (peers.get(nodeId) ?? [])
+    .map((peer) => positions.get(peer)?.y)
     .filter((value): value is number => value !== undefined);
   if (neighbours.length === 0) return Number.POSITIVE_INFINITY;
   return neighbours.reduce((total, value) => total + value, 0) / neighbours.length;
@@ -278,9 +306,10 @@ function layoutGroup(graph: TopologyGraph, viewport: GraphViewport): TopologyLay
   const coreNodeIds: string[] = [];
   const secondaryNodeIds: string[] = [];
   const coreWidth = Math.max(620, Math.min(1320, viewport.width - 144));
-  const hasFreeResources = graph.nodes.some(
-    (node) => node.kind === "resource" && !node.parentId && node.zone === "core",
-  );
+  const services = new Set(graph.nodes
+    .filter((node) => node.kind === "resource" && !node.parentId && node.zone === "core")
+    .map((node) => node.id));
+  const peers = neighboursById(graph);
 
   let vnetY = 0;
   let vnetColumnWidth = 0;
@@ -302,25 +331,29 @@ function layoutGroup(graph: TopologyGraph, viewport: GraphViewport): TopologyLay
         subnetY += 78;
         continue;
       }
-      const columns = Math.min(
+      // Give small subnets a clear right boundary when a connector runs out
+      // to the service rail. A second column would mask the first card's link.
+      const connectsRight = members.length <= 6 && members.some(member =>
+        peers.get(member.id)?.some(id => services.has(id)));
+      const columns = connectsRight ? 1 : Math.min(
         members.length,
         columnCount(
           Math.min(coreWidth * 0.58, 720),
           GRAPH_SIZE.resourceWidth,
           34,
-          hasFreeResources ? 2 : 3,
+          services.size ? 2 : 3,
         ),
       );
       let rows = 1;
       for (const [index, member] of members.entries()) {
-        const cell = gridPosition(members.length, columns, index, GRAPH_SIZE.resourceWidth, GRAPH_SIZE.resourceHeight, 34, 28);
+        const cell = gridPosition(members.length, columns, index, GRAPH_SIZE.resourceWidth, GRAPH_SIZE.resourceHeight, 34, 40);
         rows = cell.rows;
         positions.set(member.id, { x: 58 + cell.x, y: subnetY + 42 + cell.y });
         coreNodeIds.push(member.id);
       }
       const width = 58 + columns * GRAPH_SIZE.resourceWidth + Math.max(0, columns - 1) * 34 + 40;
       vnetColumnWidth = Math.max(vnetColumnWidth, width);
-      subnetY += rows * (GRAPH_SIZE.resourceHeight + 28) + 88;
+      subnetY += rows * (GRAPH_SIZE.resourceHeight + 40) + 88;
     }
     const directResources = directChildren.filter((node) => node.kind === "resource");
     for (const [index, resource] of directResources.entries()) {
@@ -332,13 +365,13 @@ function layoutGroup(graph: TopologyGraph, viewport: GraphViewport): TopologyLay
   }
   if (vnets.length > 0 && vnetColumnWidth === 0) vnetColumnWidth = 440;
 
-  const freeX = vnetColumnWidth > 0 ? vnetColumnWidth + 110 : 0;
+  const freeX = vnetColumnWidth > 0 ? vnetColumnWidth + 154 : 0;
   const coreAnchors = withContainerAnchors(graph, positions);
   const free = graph.nodes
     .filter((node) => node.kind === "resource" && !node.parentId && node.zone === "core")
     .sort((left, right) => {
-      const vertical = neighbourAverageY(graph, coreAnchors, left.id)
-        - neighbourAverageY(graph, coreAnchors, right.id);
+      const vertical = neighbourAverageY(peers, coreAnchors, left.id)
+        - neighbourAverageY(peers, coreAnchors, right.id);
       return Number.isNaN(vertical) || vertical === 0
         ? stableCompare(left.name, right.name) || stableCompare(left.id, right.id)
         : vertical;
@@ -347,7 +380,7 @@ function layoutGroup(graph: TopologyGraph, viewport: GraphViewport): TopologyLay
   const availableColumns = columnCount(freeWidth, GRAPH_SIZE.resourceWidth, 44, 2);
   const freeColumns = free.length <= 6 ? 1 : Math.min(free.length || 1, availableColumns);
   if (freeColumns === 1) {
-    const railY = packedRailYs(free.map((node) => neighbourAverageY(graph, coreAnchors, node.id)));
+    const railY = packedRailYs(free.map((node) => neighbourAverageY(peers, coreAnchors, node.id)));
     for (const [index, node] of free.entries()) {
       positions.set(node.id, { x: freeX, y: railY[index] });
       coreNodeIds.push(node.id);
@@ -355,7 +388,7 @@ function layoutGroup(graph: TopologyGraph, viewport: GraphViewport): TopologyLay
   } else {
     const columnBottoms = Array.from({ length: freeColumns }, () => Number.NEGATIVE_INFINITY);
     for (const node of free) {
-      const desiredY = neighbourAverageY(graph, coreAnchors, node.id);
+      const desiredY = neighbourAverageY(peers, coreAnchors, node.id);
       let column = 0;
       let y = Number.POSITIVE_INFINITY;
       for (let candidate = 0; candidate < freeColumns; candidate += 1) {
@@ -379,25 +412,25 @@ function layoutGroup(graph: TopologyGraph, viewport: GraphViewport): TopologyLay
   const external = graph.nodes
     .filter((node) => node.zone === "external")
     .sort((left, right) => stableCompare(left.name, right.name) || stableCompare(left.id, right.id));
-  positionExternalRail(graph, positions, external);
+  positionExternalRail(graph, positions, external, peers);
   coreNodeIds.push(...external.map((node) => node.id));
 
-  const coreBottom = Math.max(
-    0,
-    ...[...positions.entries()]
-      .filter(([id]) => !graph.nodes.some((node) => node.id === id && node.zone === "unconnected"))
-      .map(([, placement]) => placement.y + GRAPH_SIZE.resourceHeight),
-    vnetY,
-  );
+  let coreBottom = Math.max(0, vnetY);
+  for (const node of graph.nodes) {
+    const placement = positions.get(node.id);
+    if (placement && node.zone !== "unconnected")
+      coreBottom = Math.max(coreBottom, placement.y + GRAPH_SIZE.resourceHeight);
+  }
   const shelf = graph.nodes
     .filter((node) => node.zone === "unconnected")
     .sort((left, right) => stableCompare(left.azureType ?? left.name, right.azureType ?? right.name) || stableCompare(left.id, right.id));
+  const shelfHeight = shelf.some(node => node.kind === "resource") ? GRAPH_SIZE.resourceHeight : GRAPH_SIZE.aggregateHeight;
   const shelfColumns = Math.min(
     shelf.length || 1,
     columnCount(coreWidth, GRAPH_SIZE.aggregateWidth, 34, 5),
   );
   for (const [index, node] of shelf.entries()) {
-    const cell = gridPosition(shelf.length, shelfColumns, index, GRAPH_SIZE.aggregateWidth, GRAPH_SIZE.aggregateHeight, 34, 24);
+    const cell = gridPosition(shelf.length, shelfColumns, index, GRAPH_SIZE.aggregateWidth, shelfHeight, 34, 24);
     positions.set(node.id, { x: cell.x, y: coreBottom + 320 + cell.y });
     secondaryNodeIds.push(node.id);
   }
@@ -406,26 +439,22 @@ function layoutGroup(graph: TopologyGraph, viewport: GraphViewport): TopologyLay
   return { positions, coreNodeIds, secondaryNodeIds, entryNodeIds: [...coreNodeIds] };
 }
 
-function directSide(graph: TopologyGraph, subjectId: string, nodeId: string) {
-  let score = 0;
-  for (const link of graph.links) {
-    if (link.sourceId === subjectId && link.targetId === nodeId) score += link.count;
-    if (link.targetId === subjectId && link.sourceId === nodeId) score -= link.count;
-  }
-  return score === 0 ? undefined : score > 0 ? 1 : -1;
-}
-
 function neighbourhoodSides(graph: TopologyGraph, subjectId: string) {
   const sides = new Map<string, -1 | 1>();
-  const hopOne = graph.nodes.filter((node) => node.hop === 1);
-  for (const node of hopOne) {
-    const direct = directSide(graph, subjectId, node.id);
+  const scores = new Map<string, number>();
+  const peers = neighboursById(graph);
+  for (const {sourceId, targetId, count} of graph.links) {
+    if (sourceId === subjectId) scores.set(targetId, (scores.get(targetId) ?? 0) + count);
+    if (targetId === subjectId) scores.set(sourceId, (scores.get(sourceId) ?? 0) - count);
+  }
+  for (const node of graph.nodes.filter((node) => node.hop === 1)) {
+    const score = scores.get(node.id) ?? 0;
+    const direct = score === 0 ? undefined : score > 0 ? 1 : -1;
     sides.set(node.id, direct ?? (stableCompare(node.id, subjectId) < 0 ? -1 : 1));
   }
   for (const node of graph.nodes.filter((candidate) => (candidate.hop ?? 0) > 1)) {
-    const neighbours = graph.links
-      .filter((link) => link.sourceId === node.id || link.targetId === node.id)
-      .map((link) => sides.get(link.sourceId === node.id ? link.targetId : link.sourceId))
+    const neighbours = (peers.get(node.id) ?? [])
+      .map((peer) => sides.get(peer))
       .filter((side): side is -1 | 1 => side !== undefined);
     const score = neighbours.reduce((total: number, side) => total + side, 0);
     sides.set(node.id, score === 0 ? (stableCompare(node.id, subjectId) < 0 ? -1 : 1) : score > 0 ? 1 : -1);

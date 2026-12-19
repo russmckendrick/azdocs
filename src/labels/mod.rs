@@ -264,7 +264,10 @@ mod tests {
         "key",
         "kind",
         "label",
+        "location",
         "locations",
+        "start",
+        "end",
         "medium",
         "ms",
         "name",
@@ -335,6 +338,12 @@ mod tests {
         "ns",
         "longitude",
         "latitude",
+        "frames",
+        "hz",
+        "max",
+        "p90",
+        "p99",
+        "rate",
     ];
 
     fn builtin_source() -> &'static str {

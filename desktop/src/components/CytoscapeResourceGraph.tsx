@@ -1,6 +1,8 @@
+import { TopologyMinimap, type MinimapHandle } from "./TopologyMinimap";
+import { PagedItems } from "./progressive-list";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import cytoscape, { type Core, type ElementDefinition, type StylesheetJson } from "cytoscape";
-import { GitBranch } from "lucide-react";
+import { ChevronRight, GitBranch, ArrowRight, X } from "lucide-react";
 import { RESOURCE_GROUP_ICON, SUBSCRIPTION_ICON, VNET_ICON } from "../azure-icons";
 import type { EstateSnapshot, TopologyGraph, TopologyNode } from "../types";
 import {
@@ -21,6 +23,9 @@ import {
   connectorPortPosition,
   placeRelationshipLabel,
   resolveTraceNode,
+  serviceBoundary,
+  SERVICE_SIZE,
+  SERVICE_TOP,
   type ActiveRelationshipLabel,
   type LabelRect,
   type LinkPresentation,
@@ -38,9 +43,11 @@ export type GraphCameraMode = "core" | "selection" | "all" | "zoom-in" | "zoom-o
 export interface GraphCameraRequest {
   mode: GraphCameraMode;
   nonce: number;
+  targets?: string[];
 }
 
 export type GraphActivation =
+  | { kind: "connection"; index?: number }
   | { kind: "resource"; resourceId: string }
   | { kind: "resource-neighbourhood"; resourceId: string }
   | { kind: "resource-group"; groupId: string }
@@ -48,6 +55,8 @@ export type GraphActivation =
   | { kind: "subscription"; subscriptionId: string };
 
 interface CytoscapeResourceGraphProps {
+  pinnedIndex?: number;
+  zoomReadout: React.RefObject<HTMLSpanElement | null>;
   graph: TopologyGraph;
   estate: EstateSnapshot;
   theme: "light" | "dark";
@@ -95,10 +104,10 @@ function graphStyles(palette: GraphPalette): StylesheetJson {
         shape: "round-rectangle",
         "corner-radius": "8px",
         "background-color": palette.nodeFill,
-        "background-opacity": 1,
+        "background-opacity": 0,
         "border-width": 1,
         "border-color": palette.nodeBorder,
-        "border-opacity": 1,
+        "border-opacity": 0,
         "overlay-opacity": 0,
         "underlay-opacity": 0,
         label: "",
@@ -208,10 +217,24 @@ function graphStyles(palette: GraphPalette): StylesheetJson {
       },
     },
     {
+      selector: "node.vnet-frame",
+      style: {
+        "background-color": kindClassColor("structure"),
+        "background-opacity": 0.06,
+        "border-color": kindClassColor("structure"),
+        "border-style": "solid",
+        "border-width": 1.5,
+        "border-opacity": 0.78,
+      },
+    },
+    {
       selector: "node.subnet-frame",
       style: {
         "corner-radius": "8px",
-        "border-opacity": 0.6,
+        "border-color": kindClassColor("network"),
+        "background-color": kindClassColor("network"),
+        "background-opacity": 0.045,
+        "border-opacity": 0.76,
       },
     },
     {
@@ -235,13 +258,6 @@ function graphStyles(palette: GraphPalette): StylesheetJson {
     {
       selector: "node.hop-dim",
       style: { "background-opacity": 0.55, "border-opacity": 0.55 },
-    },
-    {
-      selector: "node.resource-node.selected",
-      style: {
-        width: 220,
-        height: 92,
-      },
     },
     {
       selector: "node.selected",
@@ -285,6 +301,14 @@ function graphStyles(palette: GraphPalette): StylesheetJson {
       },
     },
     {
+      selector: "node.vnet-frame.trace-source, node.vnet-frame.trace-peer, node.vnet-frame.trace-muted",
+      style: { "background-opacity": 0.07 },
+    },
+    {
+      selector: "node.resource-node, node.external-node",
+      style: { "background-opacity": 0, "border-opacity": 0 },
+    },
+    {
       selector: "node.connector-port",
       style: {
         width: 2,
@@ -311,16 +335,18 @@ function graphStyles(palette: GraphPalette): StylesheetJson {
         "target-endpoint": "outside-to-node",
         "edge-distances": "intersection",
         "line-color": "data(color)",
-        "line-opacity": 0.48,
+        "line-opacity": 0.86,
         "line-cap": "round",
         "target-arrow-shape": "triangle",
         "target-arrow-color": "data(color)",
-        "arrow-scale": 0.66,
+        "source-arrow-shape": "circle",
+        "source-arrow-color": "data(color)",
+        "arrow-scale": 0.78,
         "source-distance-from-node": "0px",
         "target-distance-from-node": "0px",
         "overlay-opacity": 0,
         "underlay-opacity": 0,
-        events: "no",
+        events: "yes",
         "z-index": 2,
         "z-index-compare": "manual",
       },
@@ -329,8 +355,17 @@ function graphStyles(palette: GraphPalette): StylesheetJson {
       selector: "edge.relationship-edge.trace-muted",
       style: {
         "line-opacity": 0.13,
+        "source-arrow-shape": "none",
         "target-arrow-shape": "none",
       },
+    },
+    {
+      selector: "edge.relationship-edge.trace-muted.isolated",
+      style: { opacity: 0.025, events: "no" },
+    },
+    {
+      selector: "edge.relationship-edge.hovered",
+      style: { width: 3, "line-opacity": 1, "underlay-color": "data(color)", "underlay-opacity": 0.16, "underlay-padding": "4px" },
     },
     {
       selector: "edge.relationship-edge.trace-active",
@@ -450,12 +485,14 @@ function graphElements(
         id: presentation.edgeId,
         source: presentation.sourcePortId,
         target: presentation.targetPortId,
+        linkIndex: index,
         logicalSource: link.sourceId,
         logicalTarget: link.targetId,
         weight: link.count,
         color: kindClassColor(link.kindClass),
         taxiTurn: presentation.taxiTurn,
       },
+      selectable: false,
       classes: "relationship-edge",
     });
   });
@@ -464,6 +501,8 @@ function graphElements(
 
 export function CytoscapeResourceGraph({
   graph,
+  pinnedIndex,
+  zoomReadout,
   estate,
   theme,
   selectedNodeId,
@@ -472,6 +511,8 @@ export function CytoscapeResourceGraph({
   camera,
   onActivate,
 }: CytoscapeResourceGraphProps) {
+  const minimap = useRef<MinimapHandle>(null);
+  const panTo = useRef<(center: Placement) => void>(undefined);
   const hostRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const labelRefs = useRef(new Map<string, HTMLElement>());
@@ -498,12 +539,18 @@ export function CytoscapeResourceGraph({
     () => new Map(estate.resources.map((resource) => [resource.id, resource])),
     [estate.resources],
   );
+  const groupMap = useMemo(
+    () => new Map(estate.resourceGroupSummaries.map((group) => [group.id, group])),
+    [estate.resourceGroupSummaries],
+  );
   const linkPresentations = useMemo(() => buildLinkPresentations(graph), [graph]);
-  const activeTraceNodeId = resolveTraceNode(focusedTraceNodeId, pointerTraceNodeId, selectedNodeId);
+  const pinned = pinnedIndex === undefined ? undefined : linkPresentations[pinnedIndex];
+  const activeTraceNodeId = pinned?.sourceId ?? resolveTraceNode(focusedTraceNodeId, pointerTraceNodeId, selectedNodeId);
+  const pinnedRef = useRef(pinned);
   const activeTraceNodeRef = useRef(activeTraceNodeId);
   const activeLabels = useMemo(
-    () => activeRelationshipLabels(linkPresentations, activeTraceNodeId),
-    [activeTraceNodeId, linkPresentations],
+    () => activeRelationshipLabels(pinned ? [pinned] : linkPresentations, activeTraceNodeId),
+    [activeTraceNodeId, linkPresentations, pinned],
   );
   const activePeerIds = useMemo(
     () => new Set(activeLabels.map((label) => label.endpointId)),
@@ -522,7 +569,7 @@ export function CytoscapeResourceGraph({
     }
     return result;
   }, [graph.links]);
-  const { graph: words, graph_extra: extra, regions: regionWords } = useLabels().desktop.topology;
+  const { graph: words, graph_extra: extra, regions: regionWords, other_group: otherGroup } = useLabels().desktop.topology;
   const graphRegions = useMemo(() => {
     if (graph.level !== "group") return [];
     const candidates = [
@@ -613,10 +660,11 @@ export function CytoscapeResourceGraph({
   }, [selectedNodeId]);
 
   useEffect(() => {
+    pinnedRef.current = pinned;
     activeTraceNodeRef.current = activeTraceNodeId;
     traceApiRef.current?.(activeTraceNodeId);
     labelSyncRef.current?.();
-  }, [activeLabels, activeTraceNodeId]);
+  }, [activeLabels, activeTraceNodeId, pinned]);
 
   useEffect(() => {
     const ids = new Set(graph.nodes.map((node) => node.id));
@@ -642,6 +690,10 @@ export function CytoscapeResourceGraph({
     const host = hostRef.current;
     if (!surface || !host || graph.nodes.length === 0) return;
     const activeHost = host;
+    activeHost.style.setProperty("--service-size", SERVICE_SIZE + "px");
+    activeHost.style.setProperty("--service-top", SERVICE_TOP + "px");
+    activeHost.style.setProperty("--service-width", RESOURCE_W + "px");
+    activeHost.style.setProperty("--service-height", RESOURCE_H + "px");
 
     let cy: Core;
     try {
@@ -650,7 +702,7 @@ export function CytoscapeResourceGraph({
         elements: graphElements(graph, linkPresentations, selectedNodeRef.current),
         style: graphStyles(readGraphPalette()),
         layout: { name: "preset" },
-        minZoom: 0.1,
+        minZoom: 0.001,
         maxZoom: 2.2,
         boxSelectionEnabled: true,
         selectionType: "single",
@@ -679,9 +731,16 @@ export function CytoscapeResourceGraph({
     function syncLabels() {
       labelFrame = 0;
       const zoom = cy.zoom();
+      if (minimap.current) minimap.current.updateViewport(cy.extent());
+      const readout = zoomReadout.current;
+      const percent = String(zoom < 0.01 ? Math.round(zoom * 1000) / 10 : Math.round(zoom * 100));
+      if (readout && readout.dataset.percent !== percent) {
+        readout.dataset.percent = percent;
+        readout.title = fill(labels().desktop.topology.tools.zoom_level, { percent });
+      }
       activeHost.classList.toggle("graph-zoom-compact", zoom < 0.9 && zoom >= 0.72);
       activeHost.classList.toggle("graph-zoom-overview", zoom < 0.72);
-      const labelScale = Math.max(zoom, LABEL_SCALE_FLOOR);
+      const labelScale = Math.max(zoom, Math.min(LABEL_SCALE_FLOOR, zoom * 1.18));
       for (const [id, label] of labelRefs.current) {
         const node = cy.getElementById(id);
         if (node.empty()) continue;
@@ -690,7 +749,7 @@ export function CytoscapeResourceGraph({
           // the way a map legend names a region. The frame's padding is
           // uniform, so a header inside it would sit on the first row.
           const box = node.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
-          label.style.transform = `translate3d(${box.x1 + 14 * zoom}px, ${box.y1}px, 0) scale(${labelScale}) translate(0, -50%)`;
+          label.style.transform = `translate(${box.x1 + 14 * zoom}px, ${box.y1}px) scale(${labelScale}) translate(0, -50%)`;
           // A lane header spans its frame so the action sits at the far edge
           // instead of crowding the name.
           if (label.classList.contains("graph-lane-label")) {
@@ -698,12 +757,20 @@ export function CytoscapeResourceGraph({
           }
         } else {
           const point = node.renderedPosition();
-          label.style.transform = `translate3d(${point.x}px, ${point.y}px, 0) scale(${labelScale}) translate(-50%, -50%)`;
+          const pinned = pinnedRef.current;
+          const endpoint = pinned && (pinned.sourceId === id || pinned.targetId === id);
+          const scale = label.classList.contains("graph-node-label") ? zoom : endpoint ? Math.max(labelScale, 0.72) : labelScale;
+          label.style.transform = `translate(${point.x}px, ${point.y}px) scale(${scale}) translate(-50%, -50%)`;
         }
       }
+      const pinned = pinnedRef.current;
+      const path = pinned && {
+        start: cy.getElementById(pinned.sourcePortId).renderedPosition(),
+        end: cy.getElementById(pinned.targetPortId).renderedPosition(),
+      };
       const traceNodeId = activeTraceNodeRef.current;
       const traceNode = traceNodeId ? cy.getElementById(traceNodeId) : cy.collection();
-      const nodeObstacles = cy.nodes()
+      const nodeObstacles = traceNode.empty() || !relationshipLabelRefs.current.size ? [] : cy.nodes()
         .filter((node) => ["resource", "resource-group", "aggregate", "external", "subscription"]
           .includes(node.data("kind")))
         .map((node) => ({
@@ -711,6 +778,8 @@ export function CytoscapeResourceGraph({
           rect: node.renderedBoundingBox({ includeLabels: false, includeOverlays: false }),
         }));
       const placedLabelRects: LabelRect[] = [];
+      const width = cy.width();
+      const height = cy.height();
       for (const [, label] of relationshipLabelRefs.current) {
         const endpointId = label.dataset.endpointId;
         if (!endpointId || traceNode.empty()) continue;
@@ -718,20 +787,27 @@ export function CytoscapeResourceGraph({
         if (endpoint.empty()) continue;
         const tracePoint = traceNode.renderedPosition();
         const box = endpoint.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
-        const slot = Number(label.dataset.endpointSlot ?? "0");
+        // An offscreen neighbour must not stack its label on the viewport
+        // boundary. The full list remains searchable in Connections.
+        const offscreen = box.x2 < 0 || box.x1 > width ||
+          box.y2 < 0 || box.y1 > height;
+        label.hidden = offscreen;
+        if (offscreen) continue;
+        const slot = pinnedRef.current ? 0 : Number(label.dataset.endpointSlot ?? "0");
         const placement = placeRelationshipLabel(
           tracePoint,
           box,
           { width: label.offsetWidth, height: label.offsetHeight },
-          { x1: 8, y1: 8, x2: activeHost.clientWidth - 8, y2: activeHost.clientHeight - 8 },
+          { x1: 8, y1: 8, x2: width - 8, y2: height - 8 },
           [
             ...nodeObstacles.filter((obstacle) => obstacle.id !== endpointId).map((obstacle) => obstacle.rect),
             ...placedLabelRects,
           ],
           slot,
+          path,
         );
         label.dataset.side = placement.side;
-        label.style.transform = `translate3d(${placement.x}px, ${placement.y}px, 0)`;
+        label.style.transform = `translate(${placement.x}px, ${placement.y}px)`;
         placedLabelRects.push({
           x1: placement.x,
           y1: placement.y,
@@ -745,7 +821,7 @@ export function CytoscapeResourceGraph({
         const nodes = collectionFor(region.nodeIds);
         if (nodes.empty()) continue;
         const box = nodes.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
-        label.style.transform = `translate3d(${box.x1}px, ${Math.max(12, box.y1 - 28)}px, 0)`;
+        label.style.transform = `translate(${box.x1}px, ${Math.max(12, box.y1 - 28)}px)`;
       }
     }
 
@@ -834,9 +910,10 @@ export function CytoscapeResourceGraph({
       const node = nodeId ? cy.getElementById(nodeId) : cy.collection();
       cy.batch(() => {
         cy.nodes().removeClass("trace-source trace-peer trace-muted");
-        cy.edges(".relationship-edge").removeClass("trace-active trace-muted");
+        cy.edges(".relationship-edge").removeClass("trace-active trace-muted isolated");
         if (node.empty()) return;
         const activeEdges = cy.edges(".relationship-edge").filter((edge) => (
+          pinnedRef.current ? edge.id() === pinnedRef.current.edgeId :
           edge.data("logicalSource") === nodeId || edge.data("logicalTarget") === nodeId
         ));
         const peerIds = activeEdges.map((edge) => (
@@ -852,12 +929,33 @@ export function CytoscapeResourceGraph({
           .difference(node.union(peers))
           .addClass("trace-muted");
         activeEdges.addClass("trace-active");
-        cy.edges(".relationship-edge").difference(activeEdges).addClass("trace-muted");
+        cy.edges(".relationship-edge").difference(activeEdges)
+          .addClass(pinnedRef.current ? "trace-muted isolated" : "trace-muted");
       });
       queueLabelSync();
       scheduleFlow();
     }
 
+    const clearEdgeHover = () => {
+      cy.edges(".hovered").removeClass("hovered");
+      surface.removeAttribute("title");
+      activeHost.style.cursor = "grab";
+    };
+    surface.addEventListener("pointerleave", clearEdgeHover);
+    cy.on("tap", "edge.relationship-edge", ({ target }) => {
+      clearEdgeHover();
+      const index = pinnedRef.current?.edgeId === target.id() ? undefined : target.data("linkIndex");
+      activateRef.current({ kind: "connection", index });
+    });
+    cy.on("tap", ({ target }) => {
+      if (target === cy && pinnedRef.current) activateRef.current({ kind: "connection" });
+    });
+    cy.on("mouseover", "edge.relationship-edge", ({ target }) => {
+      target.addClass("hovered");
+      surface.title = labels().desktop.topology.tools.line_hint;
+      activeHost.style.cursor = "pointer";
+    });
+    cy.on("mouseout", "edge.relationship-edge", clearEdgeHover);
     cy.on("tap", "node", handleTap);
     cy.on("mouseover", "node", handleNodeOver);
     cy.on("mouseout", "node", handleNodeOut);
@@ -879,14 +977,22 @@ export function CytoscapeResourceGraph({
     const markUserAdjusted = () => {
       userAdjusted = true;
     };
+    panTo.current = (point) => {
+      markUserAdjusted();
+      cy.stop();
+      cy.pan({
+        x: cy.width() / 2 - point.x * cy.zoom(),
+        y: cy.height() / 2 - point.y * cy.zoom(),
+      });
+    };
     surface.addEventListener("pointerdown", markUserAdjusted);
     surface.addEventListener("wheel", markUserAdjusted, { passive: true });
 
     function collectionFor(ids: string[]) {
-      let collection = cy.collection();
+      const collection = cy.collection();
       for (const id of ids) {
         const node = cy.getElementById(id);
-        if (node.nonempty()) collection = collection.union(node);
+        if (node.nonempty()) collection.merge(node);
       }
       return collection;
     }
@@ -906,7 +1012,8 @@ export function CytoscapeResourceGraph({
       const plan = layoutPlanRef.current;
       if (!plan) return undefined;
       const selectedId = selectedNodeRef.current;
-      const targetIds = cameraTargetIds(
+      const pair = mode === "selection" ? cameraRef.current.targets : undefined;
+      const targetIds = pair?.every(id => cy.getElementById(id).nonempty()) ? pair : cameraTargetIds(
         plan,
         cy.nodes().not(".connector-port").map((node) => node.id()),
         mode,
@@ -920,7 +1027,7 @@ export function CytoscapeResourceGraph({
       const target = requested.nonempty() ? requested.union(connectingEdges) : cy.elements();
       const profile = cameraProfile(
         graph.level,
-        mode,
+        pair ? "connection" : mode,
         targetIds.length,
         { width: activeHost.clientWidth, height: activeHost.clientHeight },
       );
@@ -939,7 +1046,7 @@ export function CytoscapeResourceGraph({
     function applyCamera(mode: GraphCameraMode, animate: boolean) {
       if (mode === "zoom-in" || mode === "zoom-out") {
         const zoom = {
-          level: Math.min(2.2, Math.max(0.1, cy.zoom() * (mode === "zoom-in" ? 1.22 : 0.82))),
+          level: Math.min(2.2, Math.max(cy.minZoom(), cy.zoom() * (mode === "zoom-in" ? 1.22 : 0.82))),
           renderedPosition: { x: activeHost.clientWidth / 2, y: activeHost.clientHeight / 2 },
         };
         cy.stop();
@@ -1004,11 +1111,24 @@ export function CytoscapeResourceGraph({
       const connectorPositions = new Map(plan.positions);
       const connectorBounds = new Map<string, LabelRect>();
       for (const node of cy.nodes().not(".connector-port")) {
+        if (node.hasClass("resource-node") || node.hasClass("external-node")) {
+          const bounds = serviceBoundary(node.position());
+          connectorBounds.set(node.id(), bounds);
+          connectorPositions.set(node.id(), { x: node.position().x, y: (bounds.y1 + bounds.y2) / 2 });
+          continue;
+        }
         connectorPositions.set(node.id(), node.position());
         connectorBounds.set(
           node.id(),
           node.boundingBox({ includeLabels: false, includeOverlays: false }),
         );
+      }
+      if (minimap.current) {
+        const boxes = new Map<string, LabelRect>();
+        for (const [id, bounds] of connectorBounds) {
+          if (!frameIds.has(id)) boxes.set(id, bounds);
+        }
+        minimap.current.draw(boxes);
       }
       cy.batch(() => {
         for (const assignment of connectorPortAssignments(
@@ -1125,8 +1245,11 @@ export function CytoscapeResourceGraph({
       resizeObserver.disconnect();
       surface.removeEventListener("pointerdown", markUserAdjusted);
       surface.removeEventListener("wheel", markUserAdjusted);
+      surface.removeEventListener("pointerleave", clearEdgeHover);
+      surface.removeAttribute("title");
       document.removeEventListener("visibilitychange", handleVisibility);
       reduceMotion.removeEventListener("change", handleMotionPreference);
+      panTo.current = undefined;
       cameraApiRef.current = undefined;
       activationApiRef.current = undefined;
       traceApiRef.current = undefined;
@@ -1302,7 +1425,21 @@ export function CytoscapeResourceGraph({
   }
 
   return (
-    <div className="cytoscape-graph" ref={hostRef}>
+    <div className="cytoscape-graph" data-tracing={!!pinned} ref={hostRef}>
+      {graph.nodes.length >= 24 && <TopologyMinimap ref={minimap} onPan={(point) => panTo.current?.(point)} />}
+      {pinned && (
+        <button
+          className="explore-trace"
+          aria-label={labels().desktop.topology.tools.clear_trace}
+          title={labels().desktop.topology.tools.clear_trace}
+          onClick={() => onActivate({ kind: "connection" })}
+        >
+          <span>{graph.nodes.find((node) => node.id === pinned.sourceId)?.name}</span>
+          <ArrowRight size={15} />
+          <span>{graph.nodes.find((node) => node.id === pinned.targetId)?.name}</span>
+          <X size={16} />
+        </button>
+      )}
       <div className="graph-aurora" aria-hidden="true" />
       <div className="cytoscape-surface" ref={surfaceRef} aria-hidden="true" />
       <div className="graph-region-label-layer" aria-hidden="true">
@@ -1386,6 +1523,7 @@ export function CytoscapeResourceGraph({
                 ref={registerLabel(node.id)}
                 className={tracedClassName("graph-lane-bar-label", node.id)}
                 onClick={() => onActivate({ kind: "subscription", subscriptionId: node.lane ?? "" })}
+                title={node.name + " · " + node.subtitle}
                 aria-label={fill(words.subscription_collapsed, { name: node.name, groups: node.count, findings: findingText(node) })}
                 {...graphButtonProps(node.id)}
               >
@@ -1397,7 +1535,7 @@ export function CytoscapeResourceGraph({
                 {node.findingCount > 0 ? <em aria-label={fill(words.findings_badge, { count: node.findingCount })}>{node.findingCount}</em> : null}
                 {kindMarks(node.id)}
                 <span className="graph-route-count"><GitBranch size={12} />{connectionMeta.get(node.id)?.connectors ?? 0}</span>
-                <i className="graph-lane-expand">{words.expand}</i>
+                <i className="graph-lane-expand" title={words.expand}><ChevronRight size={16}/></i>
               </button>
             );
           }
@@ -1405,8 +1543,8 @@ export function CytoscapeResourceGraph({
             // An estate-level tile: the groups nothing crosses into, one per
             // subscription. Expanding lists the groups; each opens its map.
             const expanded = node.id === expandedAggregateId;
-            const groups = node.groupIds
-              .map((id) => estate.resourceGroupSummaries.find((group) => group.id === id))
+            const groups = (expanded ? node.groupIds : [])
+              .map((id) => groupMap.get(id))
               .filter((group): group is NonNullable<typeof group> => Boolean(group))
               .sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
             return (
@@ -1442,7 +1580,7 @@ export function CytoscapeResourceGraph({
                 </button>
                 {expanded ? (
                   <div className="graph-aggregate-members" role="group" aria-label={words.unconnected_groups_aria}>
-                    {groups.map((group) => (
+                    <PagedItems items={groups} size={30}>{(group) => (
                       <button key={group.id} onClick={() => requestActivation(
                         { kind: "resource-group", groupId: group.id },
                         node.id,
@@ -1450,7 +1588,7 @@ export function CytoscapeResourceGraph({
                         <img src={RESOURCE_GROUP_ICON} alt="" />
                         <span><strong>{group.name}</strong><small>{fill(extra.member_group, { resources: plural(labels().common.plurals.resource, group.resourceCount, { count: group.resourceCount }) })}</small></span>
                       </button>
-                    ))}
+                    )}</PagedItems>
                   </div>
                 ) : null}
               </div>
@@ -1458,7 +1596,7 @@ export function CytoscapeResourceGraph({
           }
           if (node.kind === "aggregate") {
             const expanded = node.id === expandedAggregateId;
-            const members = node.memberIds
+            const members = (expanded ? node.memberIds : [])
               .map((id) => resourceMap.get(id))
               .filter((resource): resource is NonNullable<typeof resource> => Boolean(resource));
             return (
@@ -1494,7 +1632,7 @@ export function CytoscapeResourceGraph({
                 </button>
                 {expanded ? (
                   <div className="graph-aggregate-members" role="group" aria-label={fill(extra.members_aria, { type: typeName(node.azureType) })}>
-                    {members.map((resource) => (
+                    <PagedItems items={members} size={30}>{(resource) => (
                       <button key={resource.id} onClick={() => requestActivation(
                         { kind: "resource", resourceId: resource.id },
                         node.id,
@@ -1502,7 +1640,7 @@ export function CytoscapeResourceGraph({
                         {typeIcon(resource.azureType) ? <img src={typeIcon(resource.azureType)} alt="" /> : null}
                         <span><strong>{resource.name}</strong><small>{resource.findingCount > 0 ? fill(words.findings_badge, { count: resource.findingCount }) : words.open_record}</small></span>
                       </button>
-                    ))}
+                    )}</PagedItems>
                   </div>
                 ) : null}
               </div>
@@ -1530,7 +1668,7 @@ export function CytoscapeResourceGraph({
                 </span>
                 <span className="graph-node-copy">
                   <strong>{node.count > 1 ? typeName(node.azureType) : node.name}</strong>
-                  <small>{node.subtitle || "in another group"}</small>
+                  <small>{node.subtitle || otherGroup}</small>
                 </span>
               </button>
             );

@@ -41,7 +41,18 @@ const pause = (milliseconds = 240) =>
 export async function getBootstrap(): Promise<AppBootstrap> {
   if (!PREVIEW || isTauri) return invoke<AppBootstrap>("bootstrap");
   await pause();
-  return (await import("./mock-data")).mockBootstrap;
+  // The preview can substitute a larger estate. Keep the snapshot picker
+  // in sync with the active fixture without changing historical snapshots.
+  const { mockBootstrap, mockEstate } = await import("./mock-data");
+  const { subscriptions, resources, findings } = mockEstate.totals;
+  return {
+    ...mockBootstrap,
+    snapshots: mockBootstrap.snapshots.map((snapshot) =>
+      snapshot.id === mockEstate.id
+        ? { ...snapshot, subscriptions, resources, findings }
+        : snapshot,
+    ),
+  };
 }
 
 export async function getSnapshot(
@@ -60,11 +71,11 @@ export async function getTopology(
   if (!PREVIEW || isTauri)
     return invoke<TopologyGraph>("topology_graph", { request });
   await pause(120);
-  const [{ mockEstate }, { buildFallbackTopology }] = await Promise.all([
+  const [{ mockEstate, mockNetwork }, { buildFallbackTopology }] = await Promise.all([
     import("./mock-data"),
     import("./components/topology-fallback"),
   ]);
-  return buildFallbackTopology(mockEstate, request);
+  return buildFallbackTopology(mockEstate, request, mockNetwork);
 }
 
 export async function chooseDatabase(): Promise<AppBootstrap | undefined> {

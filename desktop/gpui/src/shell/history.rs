@@ -1,0 +1,216 @@
+use super::*;
+use gpui_kit::component::Disableable;
+use std::collections::VecDeque;
+
+// Each window owns its trail. Keep only UI state, never a database handle,
+// credentials or a copy of a potentially large graph.
+#[derive(Default)]
+pub(super) struct History {
+    back: VecDeque<Visit>,
+    forward: VecDeque<Visit>,
+}
+
+struct Visit {
+    route: Route,
+    state: State,
+}
+
+enum State {
+    Estate(Box<explorer::ExplorerHistory>),
+    Map(Box<maps::Location>),
+    Queries(Box<queries::QueryHistory>),
+    Review(Box<review::ReviewState>),
+    Retained,
+}
+
+impl Shell {
+    pub(super) fn can_close(&self, cx: &mut App) -> bool {
+        !self
+            .workspace
+            .as_ref()
+            .is_some_and(|w| w.tools.clone().update(cx, |t, cx| t.blocks_close(cx)))
+    }
+
+    pub(super) fn new_window(
+        &self,
+        snapshot: Option<String>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let source = self
+            .workspace
+            .as_ref()
+            .map(|ws| Source {
+                path: ws.estate.path.clone(),
+                snapshot: snapshot.or_else(|| Some(ws.estate.snapshot().id.clone())),
+            })
+            .unwrap_or_default();
+        let mut bounds = window.bounds();
+        bounds.origin += point(px(24.), px(24.));
+        if let Some(display) = window.display(cx) {
+            let visible = display.visible_bounds();
+            if bounds.right() > visible.right() {
+                bounds.origin.x = visible.origin.x;
+            }
+            if bounds.bottom() > visible.bottom() {
+                bounds.origin.y = visible.origin.y;
+            }
+        }
+        let owner = cx.weak_entity();
+        let route = self.route;
+        // Opening a second native window can synchronously dispatch focus
+        // events to the first. Finish the current update before opening it.
+        cx.defer(move |cx| match crate::open_workspace(source, bounds, cx) {
+            Ok((_, shell)) => shell.update(cx, |s, _| s.route = route),
+            Err(err) => {
+                let _ = owner.update(cx, |s, cx| {
+                    s.error = Some(err.to_string());
+                    cx.notify();
+                });
+            }
+        });
+    }
+
+    pub(super) fn compare_button(&self, cx: &App) -> Button {
+        let label = &words(cx).gpui.compare_window;
+        frame_button("new-window", false, cx)
+            .small()
+            .child(Icon::new(IconName::PanelRightOpen).small())
+            .accessibility_label(label.clone())
+            .tooltip(label.clone())
+    }
+
+    fn current(&self, cx: &App) -> Visit {
+        let state = match (&self.workspace, self.route) {
+            (Some(ws), Route::Estate) => State::Estate(Box::new(ws.explorer.read(cx).history(cx))),
+            (Some(ws), Route::Queries) => State::Queries(Box::new(ws.queries.read(cx).history(cx))),
+            (Some(ws), Route::Overview | Route::Explore | Route::Regions) => {
+                State::Map(Box::new(ws.maps.read(cx).location(cx)))
+            }
+            (Some(ws), Route::Findings | Route::Governance | Route::Changes) => {
+                State::Review(Box::new(
+                    ws.reviews[self.route as usize - Route::Findings as usize]
+                        .read(cx)
+                        .review_state(cx),
+                ))
+            }
+            _ => State::Retained,
+        };
+        Visit {
+            route: self.route,
+            state,
+        }
+    }
+
+    pub(super) fn change_route(&mut self, route: Route, cx: &App) {
+        if self.route == route {
+            return;
+        }
+        if self.workspace.is_some() {
+            if self.history.back.len() >= 40 {
+                self.history.back.pop_front();
+            }
+            self.history.back.push_back(self.current(cx));
+            self.history.forward.clear();
+        }
+        self.route = route;
+    }
+
+    pub(super) fn travel(
+        &mut self,
+        direction: NavigationDirection,
+        steps: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let back = direction == NavigationDirection::Back;
+        let len = if back {
+            self.history.back.len()
+        } else {
+            self.history.forward.len()
+        };
+        if steps == 0 || steps > len {
+            return;
+        }
+        let mut target = self.current(cx);
+        let History {
+            back: past,
+            forward: future,
+        } = &mut self.history;
+        let (from, to) = if back { (past, future) } else { (future, past) };
+        for _ in 0..steps {
+            if let Some(next) = from.pop_back() {
+                to.push_back(target);
+                target = next;
+            }
+        }
+        self.route = target.route;
+        self.activate(window, cx);
+        if let Some(ws) = &self.workspace {
+            match target.state {
+                State::Estate(state) => ws
+                    .explorer
+                    .update(cx, |v, cx| v.restore(*state, window, cx)),
+                State::Queries(state) => {
+                    ws.queries.update(cx, |q, cx| q.restore(*state, window, cx))
+                }
+                State::Map(state) => ws.maps.update(cx, |v, cx| v.restore(*state, window, cx)),
+                State::Review(state) => ws.reviews[self.route as usize - Route::Findings as usize]
+                    .update(cx, |r, cx| r.restore(*state, window, cx)),
+                State::Retained => {}
+            }
+        }
+    }
+
+    pub(super) fn history_buttons(&self, cx: &Context<Self>) -> Div {
+        let labels = &words(cx).gpui;
+        let button = |id, icon, label: &str, direction, stack: &VecDeque<Visit>| {
+            let hint = stack.back().map_or_else(
+                || label.to_owned(),
+                |visit| format!("{} · {}", label, visit.route.item(cx).0),
+            );
+            frame_button(id, false, cx)
+                .small()
+                .icon(Icon::new(icon))
+                .tooltip(hint)
+                .accessibility_label(label.to_owned())
+                .disabled(stack.is_empty())
+                .on_click(cx.listener(move |s, _, win, cx| s.travel(direction, 1, win, cx)))
+        };
+        let recent = self
+            .history
+            .back
+            .iter()
+            .rev()
+            .enumerate()
+            .map(|(i, v)| (v.route.item(cx).0.to_owned(), i + 1, false))
+            .collect();
+        h_flex()
+            .gap_1()
+            .flex_none()
+            .child(button(
+                "history-back",
+                IconName::ArrowLeft,
+                &labels.back,
+                NavigationDirection::Back,
+                &self.history.back,
+            ))
+            .child(button(
+                "history-forward",
+                IconName::ArrowRight,
+                &labels.forward,
+                NavigationDirection::Forward,
+                &self.history.forward,
+            ))
+            .child(picker(
+                frame_button("history-menu", false, cx)
+                    .small()
+                    .child(Icon::new(IconName::Clock).small())
+                    .accessibility_label(labels.navigate_menu.clone())
+                    .tooltip(labels.navigate_menu.clone())
+                    .disabled(self.history.back.is_empty()),
+                recent,
+                cx.processor(|s, n, win, cx| s.travel(NavigationDirection::Back, n, win, cx)),
+            ))
+    }
+}

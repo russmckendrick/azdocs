@@ -1,136 +1,48 @@
 # Desktop design language
 
-The desktop is a premium desktop data application, not an Azure Portal clone:
-dense technical information presented with calm visual hierarchy, an
-environment you can spend several hours in — polished, fast,
-information-rich, never visually noisy. Reduced to a formula:
+Estate Atlas combines a navy navigation frame with workspaces for inspecting
+Azure inventory, diagrams and audit evidence. The isometric overview
+summarises the snapshot. Explore uses Azure service icons, VNet and subnet
+boundaries and routed connections to show the actual resource relationships.
 
-> Dark navy application frame + cool neutral workspace + restrained Azure
-> blue + excellent typography + subtle depth + highly structured technical
-> data.
-
-And in dark mode:
-
-> Near-black navy canvas + layered blue-grey surfaces + bright but restrained
-> Azure highlights + almost no decorative glow.
-
-This palette belongs to the desktop app only; PDF and DOCX continue to use the
-selected data-driven document theme. The tokens live in
-[`desktop/src/styles.css`](../../desktop/src/styles.css) — the only place a
-colour value is written down. [design.html](design.html) shows them as
-swatches, alongside the type scale and the brand marks; it is generated from
-those sources by
-[`tools/build_design_sheet.py`](tools/build_design_sheet.py), so never edit it
-by hand.
-
-| Quality | What it means in the interface |
-|---|---|
-| **Technical** | Precise data, compact controls, Azure resource terminology, meaningful diagrams |
-| **Calm** | Soft surfaces, restrained colour, generous but not wasteful spacing |
-| **Premium** | Excellent typography, subtle depth, smooth states, careful alignment |
-| **Trustworthy** | Data is timestamped, states are explicit, findings are never hidden behind effects |
-
-It should not look like the Azure Portal, a Bootstrap admin template, a
-neon security dashboard, a SaaS marketing dashboard, or a pile of
-independent cards with no overall structure.
-
-Rules that matter, straight from review:
-
-- **Selection is a quiet tinted fill** (`--az-selected`, and the soft blue
-  row in the navigation frame) — never a coloured bar or left-edge accent.
-- **No numbering chrome.** Figures end with a short caption, never
-  "Fig. 3.1". Headings are names, not chapter numbers.
-- **Colour is semantic.** Azure blue marks primary actions, selected
-  navigation, links, interactive series and the selected object; it does not
-  colour every heading or icon. Saturated colour is otherwise reserved for
-  data (the category set) and signals (the severity set), and each supporting
-  accent stands for one thing everywhere.
-- **Nothing below 11px** at the default text scale.
-- **The app stays dense.** Polish comes from hierarchy, surfaces and
-  alignment, not from whitespace; the design optimises for scanning and
-  comparison across hundreds of resources, findings and relationships.
+The palette applies to the desktop app. PDF and DOCX use the selected
+document theme. The [design sheet](design.html) is generated from
+[styles.css](../../desktop/src/styles.css) and the marks manifest by
+[build_design_sheet.py](tools/build_design_sheet.py).
 
 ## Frame
 
-Three persistent layers:
-
-| Layer | Purpose |
-|---|---|
-| Navigation frame | Stable app-level navigation, dark navy in both modes |
-| Command bar | Tenant, snapshot, search and the two global actions |
-| Workspace | Page-specific content, scrolling independently |
-
-| Element | Size |
-|---|---:|
-| Sidebar expanded | 208px |
-| Sidebar collapsed | 64px (80px under the macOS overlay title bar) |
-| Command bar | 56px |
-| Workspace padding | 24px horizontal, 20px vertical |
-| Card gutter | 12px |
-| Major section gap | 16–20px |
-
-The desktop targets 1440×900 (design reference 1536×960) and a working
-minimum of 1280×720. Content stretches until about 1840px of workspace,
-after which the workspace gains outer margins rather than stretching charts
-indefinitely. Below 1150px the command bar's context selectors shrink first;
-below 800px the sidebar drops to its rail.
-
-**Window chrome is native.** On macOS `tauri.conf.json` sets
-`titleBarStyle: Overlay` with a hidden title, so the traffic lights float
-over the navy frame; the shell marks `<html data-titlebar="overlay">` and
-the stylesheet pads the frame by `--titlebar-inset` (32px) and widens the
-collapsed rail to clear the light cluster. The brand row and command bar are
-`data-tauri-drag-region`, which needs the `core:window:allow-start-dragging`
-capability. Windows and Linux keep their own controls and the same layout;
-no platform control is ever drawn by an application component.
-
 ### Navigation frame
 
-The frame is the app's permanent visual anchor. Its header is the reversed
-mark at 28px beside the product name (15px / 650) over the descriptor
-(11px, muted). Navigation rows are 36px tall with a 10px inset, an 18px
-outline icon (Lucide — one unified set for UI controls) and a 12px gap;
-default is transparent with muted white text, hover a soft lift, the
-selected row a soft blue emphasis in white text. The Findings count sits
-beside its label as a quiet badge, visually subordinate to the word. The
-footer holds Settings; the persistent collection state (a coloured dot, the
-snapshot status, database path and version) lives on the status bar beneath
-the workspace, so it is never only a toast and never shown twice. The
-collapse control lives at the left edge of the command bar, where native
-macOS toolbars keep it; the collapsed rail keeps icons, tooltips, accessible
-names and a dot for the findings badge.
+The navy toolbar keeps the azdocs mark beside the current workspace
+name and a downward chevron. The wordmark folds away at compact widths.
+On macOS the frame leaves room for the window controls.
 
-Azure artwork does **not** appear in the navigation frame. It belongs in the
-workspace, where it identifies real subscriptions, groups and resources.
+[WorkspaceSwitcher](../../desktop/src/components/WorkspaceSwitcher.tsx)
+groups destinations under Browse and Review. The search field accepts
+workspace names and short descriptions. Names take priority. A quiet
+selection fill and a check identify the current workspace. The return
+symbol marks the first search match. A pinned sidebar uses the same
+destinations and order. Overview keeps the full width for the atlas.
 
 ### Command bar
 
-From left to right: the sidebar toggle, the tenant selector, the snapshot
-selector, search, then *Open data* (secondary) and *Collect snapshot* (the one
-primary action). The two selectors are compact stacked controls — a tracked
-11px label (`TENANT`, `SNAPSHOT`) over the value — and always remain
-visible. Search is the widest control, carries the `⌘K` / `Ctrl K` hint and
-presents its results as a command palette: a group heading, then rows with
-the resource icon, name and type. Keyboard navigation is essential and
-already works; grouped results for groups, subscriptions, tags, findings and
-commands are the intended direction.
+The central search field looks up stored resources. Tenant selection,
+snapshot selection and Settings stay on the right. Opening a database,
+collecting a snapshot and viewing keyboard shortcuts are available in the
+switcher footer. The status bar identifies the local database and reports
+snapshot and selection state.
 
 ## Modes
 
-Theme is a tri-state in Settings: **System** (default — follows the OS via
-`prefers-color-scheme`), Light, Dark. An explicit choice pins
-`data-theme="light|dark"` on `<html>` and persists in `localStorage`
-(`azdocs-theme`); System removes the attribute. Switching is immediate.
-
-Dark mode is a genuine re-tuning of the colour relationships rather than an
-inversion: matte, layered and quiet, with only interactive or selected
-elements becoming vivid. Borders replace shadows as the carrier of depth
-(cards have none), the primary blue brightens so it does not sink into the
-canvas, and series colours rise slightly in luminance without going neon.
-Every light token has exactly one dark counterpart in the two dark blocks of
-`styles.css`, which the design-sheet generator requires to agree. Components
-never branch on the mode; charts, SVGs, the topology canvas and code panels
-all consume the same tokens.
+New installations default to Dark. Settings also offers Light and System.
+An explicit choice sets `data-theme` on the document root. System follows
+`prefers-color-scheme`. The choice persists under `azdocs-theme`. The
+navigation frame stays navy in both themes. The atlas canvas, isometric
+grid, island labels, group directory, detail dialogs and snapshot charts
+follow the workspace theme. Workspace accents distinguish routes while row selections,
+severity and graph colours keep their meaning across the app. Both dark
+token blocks in the stylesheet must agree.
 
 ## Tokens
 
@@ -144,8 +56,8 @@ shows the light and dark swatches.
 | `--az-hover` / `--az-selected` | rows under the pointer; the selected row, tab, tree node or control |
 | `--az-text-primary` / `-secondary` / `-muted` | headings, values and running text; supporting copy, icons and captions; placeholders and micro metadata |
 | `--az-border` / `-subtle` / `-strong` | card and control boundaries; row separators; hover and focus boundaries |
-| `--az-primary` (`-hover`, `-active`, `-soft`) | Azure blue for links, selected navigation, series and focus |
-| `--az-primary-fill` (`-hover`, `-active`) + `--az-on-primary` | filled buttons — the light-mode blue in both modes so the white label reads |
+| `--az-primary` (`-hover`, `-active`, `-soft`) | blue or cyan for links, selected navigation, series and focus |
+| `--az-primary-fill` (`-hover`, `-active`) + `--az-on-primary` | filled buttons and their contrasting text |
 | `--az-success` / `-warning` / `-danger` / `-info` / `-neutral` | signals, always paired with a word or icon |
 | `--severity-high` … `-info` | the severity set, aliased onto the signals |
 | `--az-resource` / `-governance` / `-relationship` | supporting accents: KPI tints for resources, tags and stored connections |
@@ -193,14 +105,9 @@ values) use the platform monospace stack with IBM Plex Mono served from
 | Label | 11px | 600 | tracked `0.08em` caps |
 | Mono | 11px | 400 | ARM ids, tags, deltas, query names |
 
-This is one step below the ramp the specification proposed (30/18/15/32/
-14/13/12/11); the larger sizes read oversized on the real app and the reader
-asked for a denser interface. Type and spacing are written in `rem` off a
-12px base (`html { font-size: calc(75% * var(--ui-scale)) }`), so `Cmd`/`Ctrl`
-`+`, `−` and `0` step the whole interface through 100–150% together while
-hairlines, radii, fixed sizes and the graph canvas stay in `px`. Uppercase is
-acceptable only for compact metadata labels such as `TENANT` and `SNAPSHOT`,
-never for navigation.
+The base scale uses 13px at 100%. The user can scale text and spacing
+together up to 150% with the application zoom shortcuts. Graph geometry
+uses canvas coordinates and has its own zoom controls.
 
 ## Structure
 
@@ -226,19 +133,20 @@ never for navigation.
 
 ### One surface per route
 
-Cards are the Overview's idiom; the rest of the application does not become
-cards everywhere.
+The toolbar identifies the current workspace. Keep its page heading
+available to screen readers and start the visible workspace with controls
+or data. The panes meet at hairline dividers and scroll independently.
 
 | Screen | Primary UI |
 |---|---|
-| Overview | analytical dashboard: KPI cards and chart panels |
+| Overview | Estate Atlas with optional snapshot details |
 | Estate | Resources tab: subscription tree beside a resource table, whose columns follow one type's query when filtered to that type; Query results tab: category rail beside a query table |
-| Map | topology canvas |
-| Regions | full-page world map of every Azure datacentre, the snapshot's regions highlighted, above a region table |
-| Findings | severity tally, filters, findings list and an evidence drawer |
-| Governance | tagging analysis: stat strip, meters and a compliance ledger |
-| Changes | snapshot ledger beside a comparison |
-| Exports | deliverable rows and scope beside the run plate, split by a hairline like Changes |
+| Explore | relationship canvas with a searchable group directory |
+| Regions | rotatable globe and flat world map with a searchable directory, selected region details and a filtered link into Estate |
+| Findings | severity ring, category filters, searchable list and evidence inspector |
+| Governance | coverage ring and meters, searchable resource tags and recorded audit gaps |
+| Changes | snapshot ledger and history chart, searchable comparison and related findings |
+| Exports | deliverable picker, style and scope controls and a live export summary |
 | Resource record | linear evidence sheet with compact header facts |
 
 Estate keeps its hierarchy rail because scope is part of browsing; the rail
@@ -249,7 +157,7 @@ findings, edge properties, ARM identifiers and provenance rendered without
 tabs or truncation, through a shape-driven evidence renderer that presents
 scalar and nested fields as compact property rows and collections as real
 tables. Location, kind, finding, relationship and tag summaries occupy
-compact header badges. Finding evidence remains an on-demand drawer.
+compact header badges. Finding evidence sits alongside the list in wide windows and opens on demand in a narrow window.
 Relationships navigate directly from groups to group maps and from resources
 to their records; Back restores the preceding record or graph scope, while
 breadcrumbs navigate the estate/group/resource hierarchy. Large collections
@@ -258,7 +166,31 @@ their scroll area.
 
 ## Components
 
-- **Buttons** come in three levels: primary (Azure blue fill, white label —
+[Workspace controls](../../desktop/src/components/workspace-controls.tsx)
+provide a search field that returns focus when cleared and segmented
+controls. A page switch uses `aria-current`, while a layer, projection or
+theme choice uses `aria-pressed`. Both use the same selected fill.
+
+[ReviewRing](../../desktop/src/components/ReviewRing.tsx) draws the severity
+mix on Overview and Findings and the tag coverage split on Governance.
+The text in the centre uses the supplied total or stored percentage.
+Filtering updates the arcs without animating the number. Findings counts
+reflect the incoming selection, search and category before the local
+severity filter applies.
+
+[MetricStrip](../../desktop/src/components/MetricStrip.tsx) pairs each
+change count with a reversible filter. Selecting a count leaves findings
+and relationships visible. [HistoryChart](../../desktop/src/components/HistoryChart.tsx)
+opens snapshot details on Overview and loads the selected snapshot in
+Changes, where the ledger already lists individual captures.
+
+[DetailDialog](../../desktop/src/components/DetailDialog.tsx) gives the
+group directory and snapshot evidence the same heading, keyboard handling,
+backdrop dismissal and focus behaviour. Hovering an atlas island and
+focusing its label both highlight the corresponding group. Reduced motion
+keeps the highlight and skips movement.
+
+- **Buttons** come in three levels: primary (high contrast fill and label,
   one per surface, so nothing competes with *Collect snapshot*), secondary
   (bordered neutral, e.g. *Open data*) and tertiary (text with an arrow, e.g.
   *View inventory →*).
@@ -296,33 +228,18 @@ cartoon icons are not mixed into the same context.
 
 ## Overview dashboard
 
-Overview answers "what does this Azure estate look like right now" in one
-scrolling document. Four equally weighted KPI cards lead — resources, audit
-findings, any-tag coverage and stored relationships — each with its Azure
-icon in a 32px soft-tinted container (8px radius; cyan for resources, blue or
-danger for findings, purple for tag coverage, violet for relationships —
-pastel in light, a low-opacity wash in dark), the metric label beside it, the
-value at 32px and a supporting line with a chevron. Only a findings value
-with high-severity results uses the danger colour.
+The atlas has three layers for resource counts, findings and tag coverage.
+The scene draws up to three islands with at most ten blocks each. Up to
+three groups appear individually. Larger sets spanning two or three
+subscriptions use one island per subscription. Other sets group by highest
+recorded severity. The legend explains aggregation. Use the searchable
+directory to inspect any group, including groups with no resources.
+The scene and Estate tree read membership from the same snapshot summaries.
 
-Charts feel integrated rather than pasted from a library: no chart borders,
-faint gridlines, compact axes, direct labels where practical and tooltips on
-hover, with legends in the matching semantic colours. There is no page header
-above the dashboard — the dashboard is the orientation — only a compact row
-with the subscription scope and the snapshot stamp. The responsive
-twelve-column grid leads with the resource-locations map (small pulsing Azure-blue markers on
-an understated world map) in the wide panel beside the findings-by-severity
-donut (the total and "Audit findings" at its
-centre, a named, counted legend beside it). The map fills its panel's width,
-with the six leading region names and counts in a compact wrapping action row
-below it and *Browse all regions* in the panel header. Resource composition (horizontal bars with the Azure
-icon, label and count), resource history (a 2px Azure line over a faint area;
-points enlarge on hover, and partial or failed snapshots are marked in the
-warning colour with their status) and tag coverage by subscription (the
-percentage leads each row so the list scans) follow as thirds, then
-collection coverage, changes since the previous snapshot and priority checks.
-Below 950px the middle panels rebalance; below 650px the KPI cards form two
-columns and panels stack. Labels stay at least 11px.
+**Snapshot details** reveals the regional map, severity breakdown, resource
+types, history, tag coverage, collection coverage, changes and priority
+checks. The directory renders 40 results per page. Estate pages tree branches
+in batches of 60 and loads resource rows progressively. Explore and Exports search the full eligible set before paging.
 
 The subscription selector scopes current resource counts, findings, types,
 regions and tag coverage. Relationship counts include connections touching
@@ -348,7 +265,7 @@ Tag coverage means resources with any tag. Required-tag compliance belongs in
 Governance. Rust-provided percentages and governance verdicts remain
 authoritative; the dashboard does not define thresholds or reround verdicts.
 
-KPI cards, chart values, snapshot points and priority checks open a focused
+Atlas metrics, chart values, snapshot points and priority checks open a focused
 native `dialog` (14px radius, `--az-shadow-pop`, a navy scrim). Its heading
 names the selection and scope, the body shows matching stored records in
 progressive batches, and the footer links to the exact result filters or
@@ -358,13 +275,11 @@ focus containment, Escape and backdrop dismissal, and a scrolling body that
 leaves the header and actions accessible. Result pages show the originating
 selection, a return action and a clear-filter control.
 
-KPI numbers interpolate only when their value changes, bars and donut
-segments ease to new values, and the dialog and backdrop enter together;
-nothing replays when the reader merely enters the page. Sidebar width changes
-immediately; labels fade and slide in on expansion. Reduced motion removes
-these animations and applies numeric changes directly.
+Reduced motion skips optional movement and applies changes directly.
 
 The implementation is in
+[`EstateAtlas.tsx`](../../desktop/src/components/EstateAtlas.tsx),
+[`atlas-model.ts`](../../desktop/src/components/atlas-model.ts),
 [`OverviewView.tsx`](../../desktop/src/components/OverviewView.tsx),
 [`DashboardModal.tsx`](../../desktop/src/components/DashboardModal.tsx),
 [`dashboard-model.ts`](../../desktop/src/components/dashboard-model.ts) and
@@ -393,40 +308,26 @@ Regions page rather than a dialog listing every resource.
 
 ### Regions
 
-The Regions canvas has a softly graded neutral water surface and shaded land,
-using the existing surface and map tokens in both themes. A faint 30-degree
-latitude/longitude grid shares the land projection and camera; coastlines and
-grid strokes retain their pixel width at every zoom. Active markers have a
-persistent fine blue ring as well as the existing pulse, so they remain distinct
-with reduced motion. Direct labels are 12px with blue resource counts, and the
-legend sits in a separate flat footer beneath the map.
+The searchable directory, globe and inspector share a selection. The
+directory ranks regions by resource count, separates unmapped locations
+and lists the rest of the Azure catalogue alphabetically. The inspector
+shows the selected region’s Azure metadata and resource mix. Both side
+panels can collapse into drawers to preserve space on narrow windows.
 
-Regions is the map at full width: every datacentre in the catalogue as a
-quiet hollow dot (its name and physical location on hover) and the regions
-this snapshot uses as small pulsing Azure-blue markers, each labelled with its
-name and count (size never encodes the count — a bigger circle beside a
-smaller neighbour read as the wrong region). Labels prefer the right of their
-marker, then a row down or up on the same side, and only then the left or
-above/below, so neighbouring regions such as UK South and West Europe do not
-swap; a label off the default side is joined to its marker by a leader line,
-and a surface-coloured halo keeps text legible over coastlines. The map
-carries a joined zoom ribbon in the corner (zoom in, zoom out, reset) and pans
-by dragging once zoomed; the land scales about the frame while markers and
-labels are re-projected through the camera, so they keep their pixel size and
-labels re-place themselves as room appears. A faint coastline stroke (`--map-coast`) defines the land in both modes. The
-land is projected once per width change into pixel space, so labels and
-strokes never scale with the map. Neighbouring datacentres (London and Cardiff, the Virginia pair) sit closer
-than any comfortable hit target, so clicks on the map resolve to the nearest
-marker centre within 12px rather than to overlapping target shapes; the
-marker groups keep keyboard activation. Any marker — in use or not — opens a
-details dialog: the programmatic name,
-physical location, geography, coordinates, availability-zone support, paired
-region, opening year, open or announced status, Microsoft's data-residency
-statement and the snapshot's count there, with *Open resources* for a region
-in use. Beneath the map, a legend and a flat table list each active region
-with its physical location, geography, count and share; a row opens the
-Estate filtered to that region, which is the useful answer to "what is
-there". The Overview's small map stays a static picture.
+The globe projects the bundled coastline with D3’s orthographic projection
+and hides pins behind the horizon. The flat view uses Overview’s Natural
+Earth projection. Both work offline. Moving the camera projects the pins
+again while keeping labels and markers at a fixed size. The crosshair
+returns to the selected region and reset restores the initial zoom.
+Motion preferences apply to changes of viewpoint.
+
+Pins stay on their published coordinates. Regions in use have solid markers
+and count labels with leader lines. Other regions have hollow markers.
+Labels move into free space around pins, giving the selection priority.
+Where labels cannot fit, all regions remain available in the directory.
+Pointer selection resolves the nearest marker centre within 12px, so
+neighbours such as London and Cardiff remain selectable. Markers also
+support keyboard activation.
 
 ### Query evidence disclosures
 
@@ -448,19 +349,18 @@ inventory rules in [`styles.css`](../../desktop/src/styles.css).
 
 ### Map workspace
 
-Map alone is full-bleed and reads as a technical canvas: the plate is
-`--graph-canvas` with a barely perceptible 1px grid at 32px spacing
-(`--graph-grid`, about 3% opacity). One flat command rail sits above the
-canvas and one slim count/legend rail below it; the breadcrumb trail *is*
-the title block, ending in the current page's name as the heading, and graph
-controls form a joined icon ribbon with visible tooltips and accessible
-names. Fit all leads the ribbon, followed by zoom, selected-path motion, lane
-reset, and interaction help. Nodes are surface-1 cards with a 1px border and
-an 8–10px radius; the selected node gains a 2px Azure border on the soft blue
-fill, and keyboard focus reads as a ring around the node. Connectors are
-semantic (network green, structure blue, data violet, identity orange-red,
-monitoring amber), 1.5px idle and 2.5px when active, and unrelated nodes and
-edges recede while a relationship is inspected.
+Explore pairs a collapsible, searchable navigator with a full-height
+diagram. Search works across the snapshot before paging groups, resources
+and connections. The group tree shows Azure service icons and the selected
+group's members. Connections lists the logical connectors in the active
+diagram. Selecting one frames its endpoints and isolates the path. Narrow
+windows use a drawer to preserve the diagram width.
+
+The diagram places large Azure icons above resource names. A blue outline
+encloses the virtual network and a dashed boundary identifies the subnet.
+Breadcrumbs keep subscription and group context above the diagram. A
+floating toolbar provides focus, Fit all, zoom, path motion, lane reset and
+help. The footer accounts for members, folds, aggregates and filter effects.
 
 The initial camera shows a readable connected core rather than
 indiscriminately fitting every secondary region. Estate entry also includes

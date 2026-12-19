@@ -8,12 +8,14 @@ export function MapControls({
   onReset,
   canZoomIn,
   canZoomOut,
+  canReset = canZoomOut,
 }: {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onReset: () => void;
   canZoomIn: boolean;
   canZoomOut: boolean;
+  canReset?: boolean;
 }) {
   const words = useLabels().desktop.regions;
   return (
@@ -24,7 +26,7 @@ export function MapControls({
       <button type="button" onClick={onZoomOut} disabled={!canZoomOut} aria-label={words.zoom_out} title={words.zoom_out}>
         <ZoomOut size={15} />
       </button>
-      <button type="button" onClick={onReset} disabled={!canZoomOut} aria-label={words.zoom_reset} title={words.zoom_reset}>
+      <button type="button" onClick={onReset} disabled={!canReset} aria-label={words.zoom_reset} title={words.zoom_reset}>
         <Maximize2 size={15} />
       </button>
     </div>

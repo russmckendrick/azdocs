@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { buildFallbackTopology, edgeKindClass } from "./topology-fallback";
-import { mockEstate } from "../mock-data";
+import { mockEstate, mockNetwork } from "../mock-data";
 import { DEFAULT_LABELS } from "../labels";
 import type { EdgeKind, KindClass } from "../types";
 
@@ -126,5 +126,32 @@ describe("buildFallbackTopology estate", () => {
     expect(hidden.nodes.some((node) => node.kind === "aggregate")).toBe(false);
     expect(hidden.counts.hiddenByFilter).toBe(tiled);
     expect(hidden.counts.drawn).toBe(shown.counts.drawn);
+  });
+});
+
+describe("buildFallbackTopology group", () => {
+  const group = mockEstate.resourceGroupSummaries.find((g) => g.name === "rg-app")!;
+  const preview = (showUnconnected: boolean) => buildFallbackTopology(mockEstate, {
+    snapshotId: mockEstate.id,
+    mode: { kind: "group", groupId: group.id },
+    scope: { subscriptions: [], azureTypes: [], showUnconnected },
+  }, mockNetwork);
+
+  it("unit_preserves_azure_network_boundaries_when_previewing_a_group", () => {
+    const { nodes, links, counts } = preview(true);
+    const vnet = nodes.find((n) => n.kind === "vnet")!;
+    const subnet = nodes.find((n) => n.kind === "subnet")!;
+    expect(subnet.parentId).toBe(vnet.id);
+    expect(nodes.filter((n) => n.parentId === subnet.id).map((n) => n.name).sort()).toEqual(["pe-sql", "vm-app-01"]);
+    expect(nodes.find((n) => n.kind === "external")?.name).toBe("vnet-hub");
+    expect(links.some((link) => [link.sourceId, link.targetId].includes(subnet.id))).toBe(false);
+    expect(counts.folded).toBe(2);
+    expect(counts.drawn + counts.folded + counts.aggregated).toBe(group.resourceCount);
+  });
+
+  it("unit_counts_hidden_members_when_filtering_the_group_shelf", () => {
+    const { counts } = preview(false);
+    expect(counts.hiddenByFilter).toBeGreaterThan(0);
+    expect(counts.drawn + counts.folded + counts.aggregated + counts.hiddenByFilter).toBe(group.resourceCount);
   });
 });

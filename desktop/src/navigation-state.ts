@@ -7,6 +7,7 @@ export type RelationshipLocation =
 
 export interface RelationshipWorkspaceState {
   location: RelationshipLocation;
+  startInGroup?: boolean;
   depth: 1 | 2;
   excludedClasses: string[];
   expandedSubscriptions?: string[];
@@ -55,7 +56,7 @@ export function initialNavigationState(): NavigationState {
   return {
     section: "overview",
     surface: { kind: "section" },
-    relationships: initialRelationshipWorkspace(),
+    relationships: { ...initialRelationshipWorkspace(), startInGroup: true },
     history: [],
   };
 }
@@ -146,7 +147,11 @@ export function navigationReducer(
         history: pushCurrent(state),
       };
     case "navigate-relationships":
-      if (locationKey(state.relationships.location) === locationKey(action.workspace.location)) {
+      if (
+        state.section === "topology" &&
+        state.surface.kind === "section" &&
+        locationKey(state.relationships.location) === locationKey(action.workspace.location)
+      ) {
         return {
           ...state,
           relationships: cloneRelationshipWorkspace(action.workspace),
@@ -179,7 +184,7 @@ export function navigationReducer(
       return {
         section: state.section,
         surface: { kind: "section" },
-        relationships: initialRelationshipWorkspace(),
+        relationships: { ...initialRelationshipWorkspace(), startInGroup: true },
         history: [],
       };
   }

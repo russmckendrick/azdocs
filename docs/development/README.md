@@ -33,6 +33,9 @@ Generated contracts and documentation checks are described in [Testing](testing.
 |---|---|
 | [Architecture](architecture.md) | Modules, data flow, design decisions and offline boundaries |
 | [Desktop map](desktop-relationships.md) | Topology ownership, scope layouts, connectors, labels and cameras |
+| [GPUI comparison app](gpui.md) | Native workspace, side-by-side builds, shared geometry and local verification |
+| [Overview proposals](gpui-overview.html) | Interactive Azure service map, findings and subscription comparison studies |
+| [Native app review](gpui-review.md) | GPUI comparison findings, priorities and acceptance checks |
 | [Website screenshots](website-screenshots.md) | Endpoint discovery, isolated native capture, saved evidence and offline exports |
 | [Data model](data-model.md) | SQLite schema, migrations and snapshot diffing |
 | [Azure display metadata](azure-metadata.md) | Friendly Azure values and the Microsoft refresh flow |
