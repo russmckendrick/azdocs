@@ -1,4 +1,4 @@
-use crate::theme::{palette, words};
+use crate::theme::{Palette, palette, words};
 use gpui_kit::{
     assets::IconName,
     component::{
@@ -13,7 +13,7 @@ use gpui_kit::{
     prelude::FluentBuilder,
     *,
 };
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 pub(crate) fn navigation_label(icon: IconName, title: &str) -> Div {
     h_flex()
@@ -252,8 +252,127 @@ pub(crate) fn code_block(id: impl Into<ElementId>, label: &str, value: &str, cx:
                 .text_xs()
                 .text_color(p.text)
                 .whitespace_normal()
-                .child(value.to_owned()),
+                .child(styled_code(value, p)),
         )
+}
+
+fn looks_like_json(text: &str) -> bool {
+    let trimmed = text.trim_start();
+    trimmed.starts_with('{') || trimmed.starts_with('[')
+}
+
+fn styled_code(value: &str, p: Palette) -> AnyElement {
+    if looks_like_json(value) {
+        let highlights = highlight_json(value, p);
+        StyledText::new(value.to_owned())
+            .with_highlights(highlights)
+            .into_any_element()
+    } else {
+        value.to_owned().into_any_element()
+    }
+}
+
+fn highlight_json(text: &str, p: Palette) -> Vec<(Range<usize>, HighlightStyle)> {
+    let bytes = text.as_bytes();
+    let len = bytes.len();
+    let mut out = Vec::new();
+    let mut i = 0;
+
+    let key_style = HighlightStyle {
+        color: Some(p.accent),
+        font_weight: Some(FontWeight::MEDIUM),
+        ..Default::default()
+    };
+    let string_style = HighlightStyle {
+        color: Some(p.success),
+        ..Default::default()
+    };
+    let number_style = HighlightStyle {
+        color: Some(p.warning),
+        ..Default::default()
+    };
+    let bool_style = HighlightStyle {
+        color: Some(p.governance),
+        font_weight: Some(FontWeight::MEDIUM),
+        ..Default::default()
+    };
+    let null_style = HighlightStyle {
+        color: Some(p.secondary),
+        font_style: Some(FontStyle::Italic),
+        ..Default::default()
+    };
+    let punct_style = HighlightStyle {
+        color: Some(p.secondary),
+        ..Default::default()
+    };
+
+    while i < len {
+        let b = bytes[i];
+        match b {
+            b'"' => {
+                let start = i;
+                i += 1;
+                while i < len {
+                    if bytes[i] == b'\\' {
+                        i += 1;
+                        if i < len {
+                            i += text[i..].chars().next().map_or(1, char::len_utf8);
+                        }
+                    } else if bytes[i] == b'"' {
+                        i += 1;
+                        break;
+                    } else {
+                        i += 1;
+                    }
+                }
+                let mut peek = i;
+                while peek < len && bytes[peek].is_ascii_whitespace() {
+                    peek += 1;
+                }
+                let style = if peek < len && bytes[peek] == b':' {
+                    key_style
+                } else {
+                    string_style
+                };
+                out.push((start..i, style));
+            }
+            b'{' | b'}' | b'[' | b']' | b':' | b',' => {
+                out.push((i..i + 1, punct_style));
+                i += 1;
+            }
+            b'-' | b'0'..=b'9' => {
+                let start = i;
+                i += 1;
+                while i < len && matches!(bytes[i], b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-')
+                {
+                    i += 1;
+                }
+                out.push((start..i, number_style));
+            }
+            b't' if bytes[i..].starts_with(b"true") && is_json_delim(bytes, i + 4) => {
+                out.push((i..i + 4, bool_style));
+                i += 4;
+            }
+            b'f' if bytes[i..].starts_with(b"false") && is_json_delim(bytes, i + 5) => {
+                out.push((i..i + 5, bool_style));
+                i += 5;
+            }
+            b'n' if bytes[i..].starts_with(b"null") && is_json_delim(bytes, i + 4) => {
+                out.push((i..i + 4, null_style));
+                i += 4;
+            }
+            _ => {
+                i += text[i..].chars().next().map_or(1, char::len_utf8);
+            }
+        }
+    }
+    out
+}
+
+fn is_json_delim(bytes: &[u8], pos: usize) -> bool {
+    pos >= bytes.len()
+        || bytes[pos].is_ascii_whitespace()
+        || matches!(bytes[pos], b',' | b'}' | b']' | b':')
 }
 
 pub(crate) fn disclosure(
@@ -571,4 +690,45 @@ pub(crate) fn rail(
 }
 pub(crate) fn primary(id: &'static str) -> Button {
     Button::new(id).primary()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[::core::prelude::v1::test]
+    fn unit_json_highlighter_classifies_tokens_and_preserves_utf8_boundaries() {
+        let p = Palette::read(false).expect("embedded light palette");
+        let sample = "{\n  \"name\": \"café \\\"east\\\"\",\n  \"count\": 42,\n  \"enabled\": true,\n  \"empty\": null\n}";
+        let spans = highlight_json(sample, p);
+
+        let token = |needle: &str| {
+            let start = sample.find(needle).expect("needle present");
+            let end = start + needle.len();
+            spans
+                .iter()
+                .find(|(r, _)| *r == (start..end))
+                .map(|(_, style)| *style)
+                .expect("token highlighted")
+        };
+
+        assert_eq!(token("\"name\"").color, Some(p.accent));
+        assert_eq!(token("\"café \\\"east\\\"\"").color, Some(p.success));
+        assert_eq!(token("42").color, Some(p.warning));
+        assert_eq!(token("true").color, Some(p.governance));
+        assert_eq!(token("null").color, Some(p.secondary));
+        assert_eq!(token("null").font_style, Some(FontStyle::Italic));
+
+        let mut prev_end = 0;
+        for (range, _) in &spans {
+            assert!(range.start >= prev_end);
+            assert!(sample.is_char_boundary(range.start));
+            assert!(sample.is_char_boundary(range.end));
+            prev_end = range.end;
+        }
+        assert!(looks_like_json(sample));
+        assert!(!looks_like_json(
+            "resources | where type =~ 'microsoft.compute'"
+        ));
+    }
 }
