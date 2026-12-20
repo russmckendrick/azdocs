@@ -30,11 +30,12 @@ impl RenderOnce for Collected {
 
 pub(super) struct Evidence {
     estate: Arc<Estate>,
-    resource: bool,
+    ix: Option<usize>,
+    open: bool,
     tables: Option<anyhow::Result<Vec<EvidenceTable>>>,
     pages: Vec<usize>,
     sources: HashSet<usize>,
-    _load: Task<()>,
+    _load: Option<Task<()>>,
 }
 
 fn detail_columns(rows: &[Value], join: &str) -> Vec<String> {
@@ -74,7 +75,27 @@ fn resource_tables(estate: &Estate, ix: usize) -> anyhow::Result<Vec<EvidenceTab
 
 impl Evidence {
     pub(super) fn new(estate: Arc<Estate>, ix: Option<usize>, cx: &mut Context<Self>) -> Self {
-        let data = estate.clone();
+        let mut this = Self {
+            estate,
+            ix,
+            open: ix.is_none(),
+            tables: None,
+            pages: Vec::new(),
+            sources: HashSet::new(),
+            _load: None,
+        };
+        if this.open {
+            this.load(cx);
+        }
+        this
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
+        if self._load.is_some() || self.tables.is_some() {
+            return;
+        }
+        let data = self.estate.clone();
+        let ix = self.ix;
         let labels = cx.global::<crate::theme::Words>().0.clone();
         let job = cx.background_spawn(async move {
             match ix {
@@ -90,27 +111,26 @@ impl Evidence {
                 cx.notify();
             });
         });
-        Self {
-            estate,
-            resource: ix.is_some(),
-            tables: None,
-            pages: Vec::new(),
-            sources: HashSet::new(),
-            _load: load,
-        }
+        self._load = Some(load);
     }
 
     fn table(&self, i: usize, table: &EvidenceTable, cx: &Context<Self>) -> impl IntoElement {
         let w = &words(cx).desktop;
         let p = palette(cx);
+        let resource = self.ix.is_some();
         let total = table.rows.len();
         let page = &w.overview.atlas;
-        let size = if self.resource { 1 } else { 10 };
+        let size = if resource { 5 } else { 10 };
         let start = self.pages[i] * size;
         let end = (start + size).min(total);
+        let title = if resource {
+            display_key(&table.key, cx)
+        } else {
+            table.title.clone()
+        };
         let mut block = v_flex()
             .id(("dataset", i))
-            .p_4()
+            .p_3()
             .gap_2()
             .border_b_1()
             .border_color(p.line)
@@ -121,13 +141,13 @@ impl Evidence {
                         div()
                             .min_w_0()
                             .flex_1()
-                            .text_sm()
+                            .text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(table.title.clone()),
+                            .child(title),
                     )
                     .when(total > 0, |v| v.child(count(total, cx))),
             );
-        if !self.resource {
+        if !resource {
             block = block
                 .child(div().text_sm().child(table.status.clone()))
                 .child(
@@ -138,23 +158,15 @@ impl Evidence {
                 );
         } else {
             let run = self.estate.runs.iter().find(|r| r.query_name == table.key);
-            if let Some(run) = run {
-                if let Some(err) = &run.error {
-                    block = block.child(div().text_color(p.danger).text_xs().child(err.clone()));
-                } else if let (Some(rows), Some(ms)) = (run.row_count, run.duration_ms) {
-                    block = block.child(
-                        div()
-                            .text_color(p.secondary)
-                            .text_xs()
-                            .child(fill(&w.history.run_detail, &[("rows", &rows), ("ms", &ms)])),
-                    );
-                }
+            if let Some(err) = run.and_then(|r| r.error.as_ref()) {
+                block = block.child(div().text_color(p.danger).text_xs().child(err.clone()));
             }
             let open = self.sources.contains(&i);
             block = block.child(
                 Button::new(("show-source", i))
-                    .small()
+                    .xsmall()
                     .ghost()
+                    .self_start()
                     .icon(Icon::new(if open {
                         IconName::ChevronDown
                     } else {
@@ -170,7 +182,8 @@ impl Evidence {
             );
             if open {
                 block = if let Some(value) = run.and_then(|r| r.provenance.as_ref()) {
-                    block.child(field(
+                    block.child(code_block(
+                        ("evidence-provenance", i),
                         &w.inventory.provenance,
                         &serde_json::to_string_pretty(value).unwrap_or_default(),
                         cx,
@@ -222,14 +235,25 @@ impl Evidence {
                     ),
             );
         }
-        if total > 0 && self.resource {
-            block = block.children(
-                table
+        if total > 0 && resource {
+            for (offset, row) in table.rows[start..end].iter().enumerate() {
+                let pairs: Vec<_> = table
                     .columns
                     .iter()
-                    .zip(&table.rows[start])
-                    .map(|(key, value)| field(key, value, cx)),
-            );
+                    .zip(row)
+                    .filter(|(_, value)| !value.trim().is_empty())
+                    .map(|(key, value)| pair(&display_key(key, cx), value, cx))
+                    .collect();
+                if !pairs.is_empty() {
+                    block = block.child(
+                        v_flex()
+                            .gap_1()
+                            .py_1p5()
+                            .when(offset > 0, |v| v.border_t_1().border_color(p.line))
+                            .children(pairs),
+                    );
+                }
+            }
         } else if total > 0 {
             let width = table.columns.len() as f32 * 144.;
             let row = |values: &[String]| {
@@ -271,32 +295,47 @@ impl Render for Evidence {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let w = &words(cx).desktop;
         let p = palette(cx);
+        let resource = self.ix.is_some();
         let mut root = v_flex().w_full().bg(p.panel).text_xs();
-        root = if self.resource {
-            root.child(
-                section(cx)
-                    .child(caption(&w.record.collected_title, cx))
-                    .child(
-                        div()
-                            .text_color(p.secondary)
-                            .child(w.record.collected_detail.clone()),
-                    ),
-            )
+        if resource {
+            let table_count = self
+                .tables
+                .as_ref()
+                .and_then(|r| r.as_ref().ok())
+                .map(Vec::len);
+            let open = self.open;
+            root = root.child(disclosure(
+                "toggle-collected-detail",
+                &w.record.collected_title,
+                table_count,
+                open,
+                cx,
+                cx.listener(|s, _, _, cx| {
+                    s.open = !s.open;
+                    if s.open {
+                        s.load(cx);
+                    }
+                    cx.notify();
+                }),
+            ));
+            if !open {
+                return root;
+            }
         } else {
-            root.child(section(cx).child(caption(&w.inventory.summaries, cx)))
-        };
+            root = root.child(section(cx).child(caption(&w.inventory.summaries, cx)));
+        }
         match &self.tables {
-            None => root.child(div().p_4().child(if self.resource {
+            None => root.child(div().p_3().text_color(p.secondary).child(if resource {
                 w.record.loading_collected.clone()
             } else {
                 w.inventory.reading.clone()
             })),
             Some(Err(error)) => {
-                root.child(div().p_4().text_color(p.danger).child(error.to_string()))
+                root.child(div().p_3().text_color(p.danger).child(error.to_string()))
             }
             Some(Ok(tables)) if tables.is_empty() => root.child(
                 div()
-                    .p_4()
+                    .p_3()
                     .text_color(p.secondary)
                     .child(w.record.no_collected.clone()),
             ),

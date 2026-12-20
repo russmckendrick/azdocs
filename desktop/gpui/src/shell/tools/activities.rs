@@ -232,14 +232,11 @@ impl ActivityBar {
                             .flex_1()
                             .min_w_0()
                             .whitespace_normal()
-                            .text_color(
-                                if matches!(entry.status, Completion::Warning | Completion::Failed)
-                                {
-                                    p.danger
-                                } else {
-                                    p.text
-                                },
-                            )
+                            .text_color(match entry.status {
+                                Completion::Failed => p.danger,
+                                Completion::Warning => p.warning,
+                                _ => p.text,
+                            })
                             .child(entry.message.clone()),
                     )
                     .when_some(entry.snapshot.clone(), |v, source| {

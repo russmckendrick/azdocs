@@ -159,7 +159,8 @@ impl Review {
                     })),
             );
             if self.raw {
-                evidence = evidence.child(field(
+                evidence = evidence.child(code_block(
+                    "finding-raw-json",
                     &f.raw,
                     &serde_json::to_string_pretty(detail).unwrap_or_default(),
                     cx,

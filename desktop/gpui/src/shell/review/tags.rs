@@ -95,27 +95,49 @@ impl Review {
                             .subscriptions
                             .iter()
                             .position(|v| v.id == k.subscription_id);
+                        let active = sub.is_some() && self.subscription == sub;
                         let owner = self.owner.clone();
                         v_flex()
                             .gap_1()
                             .child(
-                                Button::new(("branch", i))
-                                    .ghost()
-                                    .small()
-                                    .w_full()
-                                    .label(k.display_name.clone())
-                                    .child(format!("{}%", k.percent))
-                                    .on_click(move |_, win, cx| {
-                                        let _ = owner.update(cx, |s, cx| {
-                                            if let Some(ws) = &s.workspace
-                                                && let Some(sub) = sub
-                                            {
-                                                ws.explorer.update(cx, |e, cx| {
-                                                    e.show_scope(Some(sub), win, cx)
-                                                });
-                                                s.show(Route::Estate, win, cx);
-                                            }
-                                        });
+                                h_flex()
+                                    .gap_1()
+                                    .items_center()
+                                    .child(
+                                        choice(("branch", i), active, cx)
+                                            .small()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .toggled(active)
+                                            .label(k.display_name.clone())
+                                            .child(format!("{}%", k.percent))
+                                            .on_click(cx.listener(move |s, _, _, cx| {
+                                                s.subscription = if active { None } else { sub };
+                                                s.apply(cx);
+                                            })),
+                                    )
+                                    .when_some(sub, |row, sub| {
+                                        row.child(
+                                            Button::new(("branch-open", i))
+                                                .ghost()
+                                                .xsmall()
+                                                .icon(Icon::new(IconName::ArrowUpRight))
+                                                .tooltip(w.common.columns.resources.clone())
+                                                .accessibility_label(format!(
+                                                    "{} · {}",
+                                                    k.display_name, w.common.columns.resources
+                                                ))
+                                                .on_click(move |_, win, cx| {
+                                                    let _ = owner.update(cx, |s, cx| {
+                                                        if let Some(ws) = &s.workspace {
+                                                            ws.explorer.update(cx, |e, cx| {
+                                                                e.show_scope(Some(sub), win, cx)
+                                                            });
+                                                            s.show(Route::Estate, win, cx);
+                                                        }
+                                                    });
+                                                }),
+                                        )
                                     }),
                             )
                             .child(bar(

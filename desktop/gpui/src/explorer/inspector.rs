@@ -15,7 +15,7 @@ impl Explorer {
         let p = palette(cx);
         let mut sorted = items.iter().collect::<Vec<_>>();
         sorted.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
-        const PAGE: usize = 6;
+        const PAGE: usize = 20;
         let key = usize::from(types);
         let start = self.pages[key].min(items.len().saturating_sub(1) / PAGE) * PAGE;
         let end = (start + PAGE).min(items.len());
@@ -240,7 +240,7 @@ impl Explorer {
         let (id, title, body) = if let Some(ix) = selected {
             (
                 self.model.estate.rows[ix].resource.id.clone(),
-                &w.record.context_title,
+                &self.model.estate.rows[ix].resource.name,
                 self.detail(ix, cx),
             )
         } else {
@@ -268,6 +268,9 @@ impl Explorer {
                     .border_color(p.line)
                     .child(
                         div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_base()
                             .child(title.clone()),
@@ -280,9 +283,8 @@ impl Explorer {
                             .accessibility_label(w.shell.dismiss.clone())
                             .on_click(cx.listener(|s, _, window, cx| {
                                 s.tab = Tab::Details;
-                                if s.model.selection.clear().is_none() {
-                                    s.breakdown = false
-                                };
+                                s.model.selection.clear();
+                                s.breakdown = false;
                                 s.table_focus.focus(window, cx);
                                 cx.notify();
                             })),

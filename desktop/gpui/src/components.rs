@@ -2,7 +2,7 @@ use crate::theme::{palette, words};
 use gpui_kit::{
     assets::IconName,
     component::{
-        Icon, Sizable,
+        ActiveTheme, Icon, Sizable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
         h_flex,
         input::{Input, InputState},
@@ -172,6 +172,26 @@ pub(crate) fn art(icon: &Arc<Image>) -> impl IntoElement {
         .object_fit(ObjectFit::Contain)
 }
 
+pub(crate) fn severity_color(severity: &str, cx: &App) -> Hsla {
+    let p = palette(cx);
+    match severity {
+        "high" | "critical" => p.danger,
+        "medium" => p.warning,
+        "low" => p.info,
+        _ => p.secondary,
+    }
+}
+
+pub(crate) fn change_color(kind: &str, cx: &App) -> Hsla {
+    let p = palette(cx);
+    match kind {
+        "added" | "new" => p.success,
+        "changed" => p.accent,
+        "removed" | "resolved" => p.danger,
+        _ => p.secondary,
+    }
+}
+
 pub(crate) fn field(label: &str, value: &str, cx: &App) -> Div {
     let copy = value.to_owned();
     let hint = words(cx).gpui.copy.clone();
@@ -181,7 +201,7 @@ pub(crate) fn field(label: &str, value: &str, cx: &App) -> Div {
             h_flex().justify_between().child(caption(label, cx)).child(
                 Button::new(SharedString::from(format!("copy-{label}")))
                     .ghost()
-                    .small()
+                    .xsmall()
                     .icon(Icon::new(IconName::Copy))
                     .accessibility_label(format!("{hint} · {label}"))
                     .tooltip(hint)
@@ -191,6 +211,183 @@ pub(crate) fn field(label: &str, value: &str, cx: &App) -> Div {
             ),
         )
         .child(div().text_xs().child(value.to_owned()))
+}
+
+pub(crate) fn code_block(id: impl Into<ElementId>, label: &str, value: &str, cx: &App) -> Div {
+    let p = palette(cx);
+    let copy = value.to_owned();
+    let hint = words(cx).gpui.copy.clone();
+    let mono = cx.theme().mono_font_family.clone();
+    v_flex()
+        .w_full()
+        .gap_1()
+        .rounded_md()
+        .border_1()
+        .border_color(p.line)
+        .bg(p.track)
+        .px_2p5()
+        .py_2()
+        .child(
+            h_flex()
+                .justify_between()
+                .items_center()
+                .gap_2()
+                .child(caption(label, cx))
+                .child(
+                    Button::new(id)
+                        .ghost()
+                        .xsmall()
+                        .icon(Icon::new(IconName::Copy))
+                        .accessibility_label(format!("{hint} · {label}"))
+                        .tooltip(hint)
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))
+                        }),
+                ),
+        )
+        .child(
+            div()
+                .w_full()
+                .font_family(mono)
+                .text_xs()
+                .text_color(p.text)
+                .whitespace_normal()
+                .child(value.to_owned()),
+        )
+}
+
+pub(crate) fn disclosure(
+    id: impl Into<ElementId>,
+    label: &str,
+    badge: Option<usize>,
+    open: bool,
+    cx: &App,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Button {
+    Button::new(id)
+        .ghost()
+        .small()
+        .w_full()
+        .justify_start()
+        .icon(Icon::new(if open {
+            IconName::ChevronDown
+        } else {
+            IconName::ChevronRight
+        }))
+        .child(
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .justify_between()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .truncate()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(label.to_owned()),
+                )
+                .when_some(badge.filter(|&n| n > 0), |row, n| row.child(count(n, cx))),
+        )
+        .on_click(toggle)
+}
+
+#[derive(IntoElement)]
+pub(crate) struct CodeDisclosure {
+    id: SharedString,
+    label: String,
+    value: String,
+}
+
+pub(crate) fn code_disclosure(
+    id: impl Into<SharedString>,
+    label: impl Into<String>,
+    value: impl Into<String>,
+) -> CodeDisclosure {
+    CodeDisclosure {
+        id: id.into(),
+        label: label.into(),
+        value: value.into(),
+    }
+}
+
+impl RenderOnce for CodeDisclosure {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| false);
+        let open = *state.read(cx);
+        let toggle_state = state.clone();
+        v_flex()
+            .w_full()
+            .gap_1p5()
+            .child(disclosure(
+                SharedString::from(format!("toggle-{}", self.id)),
+                &self.label,
+                None,
+                open,
+                cx,
+                move |_, _, cx| {
+                    toggle_state.update(cx, |v, cx| {
+                        *v = !*v;
+                        cx.notify();
+                    });
+                },
+            ))
+            .when(open, |v| {
+                v.child(code_block(
+                    SharedString::from(format!("body-{}", self.id)),
+                    &self.label,
+                    &self.value,
+                    cx,
+                ))
+            })
+    }
+}
+
+pub(crate) enum MenuEntry<T> {
+    Section(String),
+    Separator,
+    Item {
+        label: String,
+        value: T,
+        selected: bool,
+    },
+}
+
+pub(crate) fn grouped_picker<T: Clone + 'static>(
+    button: Button,
+    entries: Vec<MenuEntry<T>>,
+    change: impl Fn(T, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let change = std::rc::Rc::new(change);
+    button
+        .dropdown_caret(true)
+        .dropdown_menu(move |mut menu, _, _| {
+            for entry in &entries {
+                match entry {
+                    MenuEntry::Section(title) => {
+                        menu = menu.label(title.clone());
+                    }
+                    MenuEntry::Separator => {
+                        menu = menu.separator();
+                    }
+                    MenuEntry::Item {
+                        label,
+                        value,
+                        selected,
+                    } => {
+                        let change = change.clone();
+                        let value = value.clone();
+                        menu = menu.item(
+                            PopupMenuItem::new(label.clone())
+                                .checked(*selected)
+                                .on_click(move |_, window, cx| change(value.clone(), window, cx)),
+                        );
+                    }
+                }
+            }
+            menu.scrollable(true)
+        })
 }
 
 pub(crate) fn picker<T: Clone + 'static>(

@@ -185,22 +185,42 @@ impl Review {
                 })),
         );
         if self.health {
+            let mut runs: Vec<_> = e.runs.iter().collect();
+            runs.sort_by_key(|r| (r.error.is_none(), r.query_name.as_str()));
             body = body.child(reveal(
                 "health",
-                v_flex().gap_2().children(e.runs.iter().map(|r| {
-                    pair(
-                        &display_key(&r.query_name, cx),
-                        r.error.clone().unwrap_or_else(|| {
-                            label(
-                                &h.run_detail,
-                                &[
-                                    ("rows", &r.row_count.unwrap_or_default()),
-                                    ("ms", &r.duration_ms.unwrap_or_default()),
-                                ],
-                            )
-                        }),
-                        cx,
-                    )
+                v_flex().gap_2().children(runs.into_iter().map(|r| {
+                    let failed = r.error.is_some();
+                    let detail = r.error.clone().unwrap_or_else(|| {
+                        label(
+                            &h.run_detail,
+                            &[
+                                ("rows", &r.row_count.unwrap_or_default()),
+                                ("ms", &r.duration_ms.unwrap_or_default()),
+                            ],
+                        )
+                    });
+                    h_flex()
+                        .w_full()
+                        .gap_2()
+                        .items_center()
+                        .text_xs()
+                        .child(dot(if failed { p.danger } else { p.success }))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(if failed { p.danger } else { p.secondary })
+                                .child(display_key(&r.query_name, cx)),
+                        )
+                        .child(
+                            div()
+                                .max_w(relative(0.55))
+                                .text_right()
+                                .text_color(if failed { p.danger } else { p.text })
+                                .child(detail),
+                        )
                 })),
             ));
         }
@@ -228,7 +248,9 @@ impl Review {
         let e = &self.estate;
         let bases = self.bases();
         let mut body = h_flex().gap_2().px_4().py_2();
-        if !bases.is_empty() {
+        if self.drill.ledger {
+            body = body.child(div().flex_1().child(caption(&w.gpui.show_history, cx)));
+        } else if !bases.is_empty() {
             let title = bases
                 .iter()
                 .find(|(_, _, s)| *s)

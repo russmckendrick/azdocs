@@ -328,9 +328,16 @@ impl Explorer {
                 .text_color(p.secondary)
                 .child(words(cx).common.verdict.none.clone());
         }
+        let max_severity = row
+            .issues
+            .iter()
+            .map(|&i| self.model.estate.findings[i].severity)
+            .min()
+            .map(|s| severity_color(s.as_str(), cx))
+            .unwrap_or(p.warning);
         h_flex()
             .gap_1()
-            .child(slot(issues, IconName::TriangleAlert, p.danger))
+            .child(slot(issues, IconName::TriangleAlert, max_severity))
             .child(slot(links, IconName::GitBranch, p.secondary))
     }
 
@@ -370,7 +377,19 @@ impl Explorer {
                                 .child(row.resource.name.clone()),
                         )
                         .when(!matches!(self.model.filters.scope, Scope::Group(_)), |v| {
-                            v.child(secondary(&group.name))
+                            let label = if matches!(self.model.filters.scope, Scope::All)
+                                && e.subscriptions.len() > 1
+                            {
+                                let sub = e
+                                    .subscriptions
+                                    .iter()
+                                    .find(|s| s.id == group.subscription)
+                                    .map_or(&group.subscription, |s| &s.name);
+                                format!("{sub} · {}", group.name)
+                            } else {
+                                group.name.clone()
+                            };
+                            v.child(secondary(&label))
                         }),
                 );
             let kind = v_flex()

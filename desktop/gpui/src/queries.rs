@@ -359,6 +359,9 @@ impl Render for Queries {
                             .flex_wrap()
                             .children(names.into_iter().map(|name| {
                                 let id = name.clone();
+                                let run = estate.runs.iter().find(|r| r.query_name == *name);
+                                let failed = run.is_some_and(|r| r.error.is_some());
+                                let rows = run.and_then(|r| r.row_count);
                                 choice(
                                     SharedString::from(format!("query-{name}")),
                                     name == current,
@@ -366,6 +369,16 @@ impl Render for Queries {
                                 )
                                 .small()
                                 .label(display_key(name, cx))
+                                .when(failed, |b| {
+                                    b.child(
+                                        Icon::new(IconName::TriangleAlert)
+                                            .small()
+                                            .text_color(p.danger),
+                                    )
+                                })
+                                .when_some(rows.filter(|_| !failed), |b, n| {
+                                    b.child(count(n as usize, cx))
+                                })
                                 .on_click(cx.listener(move |s, _, _, cx| s.fetch(id.clone(), cx)))
                             })),
                     );
@@ -479,14 +492,19 @@ impl Render for Queries {
             return wrap(root.child(empty(&w.errors.generic, error, cx)));
         }
         if self.evidence {
-            let mut details = v_flex().p_5().gap_3().child(caption(current, cx));
+            let mut details = v_flex().p_3().gap_2();
             if let Some(run) = self.estate.runs.iter().find(|r| r.query_name == *current) {
                 if let (Some(rows), Some(ms)) = (run.row_count, run.duration_ms) {
-                    details =
-                        details.child(fill(&w.history.run_detail, &[("rows", &rows), ("ms", &ms)]));
+                    details = details.child(
+                        div()
+                            .text_xs()
+                            .text_color(p.secondary)
+                            .child(fill(&w.history.run_detail, &[("rows", &rows), ("ms", &ms)])),
+                    );
                 }
                 if let Some(err) = &run.error {
-                    details = details.child(div().text_color(p.danger).child(err.clone()));
+                    details =
+                        details.child(div().text_xs().text_color(p.danger).child(err.clone()));
                 }
                 if let Some(value) = &run.provenance {
                     if let Some(scope) = value["authorization_scope"].as_str() {
@@ -501,10 +519,15 @@ impl Render for Queries {
                                 .collect::<Vec<_>>()
                                 .join(", ")
                         };
-                        details = details.child(field(&t.subscriptions, &scope, cx));
+                        details = details.child(pair(&t.subscriptions, scope, cx));
                     }
                     if let Some(kql) = value["kql"].as_str() {
-                        details = details.child(field(&words(cx).gpui.query_text, kql, cx));
+                        details = details.child(code_block(
+                            "provenance-kql",
+                            &words(cx).gpui.query_text,
+                            kql,
+                            cx,
+                        ));
                     }
                     if let Some(urls) = value["source"]["urls"].as_array() {
                         details = details.child(field(
@@ -533,27 +556,39 @@ impl Render for Queries {
                             })),
                     );
                     if self.raw {
-                        details = details.child(field(
+                        details = details.child(code_block(
+                            "provenance-raw-json",
                             &w.inventory.provenance,
                             &serde_json::to_string_pretty(value).unwrap_or_default(),
                             cx,
                         ));
                     }
                 } else {
-                    details = details.child(w.inventory.provenance_missing.clone());
+                    details = details.child(
+                        div()
+                            .text_xs()
+                            .text_color(p.secondary)
+                            .child(w.inventory.provenance_missing.clone()),
+                    );
                 }
             } else {
-                details = details.child(w.inventory.provenance_missing.clone());
-            }
-            return wrap(
-                root.child(
+                details = details.child(
                     div()
-                        .id("query-evidence")
-                        .flex_1()
-                        .bg(p.panel)
-                        .overflow_y_scrollbar()
-                        .child(reveal("show-query", details)),
-                ),
+                        .text_xs()
+                        .text_color(p.secondary)
+                        .child(w.inventory.provenance_missing.clone()),
+                );
+            }
+            root = root.child(
+                div()
+                    .id("query-evidence")
+                    .max_h(rems(16.))
+                    .rounded_md()
+                    .border_1()
+                    .border_color(p.line)
+                    .bg(p.panel)
+                    .overflow_y_scrollbar()
+                    .child(reveal("show-query", details)),
             );
         }
         if let Some(error) = estate
@@ -664,15 +699,24 @@ impl Render for Queries {
             );
         let mut body = h_flex().items_stretch().flex_1().min_h_0().child(table);
         if let Some(ix) = self.selected {
-            let resource = estate.query_resource(current, &self.indexed.rows[ix]);
+            let row_val = &self.indexed.rows[ix];
+            let resource = estate.query_resource(current, row_val);
+            let row_title = row_val
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| display_key(current, cx));
             let fields = v_flex()
                 .p_4()
-                .gap_3()
+                .gap_2p5()
                 .when_some(resource, |v, ri| {
                     let resource = &estate.rows[ri].resource;
                     let id = resource.id.clone();
                     v.child(
                         Button::new("query-open-resource")
+                            .small()
+                            .self_start()
                             .label(w.topology.graph.open_record.clone())
                             .tooltip(resource.name.clone())
                             .icon(Icon::new(IconName::ArrowRight))
@@ -681,37 +725,79 @@ impl Render for Queries {
                             ),
                     )
                 })
-                .children(self.indexed.columns.iter().map(|k| {
-                    field(
-                        &display_key(k, cx),
-                        &cell_to_string(self.indexed.rows[ix].get(k)),
-                        cx,
-                    )
+                .children(self.indexed.columns.iter().filter_map(|k| {
+                    let raw = row_val.get(k);
+                    let text = cell_to_string(raw);
+                    if text.trim().is_empty() {
+                        return None;
+                    }
+                    let label = display_key(k, cx);
+                    if raw.is_some_and(|v| v.is_object() || v.is_array()) || text.len() > 64 {
+                        let formatted = raw
+                            .filter(|v| v.is_object() || v.is_array())
+                            .and_then(|v| serde_json::to_string_pretty(v).ok())
+                            .unwrap_or(text);
+                        Some(code_block(
+                            SharedString::from(format!("qfield-{ix}-{k}")),
+                            &label,
+                            &formatted,
+                            cx,
+                        ))
+                    } else {
+                        Some(pair(&label, text, cx))
+                    }
                 }))
                 .when(self.indexed.columns.is_empty(), |v| {
-                    v.child(field(
+                    v.child(code_block(
+                        SharedString::from(format!("qraw-{ix}")),
                         &words(cx).common.columns.value,
-                        &self.indexed.rows[ix].to_string(),
+                        &row_val.to_string(),
                         cx,
                     ))
                 });
             body = body.child(
-                div()
-                    .w(px(295.))
+                v_flex()
+                    .w(px(320.))
+                    .flex_none()
+                    .bg(p.panel)
                     .border_l_1()
                     .border_color(p.line)
-                    .id(("record", ix))
-                    .overflow_y_scrollbar()
                     .child(
-                        h_flex().justify_end().child(
-                            Button::new("close-row")
-                                .accessibility_label(w.shell.dismiss.clone())
-                                .ghost()
-                                .icon(Icon::new(IconName::X))
-                                .on_click(cx.listener(|s, _, _, cx| s.close(cx))),
-                        ),
+                        h_flex()
+                            .flex_none()
+                            .px_4()
+                            .h_11()
+                            .justify_between()
+                            .items_center()
+                            .gap_2()
+                            .border_b_1()
+                            .border_color(p.line)
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_sm()
+                                    .child(row_title),
+                            )
+                            .child(
+                                Button::new("close-row")
+                                    .accessibility_label(w.shell.dismiss.clone())
+                                    .ghost()
+                                    .small()
+                                    .icon(Icon::new(IconName::X))
+                                    .on_click(cx.listener(|s, _, _, cx| s.close(cx))),
+                            ),
                     )
-                    .child(reveal(("fields", ix), fields)),
+                    .child(
+                        div()
+                            .id(("record", ix))
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scrollbar()
+                            .child(reveal(("fields", ix), fields)),
+                    ),
             );
         }
         let mut status = fill(

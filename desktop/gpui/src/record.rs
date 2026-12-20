@@ -12,7 +12,7 @@ use azdocs::{
 use gpui_kit::{
     assets::IconName,
     component::{
-        Icon, Sizable,
+        ActiveTheme, Icon, Sizable,
         button::{Button, ButtonVariants},
         h_flex, v_flex,
     },
@@ -87,9 +87,17 @@ pub(crate) fn identity(e: &Estate, ix: usize, icon: &Arc<Image>, cx: &App) -> Di
                     .flex_1()
                     .child(
                         div()
+                            .id("record-identity-name")
                             .truncate()
                             .text_base()
                             .font_weight(FontWeight::SEMIBOLD)
+                            .tooltip({
+                                let full = row.resource.name.clone();
+                                move |win, cx| {
+                                    gpui_kit::component::tooltip::Tooltip::new(full.clone())
+                                        .build(win, cx)
+                                }
+                            })
                             .child(row.resource.name.clone()),
                     )
                     .child(
@@ -109,23 +117,29 @@ pub(crate) fn identity(e: &Estate, ix: usize, icon: &Arc<Image>, cx: &App) -> Di
         )
 }
 
-fn attribute(name: &str, value: &str, cx: &App) -> Div {
-    let copy = value.to_owned();
-    let hint = &words(cx).gpui.copy;
-    h_flex()
-        .gap_1()
-        .child(pair(name, value, cx).flex_1().min_w_0())
-        .child(
-            Button::new(SharedString::from(format!("copy-{name}")))
-                .ghost()
-                .xsmall()
-                .icon(Icon::new(IconName::Copy).small())
-                .accessibility_label(format!("{hint} · {name}"))
-                .tooltip(hint.clone())
-                .on_click(move |_, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))
-                }),
-        )
+fn missing_tags(e: &Estate, row: &crate::data::Row) -> Vec<String> {
+    let mut keys = Vec::new();
+    for &i in &row.issues {
+        let f = &e.findings[i];
+        if f.query_name != "missing_required_tags" {
+            continue;
+        }
+        if let Some(items) = f
+            .detail
+            .as_ref()
+            .and_then(|v| v.get("missing"))
+            .and_then(|v| v.as_array())
+        {
+            for item in items {
+                if let Some(key) = item.as_str()
+                    && !keys.iter().any(|k| k == key)
+                {
+                    keys.push(key.to_owned());
+                }
+            }
+        }
+    }
+    keys
 }
 
 pub(crate) fn body(
@@ -141,17 +155,16 @@ pub(crate) fn body(
     let p = palette(cx);
     let row = &e.rows[ix];
     let r = &row.resource;
-    let group = &e.groups[row.group];
-    let sub = e
-        .subscriptions
-        .iter()
-        .find(|s| s.id == group.subscription)
-        .map_or(&group.subscription, |s| &s.name);
     let jump = Rc::new(jump);
     let mut view = v_flex().gap_3();
     if tab == Tab::Connections {
         if row.links.is_empty() {
-            return view.child(d.no_relationship_rows.clone());
+            return view.child(
+                div()
+                    .text_xs()
+                    .text_color(p.secondary)
+                    .child(d.no_relationship_rows.clone()),
+            );
         }
         let map = jump.clone();
         view = view.child(
@@ -162,70 +175,147 @@ pub(crate) fn body(
                 .label(w.gpui.show_map.clone())
                 .on_click(move |_, win, cx| map(Jump::Network(ix), win, cx)),
         );
-        for (i, link) in row.links.iter().enumerate() {
-            let direction = if link.outbound {
-                &d.outbound
-            } else {
-                &d.inbound
-            };
-            let name = short_name(&link.peer);
-            let title = format!("{direction} · {}", edge_label(link.kind, w));
-            let mut item = v_flex().gap_1().child(caption(&title, cx));
-            if let Some(target) = e.row_index(&link.peer) {
-                let go = jump.clone();
-                item = item.child(
-                    Button::new(("neighbour", i))
-                        .ghost()
-                        .small()
-                        .w_full()
-                        .accessibility_label(name.to_owned())
-                        .tooltip(link.peer.clone())
-                        .child(
-                            div()
-                                .w_full()
-                                .text_color(p.accent)
-                                .truncate()
-                                .child(name.to_owned()),
-                        )
-                        .on_click(move |_, win, cx| go(Jump::Resource(target), win, cx)),
-                );
-            } else {
-                item = item.child(name.to_owned());
+        for (outbound, heading) in [(true, &d.outbound), (false, &d.inbound)] {
+            let group_links: Vec<_> = row
+                .links
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| l.outbound == outbound)
+                .collect();
+            if group_links.is_empty() {
+                continue;
             }
-            view = view.child(item);
+            let mut section_box = v_flex().gap_1p5().child(
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .child(caption(heading, cx))
+                    .child(count(group_links.len(), cx)),
+            );
+            for (i, link) in group_links {
+                let name = short_name(&link.peer);
+                let relation = edge_label(link.kind, w);
+                if let Some(target) = e.row_index(&link.peer) {
+                    let go = jump.clone();
+                    let target_kind = e.rows[target].kind.clone();
+                    section_box = section_box.child(
+                        Button::new(("neighbour", i))
+                            .ghost()
+                            .h_auto()
+                            .py_1()
+                            .w_full()
+                            .accessibility_label(format!("{name} · {relation}"))
+                            .tooltip(link.peer.clone())
+                            .child(
+                                v_flex()
+                                    .w_full()
+                                    .items_start()
+                                    .gap_0p5()
+                                    .child(
+                                        div()
+                                            .w_full()
+                                            .text_xs()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(p.accent)
+                                            .truncate()
+                                            .child(name.to_owned()),
+                                    )
+                                    .child(
+                                        div()
+                                            .w_full()
+                                            .text_xs()
+                                            .text_color(p.secondary)
+                                            .truncate()
+                                            .child(format!("{relation} · {target_kind}")),
+                                    ),
+                            )
+                            .on_click(move |_, win, cx| go(Jump::Resource(target), win, cx)),
+                    );
+                } else {
+                    section_box = section_box.child(
+                        v_flex()
+                            .w_full()
+                            .px_2()
+                            .py_1()
+                            .gap_0p5()
+                            .child(
+                                div()
+                                    .w_full()
+                                    .text_xs()
+                                    .text_color(p.text)
+                                    .truncate()
+                                    .child(name.to_owned()),
+                            )
+                            .child(
+                                div()
+                                    .w_full()
+                                    .text_xs()
+                                    .text_color(p.secondary)
+                                    .truncate()
+                                    .child(relation.to_owned()),
+                            ),
+                    );
+                }
+            }
+            view = view.child(section_box);
         }
         return view;
     }
+
+    // 1. Compact metadata (Location + ARM ID) — avoids repeating identity() fields.
     let id = r.display_id.clone();
+    let mono = cx.theme().mono_font_family.clone();
+    let hint = w.gpui.copy.clone();
+    view = view.child(pair(&c.location, &row.location, cx)).child(
+        h_flex()
+            .w_full()
+            .items_center()
+            .gap_1p5()
+            .rounded_md()
+            .bg(p.track)
+            .px_2()
+            .py_1()
+            .child(
+                div()
+                    .id("record-arm-id")
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_family(mono)
+                    .text_xs()
+                    .text_color(p.secondary)
+                    .tooltip({
+                        let full = id.clone();
+                        move |win, cx| {
+                            gpui_kit::component::tooltip::Tooltip::new(full.clone()).build(win, cx)
+                        }
+                    })
+                    .child(id.clone()),
+            )
+            .child(
+                Button::new("copy-id")
+                    .ghost()
+                    .xsmall()
+                    .icon(Icon::new(IconName::Copy))
+                    .accessibility_label(d.copy_id.clone())
+                    .tooltip(format!("{hint} · {}", d.copy_id))
+                    .on_click(move |_, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(id.clone()))
+                    }),
+            ),
+    );
+
+    // 2. Audit findings (promoted near top with semantic severity dots & colours).
     view = view
-        .child(attribute(&c.r#type, &row.kind, cx))
-        .child(attribute(&c.location, &row.location, cx))
-        .child(attribute(&c.subscription, sub, cx))
-        .child(attribute(&c.resource_group, &group.name, cx))
         .child(
-            Button::new("copy-id")
-                .outline()
-                .small()
-                .self_start()
-                .label(d.copy_id.clone())
-                .icon(Icon::new(IconName::Copy))
-                .on_click(move |_, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(id.clone()))
+            h_flex()
+                .justify_between()
+                .items_center()
+                .child(caption(&d.findings_title, cx))
+                .when(!row.issues.is_empty(), |v| {
+                    v.child(count(row.issues.len(), cx))
                 }),
-        );
-    if let Some(tags) = r
-        .tags
-        .as_ref()
-        .and_then(|v| v.as_object())
-        .filter(|map| !map.is_empty())
-    {
-        view = view.child(caption(&c.tags, cx)).children(
-            tags.iter()
-                .map(|(k, v)| pair(k, cell_to_string(Some(v)), cx)),
-        );
-    }
-    view = view
-        .child(caption(&d.findings_title, cx))
+        )
         .when(row.issues.is_empty(), |v| {
             v.child(
                 div()
@@ -236,11 +326,8 @@ pub(crate) fn body(
         });
     for &i in &row.issues {
         let f = &e.findings[i];
-        let title = format!(
-            "{} · {}",
-            w.common.severity.get(f.severity.as_str()).label,
-            f.title
-        );
+        let sev_label = &w.common.severity.get(f.severity.as_str()).label;
+        let sev_color = severity_color(f.severity.as_str(), cx);
         let go = jump.clone();
         view = view.child(
             Button::new(("record-finding", i))
@@ -248,30 +335,88 @@ pub(crate) fn body(
                 .h_auto()
                 .py_1()
                 .w_full()
-                .accessibility_label(title.clone())
+                .accessibility_label(format!("{sev_label} · {}", f.title))
                 .child(
-                    div()
-                        .text_sm()
+                    h_flex()
                         .w_full()
-                        .whitespace_normal()
-                        .text_color(p.accent)
-                        .child(title),
+                        .items_start()
+                        .gap_2()
+                        .child(div().pt_1().child(dot(sev_color)))
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .items_start()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(sev_color)
+                                        .child(sev_label.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .w_full()
+                                        .whitespace_normal()
+                                        .text_color(p.text)
+                                        .child(f.title.clone()),
+                                ),
+                        ),
                 )
                 .on_click(move |_, win, cx| go(Jump::Finding(i), win, cx)),
         );
     }
+
+    // 3. Tags + any missing required tags from recorded audit findings.
+    let missing = missing_tags(e, row);
+    let present_tags = r
+        .tags
+        .as_ref()
+        .and_then(|v| v.as_object())
+        .filter(|map| !map.is_empty());
+    if !missing.is_empty() || present_tags.is_some() {
+        view = view.child(
+            h_flex()
+                .justify_between()
+                .items_center()
+                .child(caption(&c.tags, cx))
+                .when_some(present_tags, |v, map| v.child(count(map.len(), cx))),
+        );
+        if !missing.is_empty() {
+            view = view.child(
+                h_flex().flex_wrap().gap_1().children(
+                    missing
+                        .into_iter()
+                        .map(|key| chip(format!("Missing: {key}"), p.danger)),
+                ),
+            );
+        }
+        if let Some(tags) = present_tags {
+            view = view.children(
+                tags.iter()
+                    .map(|(k, v)| pair(k, cell_to_string(Some(v)), cx)),
+            );
+        }
+    }
+
+    // 4. Collapsible monospace JSON blocks for raw ARM bags.
+    let ptr = Arc::as_ptr(e) as usize;
     for (label, bag) in [
         (&d.properties, &r.properties),
         (&d.sku, &r.sku),
         (&d.identity, &r.identity),
     ] {
         if let Some(value) = bag {
-            view = view.child(field(
-                label,
-                &serde_json::to_string_pretty(value).unwrap_or_default(),
-                cx,
+            let pretty = serde_json::to_string_pretty(value).unwrap_or_default();
+            view = view.child(code_disclosure(
+                SharedString::from(format!("rec-{ptr}-{ix}-{label}")),
+                label.clone(),
+                pretty,
             ));
         }
     }
+
+    // 5. Lazy, collapsed-by-default collected query detail.
     view.child(crate::queries::collected(e.clone(), ix))
 }

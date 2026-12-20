@@ -702,8 +702,20 @@ impl Review {
                 });
                 self.groups[pos].1.push(ix);
             }
+            self.groups.sort_by(|(ka, ia), (kb, ib)| {
+                let sev = |items: &[usize]| {
+                    items
+                        .iter()
+                        .map(|&j| self.estate.findings[j].severity)
+                        .min()
+                };
+                sev(ia)
+                    .cmp(&sev(ib))
+                    .then_with(|| ib.len().cmp(&ia.len()))
+                    .then_with(|| ka.cmp(kb))
+            });
             if let Some(key) = &self.drill.group {
-                if let Some(&i) = keys.get(key) {
+                if let Some(i) = self.groups.iter().position(|(k, _)| k == key) {
                     self.visible.clone_from(&self.groups[i].1);
                 } else {
                     self.drill.group = None;
@@ -744,23 +756,23 @@ impl Review {
         let p = palette(cx);
         let w = words(cx);
         let d = &w.desktop;
-        if self.route == Route::Changes {
-            return p.secondary;
-        }
         if badge == w.common.severity.high.label
             || badge == d.governance.gaps
             || badge == d.history.removed
+            || badge == d.history.new_findings
         {
-            p.danger
+            change_color("removed", cx)
         } else if badge == w.common.severity.medium.label || badge == d.estate.untagged {
             p.warning
-        } else if badge == w.common.severity.low.label || badge == d.history.changed {
+        } else if badge == w.common.severity.low.label {
             p.info
+        } else if badge == d.history.changed {
+            change_color("changed", cx)
         } else if badge == d.estate.tagged
             || badge == d.history.added
             || badge == d.history.resolved_findings
         {
-            p.success
+            change_color("added", cx)
         } else {
             p.secondary
         }
@@ -968,6 +980,12 @@ impl Review {
                 .find(|s| s.id == g.subscription)
                 .map_or(g.subscription.as_str(), |s| s.name.as_str());
             let tags = row.resource.tags.as_ref().and_then(Value::as_object);
+            let missing_chip = r.details.first().map(|(_, missing)| {
+                chip(
+                    format!("{}: {missing}", w.desktop.governance.gaps),
+                    p.danger,
+                )
+            });
             item = item
                 .child(
                     h_flex()
@@ -983,7 +1001,8 @@ impl Review {
                         .gap_1()
                         .min_w_0()
                         .overflow_hidden()
-                        .when(!row.tagged(), |v| {
+                        .when_some(missing_chip, |v, c| v.child(c.flex_none()))
+                        .when(!row.tagged() && r.details.is_empty(), |v| {
                             v.child(
                                 div()
                                     .text_xs()
@@ -1063,9 +1082,7 @@ impl Review {
                         .gap_2()
                         .w(rems(if self.route == Route::Changes { 8. } else { 5. }))
                         .flex_none()
-                        .when(self.route == Route::Findings, |v| {
-                            v.child(dot(self.color(&r.badge, cx)))
-                        })
+                        .child(dot(self.color(&r.badge, cx)))
                         .child(
                             div()
                                 .text_xs()
@@ -1103,6 +1120,12 @@ impl Review {
                 ),
             )
         };
+        let max_color = items
+            .iter()
+            .map(|&j| self.estate.findings[j].severity)
+            .min()
+            .map(|s| severity_color(s.as_str(), cx))
+            .unwrap_or_else(|| self.color(&r.badge, cx));
         h_flex()
             .id(("grouped", pos))
             .test_support()
@@ -1117,7 +1140,7 @@ impl Review {
             .border_b_1()
             .border_color(p.line)
             .hover(|v| v.bg(p.hover))
-            .child(dot(self.color(&r.badge, cx)))
+            .child(dot(max_color))
             .child(lines(
                 &if self.grouping() == Grouping::Check {
                     display_key(name, cx)

@@ -450,61 +450,63 @@ impl Tools {
                     })),
             );
         }
-        settings = settings
-            .child(
-                v_flex()
-                    .gap_2()
-                    .pt_4()
-                    .border_t_1()
-                    .border_color(p.line)
-                    .child(title(&t.theme_title))
-                    .when(job.preset.supports_reference(), |v| {
-                        v.child(detail(&t.theme_detail))
+        if job.preset.supports_reference() {
+            settings = settings
+                .child(
+                    v_flex()
+                        .gap_2()
+                        .pt_4()
+                        .border_t_1()
+                        .border_color(p.line)
+                        .child(title(&t.theme_title))
+                        .child(detail(&t.theme_detail)),
+                )
+                .child(h_flex().items_stretch().flex_wrap().children(
+                    self.themes.iter().enumerate().map(|(i, spec)| {
+                        let active = spec.name == name;
+                        let configured = spec.name == self.configured;
+                        let value = (!configured).then(|| spec.name.clone());
+                        choice(("export-style", i), active, cx)
+                            .accessibility_label(spec.title.clone())
+                            .toggled(active)
+                            .w_1_2()
+                            .h_auto()
+                            .p_3()
+                            .child(
+                                v_flex()
+                                    .w_full()
+                                    .gap_2()
+                                    .child(
+                                        img(spec.pages.clone())
+                                            .w_full()
+                                            .h_32()
+                                            .object_fit(ObjectFit::Contain),
+                                    )
+                                    .child(
+                                        h_flex()
+                                            .gap_2()
+                                            .flex_wrap()
+                                            .child(title(&spec.title))
+                                            .when(active, |v| {
+                                                v.child(
+                                                    Icon::new(IconName::Check)
+                                                        .small()
+                                                        .text_color(p.accent),
+                                                )
+                                            })
+                                            .when(configured, |v| {
+                                                v.child(detail(&t.theme_configured))
+                                            }),
+                                    )
+                                    .child(detail(&spec.description)),
+                            )
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.export.theme = value.clone();
+                                cx.notify()
+                            }))
                     }),
-            )
-            .child(h_flex().items_stretch().flex_wrap().children(
-                self.themes.iter().enumerate().map(|(i, spec)| {
-                    let active = spec.name == name;
-                    let configured = spec.name == self.configured;
-                    let value = (!configured).then(|| spec.name.clone());
-                    choice(("export-style", i), active, cx)
-                        .accessibility_label(spec.title.clone())
-                        .toggled(active)
-                        .w_1_2()
-                        .h_auto()
-                        .p_3()
-                        .child(
-                            v_flex()
-                                .w_full()
-                                .gap_2()
-                                .child(
-                                    img(spec.pages.clone())
-                                        .w_full()
-                                        .h_32()
-                                        .object_fit(ObjectFit::Contain),
-                                )
-                                .child(
-                                    h_flex()
-                                        .gap_2()
-                                        .flex_wrap()
-                                        .child(title(&spec.title))
-                                        .when(active, |v| {
-                                            v.child(
-                                                Icon::new(IconName::Check)
-                                                    .small()
-                                                    .text_color(p.accent),
-                                            )
-                                        })
-                                        .when(configured, |v| v.child(detail(&t.theme_configured))),
-                                )
-                                .child(detail(&spec.description)),
-                        )
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            s.export.theme = value.clone();
-                            cx.notify()
-                        }))
-                }),
-            ));
+                ));
+        }
         let mut subs = vec![(t.scope_any.clone(), None, job.subscription.is_none())];
         subs.extend(
             e.subscriptions
@@ -538,12 +540,30 @@ impl Tools {
                     )
                 }),
         );
+        let has_scope = job.subscription.is_some() || job.group.is_some() || job.severity.is_some();
         settings = settings
             .child(
-                title(&t.scope_title)
+                h_flex()
+                    .justify_between()
+                    .items_center()
                     .border_t_1()
                     .border_color(p.line)
-                    .pt_3(),
+                    .pt_3()
+                    .child(title(&t.scope_title))
+                    .when(has_scope, |row| {
+                        row.child(
+                            Button::new("export-reset-scope")
+                                .ghost()
+                                .small()
+                                .label(t.scope_reset.clone())
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.export.subscription = None;
+                                    s.export.group = None;
+                                    s.export.severity = None;
+                                    cx.notify();
+                                })),
+                        )
+                    }),
             )
             .child(detail(&t.scope_note))
             .child(detail(&w.gpui.export_scope_hint))
@@ -554,7 +574,7 @@ impl Tools {
                     .child(picker(
                         Button::new("export-sub").label(job.subscription.map_or_else(
                             || t.scope_subscription.clone(),
-                            |i| e.subscriptions[i].name.clone(),
+                            |i| format!("{}: {}", t.scope_subscription, e.subscriptions[i].name),
                         )),
                         subs,
                         cx.processor(|s, v, _, cx| {
@@ -566,7 +586,7 @@ impl Tools {
                     .child(picker(
                         Button::new("export-group").label(job.group.map_or_else(
                             || t.scope_resource_group.clone(),
-                            |i| e.groups[i].name.clone(),
+                            |i| format!("{}: {}", t.scope_resource_group, e.groups[i].name),
                         )),
                         groups,
                         cx.processor(|s, v, _, cx| {
@@ -596,9 +616,10 @@ impl Tools {
                             .map(|v| (level(v), Some(v), job.severity == Some(v))),
                         );
                         v.child(picker(
-                            Button::new("export-sev").label(
-                                job.severity.map_or_else(|| t.scope_severity.clone(), level),
-                            ),
+                            Button::new("export-sev").label(job.severity.map_or_else(
+                                || t.scope_severity.clone(),
+                                |v| format!("{}: {}", t.scope_severity, level(v)),
+                            )),
                             opts,
                             cx.processor(|s, v, _, cx| {
                                 s.export.severity = v;
