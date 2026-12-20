@@ -8,13 +8,17 @@ use gpui_kit::{
 use std::sync::Arc;
 
 pub(super) fn open(cx: &mut TestAppContext, width: f32) -> (AnyWindowHandle, Entity<Shell>) {
+    open_at(cx, width, 750.)
+}
+
+fn open_at(cx: &mut TestAppContext, width: f32, height: f32) -> (AnyWindowHandle, Entity<Shell>) {
     let window = cx.update(|cx| {
         crate::init(cx, Arc::new(Labels::builtin().unwrap()));
         gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                     Default::default(),
-                    size(px(width), px(750.)),
+                    size(px(width), px(height)),
                 ))),
                 ..Default::default()
             },
@@ -27,11 +31,68 @@ pub(super) fn open(cx: &mut TestAppContext, width: f32) -> (AnyWindowHandle, Ent
     window
 }
 
+pub(super) fn open_map(cx: &mut TestAppContext, width: f32) -> (AnyWindowHandle, Entity<Shell>) {
+    let app = open(cx, width);
+    cx.update_window(app.0, |_, win, cx| {
+        win.render_frame(cx);
+        win.press("secondary-3", cx);
+        win.click("toggle-tree", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    app
+}
+
+#[gpui_kit::test]
+fn unit_navigation_reaches_settings_without_scrolling_at_minimum_size(cx: &mut TestAppContext) {
+    let (window, shell) = open_at(cx, 960., 590.);
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        assert_eq!(shell.read(cx).route, Route::Overview);
+        assert!(win.find("settings").bounds().bottom() <= px(562.));
+        win.click("settings", cx);
+        assert!(win.find("load-config").visible());
+        win.click("dismiss-sheet", cx);
+        win.click("estate-inventory", cx);
+        assert!(win.find("settings").bounds().right() <= px(960.));
+        assert!(win.find("filters").bounds().right() <= px(960.));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn unit_back_restores_disclosed_inventory_filters(cx: &mut TestAppContext) {
+    let (window, _) = open(cx, 1380.);
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        win.click("estate-inventory", cx);
+        assert!(win.try_find("type").is_none());
+        win.click("filters", cx);
+        win.click("local-search", cx);
+        win.input("web-dev", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        assert!(win.find("clear").visible());
+        win.press("secondary-1", cx);
+        win.click("history-back", cx);
+        assert!(win.find("local-search").visible());
+        win.click("clear", cx);
+        win.click("filters", cx);
+        assert!(win.try_find("type").is_none());
+        assert!(win.try_find("clear").is_none());
+    })
+    .unwrap();
+}
+
 #[gpui_kit::test]
 fn unit_rows_fill_inventory_and_open_inspector_when_clicked(cx: &mut TestAppContext) {
     let (window, shell) = open(cx, 1380.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
+        win.click("estate-inventory", cx);
         let estate = shell.read(cx).workspace.as_ref().unwrap().estate.clone();
         let id = SharedString::from(format!("row-{}", estate.rows[0].resource.id));
         assert_eq!(
@@ -77,14 +138,23 @@ fn unit_switcher_filters_by_name_and_confirms_with_return(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn unit_group_scope_and_keyboard_search_work_at_minimum_width(cx: &mut TestAppContext) {
-    let (window, _) = open(cx, 960.);
+    let (window, shell) = open(cx, 960.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
-        win.click(
-            SharedString::from("scope-/subscriptions/sub-prod/resourcegroups/rg-app"),
-            cx,
-        );
-        assert!(win.find("clear").visible());
+        win.click("estate-inventory", cx);
+        let group = shell
+            .read(cx)
+            .workspace
+            .as_ref()
+            .unwrap()
+            .estate
+            .groups
+            .iter()
+            .position(|g| g.name == "rg-app")
+            .unwrap();
+        win.click("toggle-tree", cx);
+        win.click(("map-group", group), cx);
+        assert!(win.find("crumb-all").visible());
         win.press("secondary-k", cx);
         assert_eq!(win.find("global-search").focused(), Some(true));
         win.input("web-dev", cx);
@@ -98,7 +168,7 @@ fn unit_group_scope_and_keyboard_search_work_at_minimum_width(cx: &mut TestAppCo
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
         assert!(win.find("copy-id").visible());
-        assert!(win.find("appearance").bounds().right() <= px(960.));
+        assert!(win.find("settings").bounds().right() <= px(960.));
     })
     .unwrap();
 }
@@ -137,6 +207,7 @@ fn unit_name_heading_reverses_the_visible_rows_twice(cx: &mut TestAppContext) {
     let (window, shell) = open(cx, 1380.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
+        win.click("estate-inventory", cx);
         let estate = shell.read(cx).workspace.as_ref().unwrap().estate.clone();
         let first = SharedString::from(format!("row-{}", estate.rows[0].resource.id));
         let last = SharedString::from(format!("row-{}", estate.rows.last().unwrap().resource.id));
@@ -169,7 +240,7 @@ fn unit_workspace_shortcuts_render_every_destination(cx: &mut TestAppContext) {
             assert_eq!(&shell.read(cx).route, route);
             match route {
                 Route::Overview => {
-                    assert!(win.find("open-atlas").visible());
+                    assert!(win.find("details").visible());
                     assert!(win.find(("priority", 0usize)).bounds().size.width > px(100.));
                 }
                 Route::Explore => assert!(win.find("map-scope").visible()),
@@ -191,15 +262,24 @@ fn unit_workspace_shortcuts_render_every_destination(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn unit_group_explore_button_opens_map_and_traces_a_connection(cx: &mut TestAppContext) {
+fn unit_group_scope_opens_map_and_traces_a_connection(cx: &mut TestAppContext) {
     let (window, shell) = open(cx, 1380.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
-        win.click(
-            SharedString::from("scope-/subscriptions/sub-prod/resourcegroups/rg-app"),
-            cx,
-        );
-        win.click("explore-group", cx);
+        win.click("estate-inventory", cx);
+        let group = shell
+            .read(cx)
+            .workspace
+            .as_ref()
+            .unwrap()
+            .estate
+            .groups
+            .iter()
+            .position(|g| g.name == "rg-app")
+            .unwrap();
+        win.click("toggle-tree", cx);
+        win.click(("map-group", group), cx);
+        win.click("estate-split", cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -208,8 +288,9 @@ fn unit_group_explore_button_opens_map_and_traces_a_connection(cx: &mut TestAppC
         assert_eq!(shell.read(cx).route, Route::Explore);
         win.click("map-lines", cx);
         win.click(("line", 0usize), cx);
+        win.click("map-options", cx);
         win.click("mini", cx);
-        win.click("back", cx);
+        win.click("history-back", cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -261,6 +342,7 @@ fn unit_query_grid_opens_record_and_switches_category(cx: &mut TestAppContext) {
         win.render_frame(cx);
         win.click(("query-row", 0usize), cx);
         win.click("close-row", cx);
+        win.click("query-directory", cx);
         win.click(("query-category", 1usize), cx);
     })
     .unwrap();
@@ -268,8 +350,12 @@ fn unit_query_grid_opens_record_and_switches_category(cx: &mut TestAppContext) {
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
         assert!(win.find(("query-row", 0usize)).visible());
+        win.click(("query-row", 0usize), cx);
         win.click("provenance", cx);
-        win.click("provenance", cx);
+        win.press("escape", cx);
+        assert!(win.find("close-row").visible());
+        win.press("escape", cx);
+        assert!(win.try_find("close-row").is_none());
         assert!(win.find("row-search").visible());
     })
     .unwrap();
@@ -287,7 +373,8 @@ fn unit_findings_can_toggle_evidence_and_dismiss_details(cx: &mut TestAppContext
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
         win.click("raw", cx);
-        win.click("summary-text", cx);
+        win.click("raw", cx);
+        win.click("select-rows", cx);
         win.click("select-all", cx);
         win.click("select-all", cx);
         win.click("close-evidence", cx);
@@ -374,7 +461,7 @@ fn unit_stats_overlay_cycles_without_changing_workspace(cx: &mut TestAppContext)
             win.press("secondary-shift-0", cx);
             assert_eq!(mode(cx), expected);
         }
-        assert_eq!(shell.read(cx).route, Route::Estate);
+        assert_eq!(shell.read(cx).route, Route::Overview);
     })
     .unwrap();
 }
@@ -384,6 +471,7 @@ fn unit_back_restores_estate_selection_and_forward_clears_when_branching(cx: &mu
     let (window, shell) = open(cx, 1380.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
+        win.click("estate-inventory", cx);
         let estate = shell.read(cx).workspace.as_ref().unwrap().estate.clone();
         let first = SharedString::from(format!("row-{}", estate.rows[0].resource.id));
         let second = SharedString::from(format!("row-{}", estate.rows[1].resource.id));
@@ -428,7 +516,7 @@ fn unit_back_restores_finding_evidence_after_opening_a_resource(cx: &mut TestApp
         assert!(win.find("copy-id").visible());
         win.click("history-back", cx);
         assert_eq!(shell.read(cx).route, Route::Findings);
-        assert!(win.find("summary-text").visible());
+        assert!(win.find("raw").visible());
     })
     .unwrap();
 }
@@ -477,7 +565,7 @@ fn unit_history_is_reset_when_snapshot_is_reloaded(cx: &mut TestAppContext) {
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
         win.press("secondary-[", cx);
-        assert_eq!(shell.read(cx).route, Route::Findings);
+        assert_eq!(shell.read(cx).route, Route::Overview);
     })
     .unwrap();
 }
@@ -513,7 +601,7 @@ fn unit_compare_opens_requested_snapshot_without_replacing_source(cx: &mut TestA
     cx.run_until_parked();
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
-        assert!(win.find("appearance").bounds().right() <= px(960.));
+        assert!(win.find("settings").bounds().right() <= px(960.));
         assert!(win.find("snapshot").visible());
         for id in ["history-menu", "new-window"] {
             assert!(win.find(id).bounds().size.width > px(32.));
@@ -608,6 +696,51 @@ fn unit_query_selection_survives_drill_through_and_later_query_change(cx: &mut T
         win.press("secondary-[", cx);
         win.press("secondary-[", cx);
         assert!(win.find("query-open-resource").visible());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn unit_cancel_find_preserves_the_local_resource_filter_and_trail(cx: &mut TestAppContext) {
+    let (window, shell) = open_at(cx, 960., 590.);
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        win.click("estate-inventory", cx);
+        win.click("local-search", cx);
+        win.input("web-dev", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, win, cx| {
+        win.press("secondary-k", cx);
+        win.input("nsg-app", cx);
+        win.press("escape", cx);
+        win.render_frame(cx);
+        assert_eq!(win.find("local-search").value(), Some("web-dev"));
+        assert_eq!(shell.read(cx).previous(), Some(Route::Overview));
+        assert_eq!(shell.read(cx).route, Route::Estate);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn unit_opening_all_search_matches_keeps_workspace_shortcuts_active(cx: &mut TestAppContext) {
+    let (window, shell) = open_at(cx, 960., 590.);
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        win.press("secondary-k", cx);
+        win.input("web", cx);
+        win.render_frame(cx);
+        win.click("all-matches", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        assert_eq!(shell.read(cx).route, Route::Estate);
+        assert_eq!(win.find("local-search").value(), Some("web"));
+        win.press("secondary-j", cx);
+        assert!(shell.read(cx).open);
     })
     .unwrap();
 }

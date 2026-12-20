@@ -1,6 +1,6 @@
 use super::*;
 use azdocs::{
-    cli::{DiagramArgs, DiagramFormat, DiagramType, ReportArgs, ReportFormat, SeverityArg},
+    cli::{DiagramArgs, DiagramFormat, DiagramType, ReportArgs},
     collect::{self, CollectRequest},
     commands,
     config::{Config, secrets::NativeSecretStore},
@@ -13,13 +13,13 @@ use std::{
 
 #[derive(Clone, Default)]
 pub(super) struct Export {
-    pub preset: usize,
+    pub(super) preset: Preset,
     pub destination: Option<PathBuf>,
     pub theme: Option<String>,
     pub reference: bool,
     pub subscription: Option<usize>,
     pub group: Option<usize>,
-    pub severity: Option<usize>,
+    pub severity: Option<SeverityArg>,
 }
 impl Export {
     pub fn write(
@@ -46,7 +46,24 @@ impl Export {
         if cancel.is_cancelled() {
             return Ok(Outcome::Stopped(d.cancelled.clone()));
         }
-        let outputs = if self.preset == 3 {
+        let outputs = if let Some(format) = self.preset.report() {
+            let args = ReportArgs {
+                snapshot: snap.id.clone(),
+                format,
+                include_reference: self.reference && self.preset.supports_reference(),
+                theme: self.theme,
+                out: Some(dir),
+                subscription: sub,
+                resource_group: group,
+                severity: self.severity,
+            };
+            commands::report::run_with_outputs(
+                &config,
+                doc.source.as_deref().and_then(|p| p.parent()),
+                &store,
+                &args,
+            )?
+        } else {
             let kind = DiagramType::Workbook;
             let format = DiagramFormat::Drawio;
             if let Some(theme) = self.theme {
@@ -62,30 +79,6 @@ impl Export {
                 out: Some(commands::diagram::default_output_path(&dir, kind, format)),
             };
             commands::diagram::run_with_outputs(&store, &args, w, &tokens)?
-        } else {
-            let args = ReportArgs {
-                snapshot: snap.id.clone(),
-                format: [ReportFormat::Pdf, ReportFormat::Docx, ReportFormat::Xlsx][self.preset],
-                include_reference: self.reference && self.preset < 2,
-                theme: self.theme,
-                out: Some(dir),
-                subscription: sub,
-                resource_group: group,
-                severity: self.severity.map(|ix| {
-                    [
-                        SeverityArg::High,
-                        SeverityArg::Medium,
-                        SeverityArg::Low,
-                        SeverityArg::Info,
-                    ][ix]
-                }),
-            };
-            commands::report::run_with_outputs(
-                &config,
-                doc.source.as_deref().and_then(|p| p.parent()),
-                &store,
-                &args,
-            )?
         };
         Ok(Outcome::Files(outputs))
     }
@@ -122,14 +115,32 @@ pub(super) fn check(config: Config, w: &Labels) -> anyhow::Result<Outcome> {
             &config.collect.subscriptions,
             config.cloud,
         ))?;
-    let a = &w.desktop.settings.editor;
-    Ok(Outcome::Message(format!(
-        "{} · {} {}\n{}",
-        a["authenticated"],
-        check.subscriptions.len(),
-        a["visible_subscriptions"],
-        serde_json::to_string_pretty(&check.issues)?
-    )))
+    Ok(Outcome::Message(connection_summary(&check, w)))
+}
+
+fn connection_summary(check: &azdocs::auth::diagnostics::ConnectionCheck, w: &Labels) -> String {
+    let editor = &w.desktop.settings.editor;
+    let access = &w.common.access;
+    let n = check.subscriptions.len();
+    let count = azdocs::labels::fill(
+        w.desktop.overview.atlas.subscriptions.pick(n),
+        &[("count", &n)],
+    );
+    let mut lines = vec![format!(
+        "{} · {} · {}",
+        editor["authenticated"],
+        count,
+        access.verdicts[check.verdict.as_str()]
+    )];
+    for issue in &check.issues {
+        let message = &access.reasons[issue.kind.as_str()];
+        lines.push(if issue.scope.is_empty() {
+            message.clone()
+        } else {
+            format!("{message}  {}", issue.scope)
+        });
+    }
+    lines.join("\n")
 }
 
 pub(super) fn collect(
@@ -297,6 +308,72 @@ mod tests {
     use super::*;
 
     #[core::prelude::v1::test]
+    fn unit_connection_result_uses_readable_counts_and_reports_only_actual_issues() {
+        use azdocs::auth::diagnostics::{
+            AccessIssue, AccessIssueKind, ConnectionCheck, PermissionVerdict, VisibleSubscription,
+        };
+        let w = Labels::builtin().unwrap();
+        let mut check = ConnectionCheck {
+            checked_at: String::new(),
+            subscriptions: vec![VisibleSubscription {
+                id: String::new(),
+                name: String::new(),
+            }],
+            inaccessible_subscriptions: vec![],
+            verdict: PermissionVerdict::ReadOnly,
+            grants: vec![],
+            issues: vec![],
+        };
+        let clean = connection_summary(&check, &w);
+        assert_eq!(clean.lines().count(), 1);
+        assert!(clean.contains("1 subscription ·"));
+        assert!(!clean.contains("[]"));
+        check.subscriptions.push(check.subscriptions[0].clone());
+        check.issues.push(AccessIssue {
+            kind: AccessIssueKind::ConditionalGrant,
+            scope: "scope-1".into(),
+        });
+        let warning = connection_summary(&check, &w);
+        assert!(warning.contains("2 subscriptions"));
+        assert!(warning.contains(&w.common.access.reasons["conditional_grant"]));
+        assert!(warning.contains("scope-1"));
+    }
+
+    #[core::prelude::v1::test]
+    #[ignore = "requires an explicitly supplied local snapshot"]
+    fn integration_all_presets_export_an_existing_snapshot_offline() {
+        let path = PathBuf::from(std::env::var_os("AZDOCS_GPUI_TEST_DB").unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let labels = Labels::builtin().unwrap();
+        let estate = Estate::load(
+            Source {
+                path: Some(path),
+                snapshot: None,
+            },
+            &labels,
+        )
+        .unwrap();
+        let doc = ConfigDocument::load(None).unwrap();
+        for preset in Preset::ALL {
+            let export = Export {
+                preset,
+                destination: Some(dir.path().to_owned()),
+                ..Default::default()
+            };
+            let Outcome::Files(outputs) = export
+                .write(&estate, &doc, &labels, &CancelToken::default())
+                .unwrap()
+            else {
+                panic!()
+            };
+            assert!(outputs.iter().any(|p| p.starts_with(dir.path())
+                && p.metadata().unwrap().len() > 0
+                && p.extension().unwrap().to_string_lossy()
+                    == labels.gpui.export_extensions[preset.id()].trim_start_matches('.')));
+        }
+    }
+
+    #[core::prelude::v1::test]
     #[ignore = "requires the gpui_capture helper and a graphical session"]
     fn unit_capture_saves_a_png_when_given_a_local_snapshot_endpoint() {
         use azdocs::model::websites::{EndpointStatus, WebsiteEndpoint};
@@ -375,7 +452,7 @@ mod tests {
         )
         .unwrap();
         let doc = ConfigDocument::parse("", None).unwrap();
-        for preset in 0..4 {
+        for preset in Preset::ALL {
             let job = Export {
                 preset,
                 destination: Some(dir.path().to_owned()),

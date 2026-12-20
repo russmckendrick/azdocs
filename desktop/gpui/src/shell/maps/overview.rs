@@ -1,17 +1,100 @@
-//! Editorial review and shortcuts to the underlying snapshot evidence.
+//! Snapshot dashboard and shortcuts to the underlying evidence.
 use super::*;
+mod charts;
 mod model;
+use crate::theme::Palette;
+use azdocs::{labels::fill, model::Severity};
+const LEVELS: [Severity; 4] = [
+    Severity::High,
+    Severity::Medium,
+    Severity::Low,
+    Severity::Info,
+];
+
+fn tone(level: Severity, p: Palette) -> Hsla {
+    match level {
+        Severity::High => p.danger,
+        Severity::Medium => p.warning,
+        Severity::Low => p.info,
+        Severity::Info => p.secondary,
+    }
+}
+impl Shell {
+    pub(super) fn open_group(&mut self, ix: usize, win: &mut Window, cx: &mut Context<Self>) {
+        self.show(Route::Estate, win, cx);
+        if let Some(ws) = &self.workspace {
+            ws.explorer.update(cx, |e, cx| e.group(ix, win, cx));
+        }
+    }
+}
+impl Maps {
+    pub(in crate::shell) fn close_details(&mut self, cx: &mut Context<Self>) {
+        self.snapshot_details = false;
+        cx.notify();
+    }
+
+    pub(in crate::shell) fn initial_change_total(&self) -> Option<usize> {
+        self.brief
+            .comparison
+            .as_ref()?
+            .as_ref()
+            .ok()
+            .map(|diff| diff.rows.iter().map(|r| r.count).sum())
+    }
+
+    fn relationships_action(&self) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
+        let owner = self.owner.clone();
+        move |_, win, cx| {
+            let _ = owner.update(cx, |s, cx| {
+                if let Some(ws) = &s.workspace {
+                    ws.maps.update(cx, |m, cx| m.estate_root(win, cx));
+                }
+                s.show(Route::Explore, win, cx);
+            });
+        }
+    }
+    fn finding_action(
+        &self,
+        level: Option<Severity>,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
+        let owner = self.owner.clone();
+        move |_, win, cx| {
+            let _ = owner.update(cx, |s, cx| {
+                s.show(Route::Findings, win, cx);
+                if let Some(ws) = &s.workspace {
+                    let filter = level
+                        .map(|level| words(cx).common.severity.get(level.as_str()).label.clone());
+                    ws.reviews[0].update(cx, |r, cx| r.show_badge(None, filter, win, cx));
+                }
+            });
+        }
+    }
+
+    pub(super) fn overview(&self, win: &Window, cx: &Context<Self>) -> Div {
+        if !self.snapshot_details {
+            return self.snapshot_dashboard(win, cx);
+        }
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .child(
+                div().p_2().child(
+                    Button::new("back-overview")
+                        .ghost()
+                        .icon(Icon::new(IconName::ArrowLeft))
+                        .label(words(cx).gpui.snapshot_summary.clone())
+                        .on_click(cx.listener(|s, _, _, cx| s.close_details(cx))),
+                ),
+            )
+            .child(self.dashboard(cx))
+    }
+}
+
 pub(in crate::shell::maps) use model::State;
 use model::{Comparison, Summary, resource};
 
 impl Maps {
     pub(in crate::shell::maps) fn prepare_overview(&mut self, cx: &mut Context<Self>) {
-        if self.atlas.spatial {
-            if self.atlas.data.is_none() && self.atlas.pending.is_none() {
-                self.prepare_atlas(cx)
-            }
-            return;
-        }
         if self.brief.summary.is_some() || self.brief.pending.is_some() {
             return;
         }
@@ -36,21 +119,13 @@ impl Maps {
             let _ = this.update(cx, |s, cx| {
                 s.brief.pending = None;
                 s.brief.comparison = result.transpose();
+                let _ = s.owner.update(cx, |_, cx| cx.notify());
                 cx.notify()
             });
         }));
     }
 }
 
-fn enter(id: &'static str, view: Div, ms: u64, cx: &App) -> AnyElement {
-    if cx.reduce_motion() {
-        return view.into_any_element();
-    }
-    view.with_animation(id, motion(ms), |v, t| {
-        v.opacity(0.35 + 0.65 * t).relative().top(px(9. * (1. - t)))
-    })
-    .into_any_element()
-}
 fn heading(title: &str, action: Button) -> Div {
     h_flex()
         .gap_1()
@@ -59,7 +134,7 @@ fn heading(title: &str, action: Button) -> Div {
                 .min_w_0()
                 .flex_1()
                 .truncate()
-                .text_size(px(17.))
+                .text_base()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title.to_owned()),
         )
@@ -77,7 +152,7 @@ fn quiet(text: impl Into<SharedString>, p: Palette) -> Div {
         .min_w_0()
         .truncate()
         .text_color(p.secondary)
-        .text_size(px(13.))
+        .text_size(rems(0.8125))
         .child(text.into())
 }
 fn next(p: Palette) -> Icon {
@@ -90,7 +165,7 @@ fn panel(p: Palette) -> Div {
         .min_w_0()
         .flex_1()
         .gap_2()
-        .p_4()
+        .p_3()
         .rounded_xl()
         .bg(p.panel)
         .border_1()
@@ -98,7 +173,7 @@ fn panel(p: Palette) -> Div {
 }
 
 impl Maps {
-    pub(super) fn intelligence(&self, win: &Window, cx: &Context<Self>) -> Div {
+    fn snapshot_dashboard(&self, win: &Window, cx: &Context<Self>) -> Div {
         let w = words(cx);
         let p = palette(cx);
         let d = &w.desktop;
@@ -106,56 +181,110 @@ impl Maps {
         let Some(b) = &self.brief.summary else {
             return empty(&d.shell.loading_title, "", cx);
         };
-        let wide = win.viewport_size().width >= px(1180.);
+        let wide = win.viewport_size().width >= win.rem_size() * 74.;
+        let owner = self.owner.clone();
+        let coverage = &d.overview.dashboard;
+        let runs = self.estate.runs.len();
+        let health = if runs == 0 {
+            coverage.coverage_empty.clone()
+        } else {
+            fill(
+                &d.history.health_summary,
+                &[("succeeded", &b.successful), ("total", &runs)],
+            )
+        };
         let tenant = h_flex()
             .gap_3()
             .child(
                 div()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(22.))
+                    .text_xl()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.estate.snapshot().tenant.clone()),
+                    .child(self.estate.snapshot().name.clone()),
             )
             .child(quiet(b.note.clone(), p).flex_1())
             .child(
-                Button::new("open-atlas")
+                Button::new("dashboard-health")
                     .ghost()
-                    .icon(Icon::new(IconName::Map))
-                    .label(a.name.clone())
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.atlas.spatial = true;
-                        s.prepare_overview(cx);
-                        cx.notify()
-                    })),
+                    .small()
+                    .child(dot(if runs == 0 {
+                        p.secondary
+                    } else if b.successful == runs {
+                        p.success
+                    } else {
+                        p.warning
+                    }))
+                    .label(health)
+                    .tooltip(coverage.coverage_note.clone())
+                    .on_click(move |_, win, cx| {
+                        let _ = owner.update(cx, |s, cx| {
+                            s.show(Route::Changes, win, cx);
+                            if let Some(ws) = &s.workspace {
+                                ws.reviews[2].update(cx, |r, cx| r.show_health(cx));
+                            }
+                        });
+                    }),
             )
             .child(
                 Button::new("details")
                     .icon(Icon::new(IconName::Calendar))
-                    .label(self.estate.snapshot().date.clone())
-                    .tooltip(a.details.clone())
+                    .ghost()
+                    .label(a.details.clone())
                     .on_click(cx.listener(|s, _, _, cx| {
-                        s.atlas.details = true;
+                        s.snapshot_details = true;
                         cx.notify()
                     })),
             );
-        let panels = h_flex()
-            .items_stretch()
-            .gap_4()
-            .child(self.deltas(cx))
-            .child(self.coverage(b, cx))
-            .child(self.group_summary(b, cx));
+        let row = || h_flex().items_stretch().gap_3().flex_none();
+        let map = || {
+            panel(p)
+                .min_h(rems(14.))
+                .child(heading(
+                    &coverage.regions,
+                    link("dashboard-map", cx)
+                        .label(d.nav.regions.clone())
+                        .on_click(|_, win, cx| win.dispatch_action(Box::new(ShowRegions), cx)),
+                ))
+                .child(self.world(false, cx))
+        };
+        let trend = self.trend(b, cx);
+        let has_trend = trend.is_some();
+        let has_baseline = b.has_baseline;
         let body = v_flex()
             .mx_auto()
             .w_full()
-            .max_w(px(1560.))
-            .px(px(if wide { 40. } else { 22. }))
-            .py_5()
-            .gap_5()
+            .max_w(rems(98.))
+            .px_4()
+            .py_2()
+            .gap_3()
             .child(tenant)
-            .child(enter("brief-lead", self.priority(b, wide, cx), 220, cx))
-            .child(enter("brief-summary", self.metrics(b, wide, cx), 280, cx))
-            .child(enter("brief-breakdown", panels, 340, cx));
+            .child(self.metrics(b, cx))
+            .child(
+                row()
+                    .child(trend.unwrap_or_else(map))
+                    .child(self.severity(b, wide, cx)),
+            )
+            .when(!self.estate.findings.is_empty(), |v| {
+                v.child(self.priority(b, wide, cx))
+            })
+            .child(
+                row()
+                    .child(if has_baseline {
+                        self.deltas(cx)
+                    } else {
+                        self.composition(b, cx)
+                    })
+                    .child(self.coverage(b, cx))
+                    .child(self.group_summary(b, cx)),
+            )
+            .when(has_baseline, |v| {
+                v.child(
+                    row()
+                        .child(self.composition(b, cx))
+                        .when(has_trend, |v| v.child(map())),
+                )
+            });
         v_flex().flex_1().min_w_0().min_h_0().bg(p.canvas).child(
             div()
                 .id("intelligence")
@@ -183,53 +312,26 @@ impl Maps {
                 &[("findings", &label), ("resources", &resources)],
             )
         };
-        let color = e.findings.first().map_or(p.accent, |f| tone(f.severity, p));
-        let size = if wide { 36. } else { 28. };
-        let headline = v_flex()
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_size(px(size))
-            .line_height(px(size * 1.15))
-            .child(b.headline.clone())
-            .when(!b.emphasis.is_empty(), |v| {
-                v.child(
-                    div()
-                        .text_color(p.accent)
-                        .truncate()
-                        .child(b.emphasis.clone()),
-                )
-            });
         let lead = v_flex()
-            .flex_1()
+            .w(relative(if wide { 0.29 } else { 0.25 }))
             .min_w_0()
-            .gap_3()
+            .gap_1()
+            .child(caption(&w.gpui.priority_review, cx))
             .child(
-                h_flex().gap_2().child(dot(color)).child(
-                    caption(
-                        if n > 0 {
-                            &w.gpui.priority_review
-                        } else {
-                            &w.gpui.intelligence
-                        },
-                        cx,
-                    )
-                    .text_color(color),
-                ),
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(format!("{} {}", b.headline, b.emphasis).trim().to_owned()),
             )
-            .child(headline)
-            .child(
-                h_flex().gap_2().flex_wrap().child(quiet(summary, p)).child(
-                    link("all-findings", cx)
-                        .label(o.review_all.clone())
-                        .on_click(self.finding_action(None)),
-                ),
-            );
-        let mut features = v_flex().flex_1().min_w_0().gap_3();
+            .child(quiet(summary, p));
+        let mut features = h_flex().flex_1().min_w_0().gap_2();
         for (ix, f) in e.findings.iter().take(2).enumerate() {
             let row = resource(e, f).map(|i| &e.rows[i]);
             let meta = row.map_or_else(
                 || {
                     f.resource_id
-                        .clone()
+                        .as_deref()
+                        .map(|id| e.target_name(id).to_owned())
                         .unwrap_or_else(|| o.estate_level.clone())
                 },
                 |r| format!("{}  ·  {}", e.groups[r.group].name, r.resource.name),
@@ -237,46 +339,39 @@ impl Maps {
             let color = tone(f.severity, p);
             let level = &w.common.severity.get(f.severity.as_str()).label;
             let owner = self.owner.clone();
-            let id = row.map(|r| r.resource.id.clone());
             let detail = f
                 .detail
                 .as_ref()
-                .map(|v| match (v["ruleName"].as_str(), v["port"].as_str()) {
-                    (Some(rule), Some(port)) => {
-                        fill(&w.gpui.brief_rule, &[("name", &rule), ("value", &port)])
-                    }
+                .and_then(|v| match (v["ruleName"].as_str(), v["port"].as_str()) {
+                    (Some(rule), Some(port)) => Some(fill(
+                        &w.gpui.brief_rule,
+                        &[("name", &rule), ("value", &port)],
+                    )),
                     _ => v["summary"]
                         .as_str()
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| humanize(&f.category)),
+                        .filter(|value| *value != f.title)
+                        .map(str::to_owned),
                 })
-                .unwrap_or_else(|| humanize(&f.category));
-            let fallback = self.finding_action(Some(f.severity));
+                .unwrap_or_else(|| display_key(&f.query_name, cx));
             let tile = Button::new(("priority", ix))
                 .ghost()
-                .w_full()
+                .flex_1()
+                .min_w_0()
                 .h_auto()
                 .p_0()
                 .rounded_xl()
+                .accessibility_label(format!("{level} · {} · {meta}", f.title))
                 .tooltip(f.title.clone())
                 .child(
                     h_flex()
                         .w_full()
-                        .gap_4()
-                        .p_4()
-                        .min_h(px(94.))
-                        .rounded_xl()
-                        .border_1()
-                        .border_color(p.line)
-                        .bg(linear_gradient(
-                            110.,
-                            linear_color_stop(p.panel.blend(p.accent.opacity(0.06)), 0.),
-                            linear_color_stop(p.panel, 1.),
-                        ))
-                        .hover(|v| v.bg(p.hover).border_color(p.border))
+                        .gap_3()
+                        .p_2()
+                        .rounded_md()
+                        .hover(|v| v.bg(p.hover))
                         .child(match row {
                             Some(r) => img(self.browser.icons[&r.resource.azure_type].clone())
-                                .size_10()
+                                .size_8()
                                 .flex_none()
                                 .object_fit(ObjectFit::Contain)
                                 .into_any_element(),
@@ -294,7 +389,7 @@ impl Maps {
                                     div()
                                         .truncate()
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .text_size(px(if wide { 17. } else { 15. }))
+                                        .text_sm()
                                         .child(f.title.clone()),
                                 )
                                 .child(
@@ -308,41 +403,26 @@ impl Maps {
                         )
                         .child(next(p)),
                 )
-                .on_click(move |ev, win, cx| {
-                    if let Some(id) = &id {
-                        let _ = owner.update(cx, |s, cx| s.open_resource(id, win, cx));
-                    } else {
-                        fallback(ev, win, cx)
-                    }
+                .on_click(move |_, win, cx| {
+                    let _ = owner.update(cx, |s, cx| {
+                        s.jump(crate::record::Jump::Finding(ix), win, cx)
+                    });
                 });
             features = features.child(tile);
         }
-        if n == 0 {
-            let runs = &e.runs;
-            let successes = runs.iter().filter(|r| r.error.is_none()).count();
-            let text = if runs.is_empty() {
-                o.dashboard.coverage_empty.clone()
-            } else {
-                fill(
-                    &o.dashboard.coverage_count,
-                    &[("succeeded", &successes), ("total", &runs.len())],
-                )
-            };
-            features = features.child(
-                panel(p)
-                    .child(caption(&o.dashboard.coverage, cx))
-                    .child(div().text_lg().child(text))
-                    .child(
-                        div()
-                            .text_color(p.secondary)
-                            .child(o.dashboard.coverage_note.clone()),
-                    ),
-            );
-        }
-        h_flex().gap_6().py_2().child(lead).child(features)
+        h_flex()
+            .gap_3()
+            .px_4()
+            .py_1()
+            .bg(p.panel)
+            .border_1()
+            .border_color(p.line)
+            .rounded_xl()
+            .child(lead)
+            .child(features)
     }
 
-    fn metrics(&self, b: &Summary, wide: bool, cx: &App) -> Div {
+    fn metrics(&self, b: &Summary, cx: &App) -> Div {
         let p = palette(cx);
         let w = words(cx);
         let o = &w.desktop.overview;
@@ -350,11 +430,17 @@ impl Maps {
         let a = &o.atlas;
         let subs = e.subscriptions.len();
         let groups = e.groups.len();
-        let mut totals = vec![
+        let regions = self.regions.iter().take_while(|(_, n)| *n > 0);
+        let names = regions
+            .clone()
+            .take(2)
+            .map(|(r, _)| r.display_name.as_str())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let totals = [
             (
                 &o.resources,
                 e.rows.len(),
-                IconName::Layers,
                 Route::Estate,
                 format!(
                     "{}  ·  {}",
@@ -366,125 +452,83 @@ impl Maps {
                 ),
             ),
             (
+                &w.desktop.nav.findings,
+                e.findings.len(),
+                Route::Findings,
+                fill(&o.dashboard.high_context, &[("count", &b.severity[0])]),
+            ),
+            (
                 &o.relationships,
                 e.edges.len(),
-                IconName::GitBranch,
                 Route::Explore,
                 fill(
                     w.gpui.brief_connected.pick(b.connected),
                     &[("count", &b.connected)],
                 ),
             ),
+            (
+                &w.desktop.nav.regions,
+                regions.count(),
+                Route::Regions,
+                names,
+            ),
         ];
-        if wide {
-            let regions = self.regions.iter().take_while(|(_, n)| *n > 0);
-            let names = regions
-                .clone()
-                .take(2)
-                .map(|(r, _)| r.display_name.as_str())
-                .collect::<Vec<_>>()
-                .join(" · ");
-            let total = regions.count();
-            if total > 0 {
-                totals.push((
-                    &w.desktop.nav.regions,
-                    total,
-                    IconName::Globe,
-                    Route::Regions,
-                    names,
-                ));
-            }
-        }
-        let mut strip = h_flex()
-            .bg(p.panel)
-            .rounded_xl()
-            .border_1()
-            .border_color(p.line)
-            .p_2()
-            .gap_2();
-        let divider = || div().w_px().h(px(54.)).bg(p.line);
-        for (name, n, icon, route, description) in totals {
+        let mut strip = h_flex().items_stretch().gap_3();
+        for (name, n, route, description) in totals {
             let owner = self.owner.clone();
-            let explore = self.relationships_action(None);
-            strip = strip
-                .child(
-                    Button::new(("brief-metric", route as usize))
-                        .ghost()
-                        .flex_1()
-                        .min_w_0()
-                        .h_auto()
-                        .p_3()
-                        .child(
-                            v_flex()
-                                .w_full()
-                                .gap_1()
-                                .child(
-                                    h_flex()
-                                        .gap_2()
-                                        .child(Icon::new(icon).text_color(p.accent))
-                                        .child(
-                                            div()
-                                                .text_size(px(24.))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .child(n.to_string()),
-                                        )
-                                        .child(name.clone())
-                                        .child(div().flex_1())
-                                        .child(next(p)),
-                                )
-                                .child(quiet(description, p)),
-                        )
-                        .on_click(move |ev, win, cx| {
-                            if route == Route::Explore {
-                                return explore(ev, win, cx);
+            let explore = self.relationships_action();
+            let findings = self.finding_action(None);
+            strip = strip.child(
+                choice(("brief-metric", route as usize), false, cx)
+                    .accessibility_label(format!("{name} · {n} · {description}"))
+                    .tooltip(description.clone())
+                    .flex_1()
+                    .min_w_0()
+                    .h_auto()
+                    .px_3()
+                    .py_2()
+                    .border_1()
+                    .border_color(p.line)
+                    .rounded_xl()
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .gap_1()
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(
+                                        Icon::new(route.item(cx).2).small().text_color(p.secondary),
+                                    )
+                                    .child(div().truncate().flex_1().text_sm().child(name.clone()))
+                                    .child(next(p)),
+                            )
+                            .child(
+                                div()
+                                    .text_2xl()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(n.to_string()),
+                            )
+                            .child(quiet(description, p)),
+                    )
+                    .on_click(move |ev, win, cx| {
+                        match route {
+                            Route::Explore => return explore(ev, win, cx),
+                            Route::Findings => return findings(ev, win, cx),
+                            _ => {}
+                        }
+                        let _ = owner.update(cx, |s, cx| {
+                            s.show(route, win, cx);
+                            if route == Route::Estate
+                                && let Some(ws) = &s.workspace
+                            {
+                                ws.explorer.update(cx, |v, cx| v.show_scope(None, win, cx))
                             }
-                            let _ = owner.update(cx, |s, cx| {
-                                s.show(route, win, cx);
-                                if route == Route::Estate
-                                    && let Some(ws) = &s.workspace
-                                {
-                                    ws.explorer.update(cx, |v, cx| v.show_scope(None, win, cx))
-                                }
-                            });
-                        }),
-                )
-                .child(divider());
-        }
-        let mut legend = h_flex().min_w_0().gap_1().flex_wrap();
-        for (level, n) in LEVELS.into_iter().zip(b.severity).filter(|(_, n)| *n > 0) {
-            let color = tone(level, p);
-            legend = legend.child(
-                Button::new(("brief-level", level as usize))
-                    .ghost()
-                    .small()
-                    .px_2()
-                    .bg(color.opacity(0.1))
-                    .child(dot(color))
-                    .child(format!(
-                        "{}  {n}",
-                        w.common.severity.get(level.as_str()).label
-                    ))
-                    .on_click(self.finding_action(Some(level))),
+                        });
+                    }),
             );
         }
-        strip.child(
-            v_flex()
-                .w(relative(if wide { 0.30 } else { 0.38 }))
-                .px_3()
-                .gap_2()
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(caption(&w.desktop.nav.findings, cx)),
-                        )
-                        .child(legend),
-                )
-                .child(sidebar::severity_bar(b.severity, p)),
-        )
+        strip
     }
 
     fn deltas(&self, cx: &App) -> Div {
@@ -496,15 +540,14 @@ impl Maps {
         let Some(Ok(diff)) = &self.brief.comparison else {
             let message = if self.brief.pending.is_some() {
                 &d.shell.loading_title
-            } else if self.brief.comparison.is_some() {
-                &w.gpui.comparison_error
             } else {
-                &d.overview.dashboard.changes_empty
+                &w.gpui.comparison_error
             };
             return panel(p)
                 .child(heading(
                     &d.nav.history,
                     link("changes-open", cx)
+                        .accessibility_label(d.nav.history.clone())
                         .tooltip(d.nav.history.clone())
                         .on_click(move |_, win, cx| {
                             let _ = owner.update(cx, |s, cx| s.show(Route::Changes, win, cx));
@@ -539,6 +582,26 @@ impl Maps {
                 &[("date", &diff.date)],
             )));
         }
+        let colors = [p.success, p.accent, p.danger];
+        col = col.child(
+            h_flex()
+                .w_full()
+                .h_3()
+                .rounded_md()
+                .overflow_hidden()
+                .children(
+                    diff.rows
+                        .iter()
+                        .zip(colors)
+                        .filter(|(d, _)| d.count > 0)
+                        .map(|(d, color)| {
+                            div()
+                                .h_full()
+                                .bg(color)
+                                .w(relative(d.count as f32 / total as f32))
+                        }),
+                ),
+        );
         for (i, (name, color)) in [
             (&h.added, p.success),
             (&h.changed, p.accent),
@@ -554,18 +617,20 @@ impl Maps {
             }
             col = col.child(
                 Button::new(("delta", i))
+                    .accessibility_label(format!("{name} · {}", delta.count))
                     .ghost()
                     .w_full()
                     .h_auto()
-                    .p_2()
+                    .px_2()
+                    .py_1()
                     .child(
                         h_flex()
                             .w_full()
                             .gap_3()
                             .child(
                                 div()
-                                    .min_w(px(26.))
-                                    .text_size(px(24.))
+                                    .min_w(rems(1.625))
+                                    .text_xl()
                                     .text_color(color)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(delta.count.to_string()),
@@ -605,7 +670,13 @@ impl Maps {
                     s.show(Route::Governance, win, cx);
                     if let Some(ws) = &s.workspace {
                         let filter = untagged.then(|| words(cx).desktop.estate.untagged.clone());
-                        ws.reviews[1].update(cx, |r, cx| r.show_badge(None, filter, win, cx));
+                        ws.reviews[1].update(cx, |r, cx| {
+                            if untagged {
+                                r.show_badge(None, filter, win, cx)
+                            } else {
+                                r.show_gaps(win, cx)
+                            }
+                        });
                     }
                 });
             });
@@ -633,7 +704,7 @@ impl Maps {
                 .py_2()
                 .child(
                     div()
-                        .text_size(px(30.))
+                        .text_2xl()
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(pct),
                 )
@@ -658,12 +729,18 @@ impl Maps {
         }
         for &ix in &b.gaps {
             let r = &e.rows[ix];
-            let id = r.resource.id.clone();
             let owner = self.owner.clone();
-            let keys = r
+            let gap = r
                 .issues
                 .iter()
-                .find(|f| f.query_name == "missing_required_tags")
+                .copied()
+                .find(|&i| e.findings[i].query_name == "missing_required_tags");
+            let target = gap.map_or(
+                crate::record::Jump::Resource(ix),
+                crate::record::Jump::Finding,
+            );
+            let keys = gap
+                .map(|i| &e.findings[i])
                 .and_then(|f| f.detail.as_ref())
                 .and_then(|v| v["missing"].as_array())
                 .into_iter()
@@ -676,10 +753,11 @@ impl Maps {
             } else if !r.tagged() {
                 o.dashboard.untagged.clone()
             } else {
-                w.gpui.atlas_missing_required.clone()
+                w.gpui.recorded_tag_gaps.clone()
             };
             col = col.child(
                 Button::new(("brief-gap", ix))
+                    .accessibility_label(format!("{} · {label}", r.resource.name))
                     .ghost()
                     .p_2()
                     .h_auto()
@@ -701,7 +779,7 @@ impl Maps {
                             .child(next(p)),
                     )
                     .on_click(move |_, win, cx| {
-                        let _ = owner.update(cx, |s, cx| s.open_resource(&id, win, cx));
+                        let _ = owner.update(cx, |s, cx| s.jump(target, win, cx));
                     }),
             );
         }
@@ -719,17 +797,8 @@ impl Maps {
                     &words(cx).gpui.brief_groups,
                     &[("count", &e.groups.len())],
                 ))
-                .tooltip(o.atlas.name.clone())
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.atlas.summary = true;
-                    if s.atlas.scope.take().is_some() {
-                        s.atlas.data = None;
-                        s.atlas.pending = None;
-                    }
-                    s.atlas.spatial = true;
-                    s.prepare_overview(cx);
-                    cx.notify();
-                })),
+                .tooltip(words(cx).desktop.topology.map_view.clone())
+                .on_click(self.relationships_action()),
         ));
         for &ix in &b.groups {
             let g = &e.groups[ix];
@@ -738,12 +807,6 @@ impl Maps {
                 .iter()
                 .find(|s| s.id == g.subscription)
                 .map_or(&g.subscription, |s| &s.name);
-            let target = GroupTarget {
-                ix,
-                layer: 0,
-                key: None,
-                kind: None,
-            };
             let owner = self.owner.clone();
             let fraction = g.members.len() as f32 / e.rows.len().max(1) as f32;
             col = col.child(
@@ -752,6 +815,7 @@ impl Maps {
                     .w_full()
                     .p_2()
                     .h_auto()
+                    .accessibility_label(format!("{} · {sub} · {}", g.name, g.members.len()))
                     .tooltip(g.name.clone())
                     .child(
                         h_flex()
@@ -768,7 +832,7 @@ impl Maps {
                             )
                             .child(
                                 v_flex()
-                                    .w(px(62.))
+                                    .w(relative(0.29))
                                     .gap_1()
                                     .child(div().text_right().child(g.members.len().to_string()))
                                     .child(if cx.reduce_motion() {
@@ -779,7 +843,9 @@ impl Maps {
                             )
                             .child(next(p)),
                     )
-                    .on_click(move |_, win, cx| target.open(&owner, win, cx)),
+                    .on_click(move |_, win, cx| {
+                        let _ = owner.update(cx, |s, cx| s.open_group(ix, win, cx));
+                    }),
             );
         }
         col

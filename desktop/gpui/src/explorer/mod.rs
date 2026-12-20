@@ -3,7 +3,6 @@ mod history;
 mod inspector;
 mod model;
 mod table;
-mod tree;
 
 use crate::{
     components::*,
@@ -25,31 +24,35 @@ use gpui_kit::{
     *,
 };
 pub(crate) use history::ExplorerHistory;
-use model::{Filters, Model, Scope, Signal, Sort};
+pub(crate) use model::Scope;
+use model::{Filters, Model, Signal, Sort};
 use std::{collections::HashMap, sync::Arc};
 
-pub(crate) struct Explore(pub crate::topology::TopologyMode);
-impl EventEmitter<Explore> for Explorer {}
+pub(crate) struct LinkedSource {
+    pub selected: Option<usize>,
+    pub scope: Scope,
+    pub filtered: Option<Arc<Vec<usize>>>,
+}
+
+impl EventEmitter<crate::record::Jump> for Explorer {}
 
 pub(crate) struct Explorer {
     model: Model,
     search: Entity<InputState>,
-    scope_search: Entity<InputState>,
     local: Entity<InputState>,
     _local_changes: Subscription,
     table_focus: FocusHandle,
     columns: table::ColumnWidths,
     scroll: UniformListScrollHandle,
-    tree_scroll: UniformListScrollHandle,
+    tab: crate::record::Tab,
     breakdown: bool,
+    filters_open: bool,
     pages: [usize; 2],
-    nav: bool,
     icons: HashMap<String, Arc<Image>>,
     kind_icons: HashMap<String, Arc<Image>>,
     pub subscription_icon: Arc<Image>,
     group_icon: Arc<Image>,
     all_icon: Arc<Image>,
-    _scope_changes: Subscription,
 }
 
 impl Explorer {
@@ -59,16 +62,7 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let placeholder = words(cx).desktop.estate.scope_search.clone();
-        let scope_search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
-        let changes = cx.subscribe(&scope_search, |s, state, event, cx| {
-            if matches!(event, InputEvent::Change) {
-                s.model.tree(&state.read(cx).value());
-                s.tree_scroll.scroll_to_item(0, ScrollStrategy::Top);
-                cx.notify();
-            }
-        });
-        let placeholder = words(cx).desktop.estate.resource_search.clone();
+        let placeholder = words(cx).gpui.filter_rows.clone();
         let local = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let local_changes =
             cx.subscribe_in(&local, window, |s, input, event, window, cx| match event {
@@ -95,19 +89,17 @@ impl Explorer {
         Self {
             model: Model::new(estate),
             search,
-            scope_search,
             local,
             _local_changes: local_changes,
             table_focus: cx.focus_handle().tab_stop(true),
             columns: table::ColumnWidths::default(),
             scroll: UniformListScrollHandle::new(),
-            tree_scroll: UniformListScrollHandle::new(),
-            breakdown: true,
+            tab: crate::record::Tab::Details,
+            breakdown: false,
+            filters_open: false,
             pages: [0; 2],
-            nav: true,
             icons,
             kind_icons,
-            _scope_changes: changes,
             subscription_icon: crate::components::subscription_art(),
             group_icon: crate::components::group_art(),
             all_icon: artwork(
@@ -130,67 +122,40 @@ impl Explorer {
             .scroll_to_item(pos.unwrap_or(0), ScrollStrategy::Top);
         cx.notify();
     }
-    pub fn group(
-        &mut self,
-        ix: usize,
-        layer: usize,
-        missing_key: Option<String>,
-        kind: Option<String>,
-        win: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.reset(win, cx);
-        let group = &self.model.estate.groups[ix];
-        if let Some(sub) = self
-            .model
-            .estate
-            .subscriptions
-            .iter()
-            .position(|s| s.id == group.subscription)
-        {
-            self.model.expanded_subs.insert(sub);
-        }
-        self.model.filters.signal = match layer {
-            1 => Signal::Issues,
-            2 if missing_key.is_none() => Signal::Untagged,
-            _ => Signal::All,
-        };
-        self.model.filters.missing_key = missing_key;
-        self.model.filters.kind = kind;
-        self.scope(Scope::Group(ix), cx);
+    pub fn group(&mut self, ix: usize, win: &mut Window, cx: &mut Context<Self>) {
+        self.set_scope(Scope::Group(ix), win, cx);
     }
-    pub fn atlas_type(
+    pub(crate) fn show_types(
         &mut self,
-        scope: Option<usize>,
-        kind: String,
+        kind: Option<&str>,
         win: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.show_scope(scope, win, cx);
-        self.model.filters.kind = Some(kind);
         self.model.selection.clear();
+        self.reset(win, cx);
+        self.model.filters.kind = kind.map(str::to_owned);
+        self.filters_open = true;
         self.refresh(cx);
     }
     pub fn show_scope(&mut self, scope: Option<usize>, w: &mut Window, cx: &mut Context<Self>) {
-        self.reset(w, cx);
-        if let Some(ix) = scope {
-            self.jump(ix, w, cx);
-        }
-        cx.notify();
+        self.set_scope(scope.map_or(Scope::All, Scope::Subscription), w, cx);
     }
     pub fn jump(&mut self, sub: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.local.update(cx, |s, cx| s.set_value("", window, cx));
-        self.scope_search
-            .update(cx, |s, cx| s.set_value("", window, cx));
-        self.model.filters = Filters {
-            scope: Scope::Subscription(sub),
-            ..Filters::default()
-        };
-        self.model.expanded_subs.insert(sub);
-        self.model.tree(&self.scope_search.read(cx).value());
+        self.set_scope(Scope::Subscription(sub), window, cx);
+    }
+    fn set_scope(&mut self, scope: Scope, win: &mut Window, cx: &mut Context<Self>) {
+        self.model.filters.scope = scope;
         self.model.selection.clear();
+        self.clear_linked_filters(win, cx);
+    }
+    pub fn find(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.reset(window, cx);
+        self.local
+            .update(cx, |s, cx| s.set_value(query.to_string(), window, cx));
+        self.model.filters.local = query.trim().to_lowercase();
         self.refresh(cx);
     }
+    #[cfg(test)]
     pub fn search(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
         let needle = query.trim().to_lowercase();
         if needle == self.model.filters.search {
@@ -207,17 +172,52 @@ impl Explorer {
         self.model.selection.clear();
         self.refresh(cx);
     }
-    pub fn tag(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.reset(window, cx);
-        self.model.selection.clear();
-        self.model.filters.tag = Some((key, None));
-        self.refresh(cx)
-    }
     pub fn location(&mut self, location: String, window: &mut Window, cx: &mut Context<Self>) {
         self.reset(window, cx);
         self.model.selection.clear();
+        self.filters_open = true;
         self.model.filters.location = Some(location);
         self.refresh(cx);
+    }
+    pub(crate) fn linked_source(&self) -> LinkedSource {
+        let f = &self.model.filters;
+        LinkedSource {
+            selected: self.model.selection.active,
+            scope: f.scope,
+            filtered: f.has_filters().then(|| self.model.results.visible.clone()),
+        }
+    }
+    pub(crate) fn inspect_linked(
+        &mut self,
+        scope: Scope,
+        selected: Option<usize>,
+        win: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.model.filters.scope == scope && self.model.selection.active == selected {
+            return;
+        }
+        if self.model.filters.scope != scope {
+            self.set_scope(scope, win, cx);
+        }
+        let Some(ix) = selected else {
+            self.close(cx);
+            return;
+        };
+
+        if self.model.selection.active == Some(ix) {
+            return;
+        }
+        if self.model.results.visible.contains(&ix) {
+            self.select(ix, win, cx)
+        } else {
+            self.open_row(ix, win, cx)
+        }
+    }
+    pub(crate) fn focus_selection(&self, window: &mut Window, cx: &mut App) {
+        if self.model.selection.active.is_some() {
+            self.table_focus.focus(window, cx);
+        }
     }
     pub fn open_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(&ix) = self.model.results.visible.first() {
@@ -225,6 +225,7 @@ impl Explorer {
         }
     }
     pub fn open_row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab = crate::record::Tab::Details;
         self.reset(window, cx);
         self.select(ix, window, cx);
     }
@@ -237,11 +238,18 @@ impl Explorer {
         self.model.selection.clear();
         cx.notify();
     }
-    fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.model.filters = Filters::default();
+    pub(crate) fn clear_linked_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.model.filters = Filters {
+            scope: self.model.filters.scope,
+            ..Filters::default()
+        };
         self.local.update(cx, |s, cx| s.set_value("", window, cx));
         self.search.update(cx, |s, cx| s.set_value("", window, cx));
         self.refresh(cx);
+    }
+    fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.model.filters.scope = Scope::All;
+        self.clear_linked_filters(window, cx);
     }
     fn header(&self, compact: bool, cx: &Context<Self>) -> Div {
         let p = palette(cx);
@@ -260,52 +268,38 @@ impl Explorer {
                 ("total", &e.rows.len()),
             ],
         );
-        let reset = m.filters.scope != Scope::All
-            || m.filters.signal != Signal::All
-            || m.filters.kind.is_some()
-            || m.filters.location.is_some()
-            || m.filters.tag.is_some()
-            || m.filters.missing_key.is_some()
-            || !m.filters.search.is_empty()
-            || !m.filters.local.is_empty();
+        let filters = &m.filters;
+        let active = [
+            filters.kind.is_some(),
+            filters.location.is_some(),
+            filters.tag.is_some() || filters.missing_key.is_some(),
+        ]
+        .into_iter()
+        .filter(|v| *v)
+        .count();
         let buttons = [
-            (Signal::All, &w.all, IconName::ChartPie),
-            (Signal::Issues, &w.with_findings, IconName::TriangleAlert),
-            (Signal::Linked, &w.linked, IconName::GitBranch),
-            (Signal::Untagged, &w.untagged, IconName::Tags),
+            (Signal::All, &w.all, p.accent),
+            (Signal::Issues, &w.with_findings, p.warning),
+            (Signal::Linked, &w.linked, p.governance),
+            (Signal::Untagged, &w.untagged, p.secondary),
         ];
         v_flex()
             .flex_none()
-            .gap_3()
-            .p_4()
-            .bg(p.canvas)
+            .gap_2()
+            .px_4()
+            .py_3()
+            .bg(p.panel)
             .child(
                 h_flex()
                     .gap_3()
-                    .child(
-                        Button::new("toggle-tree")
-                            .ghost()
-                            .small()
-                            .icon(Icon::new(IconName::PanelLeft))
-                            .accessibility_label(w.toggle_navigation.clone())
-                            .tooltip(w.toggle_navigation.clone())
-                            .on_click(cx.listener(|s, _, window, cx| {
-                                if window.viewport_size().width < window.rem_size() * 72.
-                                    && s.model.selection.clear().is_some()
-                                {
-                                    s.nav = true;
-                                } else {
-                                    s.nav = !s.nav;
-                                }
-                                cx.notify();
-                            })),
-                    )
-                    .child(img(icon.clone()).size_8().object_fit(ObjectFit::Contain))
+                    .when(!compact, |v| {
+                        v.child(img(icon.clone()).size_7().object_fit(ObjectFit::Contain))
+                    })
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .when(!compact && m.filters.scope != Scope::All, |v| {
+                            .when(m.filters.scope != Scope::All, |v| {
                                 v.child(
                                     h_flex()
                                         .gap_1()
@@ -316,9 +310,9 @@ impl Explorer {
                                                 .ghost()
                                                 .xsmall()
                                                 .label(w.entire_estate.clone())
-                                                .on_click(
-                                                    cx.listener(|s, _, win, cx| s.reset(win, cx)),
-                                                ),
+                                                .on_click(cx.listener(|s, _, win, cx| {
+                                                    s.show_scope(None, win, cx)
+                                                })),
                                         )
                                         .when_some(
                                             match m.filters.scope {
@@ -348,12 +342,23 @@ impl Explorer {
                             })
                             .child(
                                 div()
-                                    .text_xl()
+                                    .text_base()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .truncate()
                                     .child(name.clone()),
                             )
                             .child(div().text_xs().text_color(p.secondary).child(summary)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(rems(7.))
+                            .max_w(rems(32.))
+                            .child(search(
+                                "local-search",
+                                &self.local,
+                                &words(cx).gpui.filter_rows,
+                            )),
                     )
                     .when(!m.selection.rows.is_empty(), |row| {
                         let words = &words(cx).gpui;
@@ -372,32 +377,18 @@ impl Explorer {
                                 })),
                         )
                     })
-                    .when_some(
-                        match m.filters.scope {
-                            Scope::Group(ix) => Some(e.groups[ix].id.clone()),
-                            _ => None,
-                        },
-                        |row, id| {
-                            row.child(
-                                primary("explore-group")
-                                    .small()
-                                    .icon(Icon::new(IconName::Network))
-                                    .label(words(cx).desktop.nav.topology.clone())
-                                    .on_click(cx.listener(move |_, _, _, cx| {
-                                        cx.emit(Explore(crate::topology::TopologyMode::Group {
-                                            group_id: id.clone(),
-                                        }))
-                                    })),
-                            )
-                        },
-                    )
-                    .when(reset, |row| {
+                    .when(m.filters.has_filters(), |row| {
                         row.child(
                             Button::new("clear")
                                 .ghost()
                                 .small()
-                                .label(w.clear_filters.clone())
-                                .on_click(cx.listener(|s, _, window, cx| s.reset(window, cx))),
+                                .accessibility_label(words(cx).gpui.clear_filters.clone())
+                                .tooltip(words(cx).gpui.clear_filters.clone())
+                                .icon(Icon::new(IconName::X))
+                                .when(!compact, |b| b.label(words(cx).gpui.clear_filters.clone()))
+                                .on_click(cx.listener(|s, _, window, cx| {
+                                    s.clear_linked_filters(window, cx)
+                                })),
                         )
                     })
                     .child(
@@ -423,30 +414,46 @@ impl Explorer {
             .child(
                 h_flex()
                     .gap_2()
-                    .flex_wrap()
-                    .children(buttons.into_iter().map(|(signal, label, icon)| {
-                        let n = m.results.counts[signal as usize];
-                        let selected = signal == m.filters.signal;
-                        choice(("signal", signal as usize), selected, cx)
+                    .children(buttons.into_iter().map(|(signal, label, color)| {
+                        let counts = m.results.counts;
+                        count_filter(
+                            ("signal", signal as usize),
+                            signal == m.filters.signal,
+                            label,
+                            counts[signal as usize],
+                            counts[Signal::All as usize],
+                            color,
+                            cx,
+                        )
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.model.filters.signal = signal;
+                            s.refresh(cx);
+                        }))
+                    }))
+                    .child(
+                        choice("filters", self.filters_open || active > 0, cx)
                             .small()
-                            .h_8()
-                            .accessibility_label(label.clone())
-                            .icon(Icon::new(icon).text_color(match signal {
-                                Signal::Issues => p.warning,
-                                Signal::Linked => p.success,
-                                _ if selected => p.accent,
-                                _ => p.secondary,
-                            }))
-                            .when(!compact || selected, |b| b.label(label.clone()))
-                            .tooltip(label.clone())
-                            .child(count(n, cx))
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                s.model.filters.signal = signal;
-                                s.refresh(cx);
-                            }))
-                    })),
+                            .icon(Icon::new(IconName::Funnel))
+                            .toggled(self.filters_open)
+                            .tooltip(words(cx).gpui.filters.clone())
+                            .accessibility_label(words(cx).gpui.filters.clone())
+                            .label(words(cx).gpui.filters.clone())
+                            .when(active > 0, |b| b.child(count(active, cx)))
+                            .child(
+                                Icon::new(if self.filters_open {
+                                    IconName::ChevronUp
+                                } else {
+                                    IconName::ChevronDown
+                                })
+                                .small(),
+                            )
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.filters_open = !s.filters_open;
+                                cx.notify()
+                            })),
+                    ),
             )
-            .child(self.filters(cx))
+            .when(self.filters_open, |v| v.child(self.filters(cx)))
     }
 
     fn filters(&self, cx: &Context<Self>) -> Div {
@@ -469,7 +476,7 @@ impl Explorer {
         let missing = f
             .missing_key
             .as_ref()
-            .map(|key| fill(&words(cx).gpui.atlas_missing_key, &[("name", key)]));
+            .map(|key| fill(&words(cx).gpui.missing_tag_key, &[("name", key)]));
         let mut tags = vec![(
             w.all_tags.clone(),
             None,
@@ -478,8 +485,15 @@ impl Explorer {
         for key in m.tags.keys() {
             tags.push((
                 key.clone(),
-                Some((key.clone(), None)),
+                Some((key.clone(), true)),
                 f.tag.as_ref().is_some_and(|(k, _)| k == key),
+            ));
+        }
+        for key in m.tags.keys() {
+            tags.push((
+                fill(&words(cx).gpui.missing_tag_key, &[("name", key)]),
+                Some((key.clone(), false)),
+                f.missing_key.as_ref() == Some(key),
             ));
         }
         let button = |id: &'static str, label: &String, icon: IconName, help: &String| {
@@ -504,13 +518,6 @@ impl Explorer {
         h_flex()
             .flex_wrap()
             .gap_2()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(rems(10.))
-                    .max_w(rems(22.))
-                    .child(search("local-search", &self.local, &w.resource_search)),
-            )
             .child(picker(
                 button(
                     "type",
@@ -548,8 +555,12 @@ impl Explorer {
                 ),
                 tags,
                 cx.processor(|s, value, _, cx| {
-                    s.model.filters.missing_key = None;
-                    s.model.filters.tag = value;
+                    let filters = &mut s.model.filters;
+                    (filters.tag, filters.missing_key) = match value {
+                        Some((key, true)) => (Some((key, None)), None),
+                        Some((key, false)) => (None, Some(key)),
+                        None => (None, None),
+                    };
                     s.refresh(cx)
                 }),
             ))
@@ -604,21 +615,19 @@ impl Explorer {
 impl Render for Explorer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
-        let narrow = window.viewport_size().width < window.rem_size() * 72.;
+        let narrow = window.viewport_size().width < window.rem_size() * 78.;
         let inspector = self.model.selection.active.is_some() || self.breakdown;
-        let nav = self.nav && !(narrow && self.model.selection.active.is_some());
         h_flex()
             .items_stretch()
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .when(nav, |root| root.child(self.sidebar(narrow, cx)))
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .child(self.header(narrow && nav && inspector, cx))
-                    .child(self.table(narrow && nav && inspector, cx)),
+                    .child(self.header(narrow && inspector, cx))
+                    .child(self.table(narrow && inspector, cx)),
             )
             .when(inspector, |root| {
                 root.child(reveal(

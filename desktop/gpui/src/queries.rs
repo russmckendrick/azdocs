@@ -72,9 +72,13 @@ pub(crate) struct QueryHistory {
 
 pub(crate) struct Queries {
     restoring: Option<QueryHistory>,
+    directory: bool,
+    catalog: Entity<InputState>,
+    _catalog: Subscription,
     estate: Arc<Estate>,
     current: Option<String>,
     evidence: bool,
+    raw: bool,
     search: Entity<InputState>,
     indexed: Arc<IndexedRows>,
     filtering: Option<Task<()>>,
@@ -98,11 +102,19 @@ impl Queries {
                 s.filter(cx);
             }
         });
+        let catalog = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(words(cx).gpui.query_browser.clone())
+        });
+        let observe = cx.observe(&catalog, |_, _, cx| cx.notify());
         Self {
             estate,
+            directory: false,
+            catalog,
+            _catalog: observe,
             restoring: None,
             current: None,
             evidence: false,
+            raw: false,
             search,
             indexed: Default::default(),
             filtering: None,
@@ -115,6 +127,19 @@ impl Queries {
             scroll: UniformListScrollHandle::new(),
             _changes: changes,
         }
+    }
+    pub(crate) fn has_detail(&self) -> bool {
+        self.directory || self.evidence || self.selected.is_some()
+    }
+    pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
+        if self.directory {
+            self.directory = false;
+        } else if self.evidence {
+            self.evidence = false;
+        } else {
+            self.selected = None;
+        }
+        cx.notify();
     }
     pub(crate) fn history(&self, cx: &App) -> QueryHistory {
         QueryHistory {
@@ -155,7 +180,9 @@ impl Queries {
     }
     fn fetch(&mut self, name: String, cx: &mut Context<Self>) {
         self.restoring = None;
+        self.directory = false;
         self.current = Some(name.clone());
+        self.raw = false;
         self.error = None;
         self.selected = None;
         self.filtering = None;
@@ -221,48 +248,27 @@ impl Render for Queries {
         let mut root = v_flex().flex_1().min_w_0();
         let t = &w.inventory;
         let estate = &self.estate;
-        let tabs = h_flex()
-            .p_1()
-            .bg(p.canvas)
-            .rounded_lg()
-            .child(
-                Button::new("back-resources")
-                    .ghost()
-                    .small()
-                    .flex_1()
-                    .icon(Icon::new(IconName::Layers))
-                    .label(w.estate.tab_resources.clone())
-                    .on_click(|_, win, cx| win.dispatch_action(Box::new(crate::ShowEstate), cx)),
-            )
-            .child(
-                choice("query-results", true, cx)
-                    .small()
-                    .flex_1()
-                    .label(w.nav.inventory.clone()),
-            );
-        let mut side = v_flex()
-            .w(px(284.))
-            .flex_none()
+        let mut side = h_flex()
+            .px_4()
+            .py_2()
+            .gap_3()
             .bg(p.panel)
-            .border_r_1()
+            .border_b_1()
             .border_color(p.line)
-            .child(section(cx).child(tabs))
             .child(
-                div().px_3().pt_3().child(
-                    choice("summaries", self.summaries, cx)
-                        .w_full()
-                        .label(t.summaries.clone())
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.summaries ^= true;
-                            if s.summaries && s.summary_view.is_none() {
-                                s.summary_view =
-                                    Some(cx.new(|cx| {
-                                        evidence::Evidence::new(s.estate.clone(), None, cx)
-                                    }));
-                            }
-                            cx.notify()
-                        })),
-                ),
+                choice("summaries", self.summaries, cx)
+                    .small()
+                    .label(t.summaries.clone())
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.directory = false;
+                        s.summaries ^= true;
+                        if s.summaries && s.summary_view.is_none() {
+                            s.summary_view = Some(
+                                cx.new(|cx| evidence::Evidence::new(s.estate.clone(), None, cx)),
+                            );
+                        }
+                        cx.notify()
+                    })),
             );
         if self.summaries
             && let Some(view) = &self.summary_view
@@ -282,7 +288,7 @@ impl Render for Queries {
                 .find(|(_, v)| v.contains(current))
                 .map(|(k, v)| (current, k, v))
         }) else {
-            return h_flex()
+            return v_flex()
                 .items_stretch()
                 .flex_1()
                 .min_w_0()
@@ -291,57 +297,99 @@ impl Render for Queries {
                     v.child(empty(&t.empty_title, &t.empty_detail, cx))
                 }));
         };
-        let mut cats = v_flex().p_3().gap_1().child(
-            h_flex()
-                .p_2()
-                .justify_between()
-                .child(caption(&w.estate.query_categories, cx))
-                .child(count(estate.inventory.len(), cx)),
-        );
-        for (i, (key, values)) in estate.inventory.iter().enumerate() {
-            let Some(name) = values.first().cloned() else {
-                continue;
-            };
-            let color = p.kinds[i % p.kinds.len()];
-            cats = cats.child(
-                choice(
-                    ("query-category", i),
-                    !self.summaries && key == category,
-                    cx,
-                )
-                .h_10()
-                .w_full()
-                .child(
-                    h_flex()
-                        .w_full()
-                        .gap_2()
-                        .child(dot(color))
-                        .child(div().flex_1().child(humanize(key)))
-                        .child(count(values.len(), cx)),
-                )
-                .on_click(cx.listener(move |s, _, _, cx| s.fetch(name.clone(), cx))),
-            );
-        }
         side = side
             .child(
-                div()
-                    .id("query-categories")
-                    .flex_1()
-                    .overflow_y_scrollbar()
-                    .child(cats),
+                choice("query-directory", self.directory, cx)
+                    .small()
+                    .label(if self.summaries {
+                        w.estate.query_categories.clone()
+                    } else {
+                        display_key(category, cx)
+                    })
+                    .icon(Icon::new(IconName::ChevronDown))
+                    .on_click(cx.listener(|s, _, win, cx| {
+                        s.directory ^= true;
+                        if s.directory {
+                            s.catalog.read(cx).focus_handle(cx).focus(win, cx)
+                        }
+                        cx.notify()
+                    })),
             )
-            .child(div().p_4().text_xs().text_color(p.secondary).child(fill(
-                &t.collected_value,
-                &[
-                    (
-                        "inventory",
-                        &estate.inventory.values().map(Vec::len).sum::<usize>(),
-                    ),
-                    ("total", &estate.runs.len()),
-                ],
-            )));
+            .child(div().flex_1())
+            .child(caption(
+                &fill(
+                    &t.collected_value,
+                    &[
+                        (
+                            "inventory",
+                            &estate.inventory.values().map(Vec::len).sum::<usize>(),
+                        ),
+                        ("total", &estate.runs.len()),
+                    ],
+                ),
+                cx,
+            ));
+        if self.directory {
+            let q = self.catalog.read(cx).value().trim().to_lowercase();
+            let mut cats = v_flex().gap_3().p_4();
+            let mut found = false;
+            for (i, (key, values)) in estate.inventory.iter().enumerate() {
+                let names = values
+                    .iter()
+                    .filter(|name| {
+                        format!("{} {} {}", key, name, display_key(name, cx))
+                            .to_lowercase()
+                            .contains(&q)
+                    })
+                    .collect::<Vec<_>>();
+                let Some(first) = names.first() else { continue };
+                found = true;
+                let first = (*first).clone();
+                cats = cats
+                    .child(
+                        choice(("query-category", i), category == key, cx)
+                            .self_start()
+                            .label(display_key(key, cx))
+                            .child(count(names.len(), cx))
+                            .on_click(cx.listener(move |s, _, _, cx| s.fetch(first.clone(), cx))),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .flex_wrap()
+                            .children(names.into_iter().map(|name| {
+                                let id = name.clone();
+                                choice(
+                                    SharedString::from(format!("query-{name}")),
+                                    name == current,
+                                    cx,
+                                )
+                                .small()
+                                .label(display_key(name, cx))
+                                .on_click(cx.listener(move |s, _, _, cx| s.fetch(id.clone(), cx)))
+                            })),
+                    );
+            }
+            return v_flex()
+                .flex_1()
+                .min_h_0()
+                .child(side)
+                .child(div().p_4().child(search(
+                    "query-filter",
+                    &self.catalog,
+                    &words(cx).gpui.query_browser,
+                )))
+                .child(
+                    div()
+                        .id("queries-directory")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scrollbar()
+                        .child(cats.when(!found, |v| v.child(words(cx).gpui.filter_empty.clone()))),
+                );
+        }
         if self.summaries {
-            return h_flex()
+            return v_flex()
                 .items_stretch()
                 .flex_1()
                 .min_w_0()
@@ -350,7 +398,7 @@ impl Render for Queries {
                 .child(root);
         }
         let option = |name: &str| {
-            let label = name.replace('_', " ");
+            let label = display_key(name, cx);
             if let Some(n) = estate
                 .runs
                 .iter()
@@ -368,12 +416,11 @@ impl Render for Queries {
             .map(|name| (option(name), name.clone(), name == current))
             .collect();
         root = root
-            .p_5()
+            .p_4()
             .gap_3()
             .child(
                 h_flex()
                     .gap_3()
-                    .child(caption(&t.table, cx))
                     .child(picker(
                         Button::new("query").max_w(px(285.)).label(option(current)),
                         options,
@@ -392,7 +439,7 @@ impl Render for Queries {
                                 &(names.iter().position(|n| n == current).unwrap_or_default() + 1),
                             ),
                             ("total", &names.len()),
-                            ("category", category),
+                            ("category", &display_key(category, cx)),
                         ],
                     ))),
             )
@@ -417,7 +464,7 @@ impl Render for Queries {
                 ),
             );
         let wrap = |body: Div| {
-            h_flex()
+            v_flex()
                 .items_stretch()
                 .flex_1()
                 .min_w_0()
@@ -442,11 +489,56 @@ impl Render for Queries {
                     details = details.child(div().text_color(p.danger).child(err.clone()));
                 }
                 if let Some(value) = &run.provenance {
-                    details = details.child(field(
-                        &w.inventory.provenance,
-                        &serde_json::to_string_pretty(value).unwrap_or_default(),
-                        cx,
-                    ));
+                    if let Some(scope) = value["authorization_scope"].as_str() {
+                        details = details.child(pair(&t.scope, display_key(scope, cx), cx));
+                    }
+                    if let Some(subs) = value["subscriptions"].as_array() {
+                        let scope = if subs.is_empty() {
+                            t.all_visible.clone()
+                        } else {
+                            subs.iter()
+                                .filter_map(Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        };
+                        details = details.child(field(&t.subscriptions, &scope, cx));
+                    }
+                    if let Some(kql) = value["kql"].as_str() {
+                        details = details.child(field(&words(cx).gpui.query_text, kql, cx));
+                    }
+                    if let Some(urls) = value["source"]["urls"].as_array() {
+                        details = details.child(field(
+                            &t.source,
+                            &urls
+                                .iter()
+                                .filter_map(Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join("\n"),
+                            cx,
+                        ));
+                    }
+                    details = details.child(
+                        choice("raw-provenance", self.raw, cx)
+                            .self_start()
+                            .small()
+                            .label(w.findings.raw.clone())
+                            .icon(Icon::new(if self.raw {
+                                IconName::ChevronDown
+                            } else {
+                                IconName::ChevronRight
+                            }))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.raw = !s.raw;
+                                cx.notify();
+                            })),
+                    );
+                    if self.raw {
+                        details = details.child(field(
+                            &w.inventory.provenance,
+                            &serde_json::to_string_pretty(value).unwrap_or_default(),
+                            cx,
+                        ));
+                    }
                 } else {
                     details = details.child(w.inventory.provenance_missing.clone());
                 }
@@ -512,7 +604,7 @@ impl Render for Queries {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.secondary)
             .bg(p.track)
-            .children(cols.iter().cloned().map(cell));
+            .children(cols.iter().map(|k| cell(display_key(k, cx))));
         let list = uniform_list(
             "query-rows",
             self.visible.len(),
@@ -589,12 +681,13 @@ impl Render for Queries {
                             ),
                     )
                 })
-                .children(
-                    self.indexed
-                        .columns
-                        .iter()
-                        .map(|k| field(k, &cell_to_string(self.indexed.rows[ix].get(k)), cx)),
-                )
+                .children(self.indexed.columns.iter().map(|k| {
+                    field(
+                        &display_key(k, cx),
+                        &cell_to_string(self.indexed.rows[ix].get(k)),
+                        cx,
+                    )
+                }))
                 .when(self.indexed.columns.is_empty(), |v| {
                     v.child(field(
                         &words(cx).common.columns.value,
@@ -612,12 +705,10 @@ impl Render for Queries {
                     .child(
                         h_flex().justify_end().child(
                             Button::new("close-row")
+                                .accessibility_label(w.shell.dismiss.clone())
                                 .ghost()
                                 .icon(Icon::new(IconName::X))
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.selected = None;
-                                    cx.notify()
-                                })),
+                                .on_click(cx.listener(|s, _, _, cx| s.close(cx))),
                         ),
                     )
                     .child(reveal(("fields", ix), fields)),

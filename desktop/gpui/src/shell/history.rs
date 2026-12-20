@@ -16,7 +16,7 @@ struct Visit {
 }
 
 enum State {
-    Estate(Box<explorer::ExplorerHistory>),
+    Estate(Box<explorer::ExplorerHistory>, Box<maps::Location>),
     Map(Box<maps::Location>),
     Queries(Box<queries::QueryHistory>),
     Review(Box<review::ReviewState>),
@@ -34,6 +34,16 @@ impl Shell {
     pub(super) fn new_window(
         &self,
         snapshot: Option<String>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_window_at(snapshot, None, window, cx)
+    }
+
+    pub(super) fn open_window_at(
+        &self,
+        snapshot: Option<String>,
+        resource: Option<String>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
@@ -61,7 +71,14 @@ impl Shell {
         // Opening a second native window can synchronously dispatch focus
         // events to the first. Finish the current update before opening it.
         cx.defer(move |cx| match crate::open_workspace(source, bounds, cx) {
-            Ok((_, shell)) => shell.update(cx, |s, _| s.route = route),
+            Ok((_, shell)) => shell.update(cx, |s, _| {
+                s.route = if resource.is_some() {
+                    Route::Estate
+                } else {
+                    route
+                };
+                s.initial_resource = resource;
+            }),
             Err(err) => {
                 let _ = owner.update(cx, |s, cx| {
                     s.error = Some(err.to_string());
@@ -82,9 +99,12 @@ impl Shell {
 
     fn current(&self, cx: &App) -> Visit {
         let state = match (&self.workspace, self.route) {
-            (Some(ws), Route::Estate) => State::Estate(Box::new(ws.explorer.read(cx).history(cx))),
+            (Some(ws), Route::Estate | Route::Explore) => State::Estate(
+                Box::new(ws.explorer.read(cx).history(cx)),
+                Box::new(ws.maps.read(cx).location(cx)),
+            ),
             (Some(ws), Route::Queries) => State::Queries(Box::new(ws.queries.read(cx).history(cx))),
-            (Some(ws), Route::Overview | Route::Explore | Route::Regions) => {
+            (Some(ws), Route::Overview | Route::Regions) => {
                 State::Map(Box::new(ws.maps.read(cx).location(cx)))
             }
             (Some(ws), Route::Findings | Route::Governance | Route::Changes) => {
@@ -102,18 +122,55 @@ impl Shell {
         }
     }
 
-    pub(super) fn change_route(&mut self, route: Route, cx: &App) {
+    pub(super) fn previous(&self) -> Option<Route> {
+        self.history.back.back().map(|v| v.route)
+    }
+
+    pub(super) fn dismiss_sheet(&mut self, win: &mut Window, cx: &mut Context<Self>) {
+        if self.previous().is_some() {
+            self.travel(NavigationDirection::Back, 1, win, cx);
+        } else {
+            self.show(Route::Overview, win, cx);
+        }
+    }
+    pub(super) fn change_route(&mut self, route: Route, cx: &mut Context<Self>) {
         if self.route == route {
             return;
         }
-        if self.workspace.is_some() {
-            if self.history.back.len() >= 40 {
-                self.history.back.pop_front();
-            }
-            self.history.back.push_back(self.current(cx));
-            self.history.forward.clear();
-        }
+        self.remember(cx);
         self.route = route;
+    }
+    pub(super) fn remember(&mut self, cx: &mut Context<Self>) {
+        if let Some(ws) = &self.workspace {
+            // A table keypress and view switch can occur in one event batch,
+            // before the ordinary inventory observer has run.
+            if self.route == Route::Estate {
+                ws.maps.update(cx, |m, cx| m.sync_inventory(cx));
+            }
+            self.push_visit(self.current(cx), cx);
+        }
+    }
+    pub(super) fn record_map_visit(
+        &mut self,
+        explorer: explorer::ExplorerHistory,
+        location: maps::Location,
+        cx: &mut Context<Self>,
+    ) {
+        self.push_visit(
+            Visit {
+                route: Route::Explore,
+                state: State::Estate(Box::new(explorer), Box::new(location)),
+            },
+            cx,
+        );
+    }
+    fn push_visit(&mut self, visit: Visit, cx: &mut Context<Self>) {
+        if self.history.back.len() >= 40 {
+            self.history.back.pop_front();
+        }
+        self.history.back.push_back(visit);
+        self.history.forward.clear();
+        cx.notify();
     }
 
     pub(super) fn travel(
@@ -123,6 +180,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.finding {
+            self.finding = false;
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
         let back = direction == NavigationDirection::Back;
         let len = if back {
             self.history.back.len()
@@ -148,15 +211,20 @@ impl Shell {
         self.activate(window, cx);
         if let Some(ws) = &self.workspace {
             match target.state {
-                State::Estate(state) => ws
-                    .explorer
-                    .update(cx, |v, cx| v.restore(*state, window, cx)),
+                State::Estate(state, map) => {
+                    ws.explorer
+                        .update(cx, |v, cx| v.restore(*state, window, cx));
+                    ws.maps.update(cx, |v, cx| v.restore(*map, window, cx));
+                }
                 State::Queries(state) => {
                     ws.queries.update(cx, |q, cx| q.restore(*state, window, cx))
                 }
                 State::Map(state) => ws.maps.update(cx, |v, cx| v.restore(*state, window, cx)),
                 State::Review(state) => ws.reviews[self.route as usize - Route::Findings as usize]
-                    .update(cx, |r, cx| r.restore(*state, window, cx)),
+                    .update(cx, |r, cx| {
+                        r.restore(*state, window, cx);
+                        r.focus_results(window, cx);
+                    }),
                 State::Retained => {}
             }
         }

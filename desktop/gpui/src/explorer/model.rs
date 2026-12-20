@@ -6,7 +6,7 @@ use std::{
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub(super) enum Scope {
+pub(crate) enum Scope {
     #[default]
     All,
     Subscription(usize),
@@ -42,20 +42,25 @@ pub(super) struct Filters {
     pub search: String,
 }
 
+impl Filters {
+    pub fn has_filters(&self) -> bool {
+        self.signal != Signal::All
+            || self.kind.is_some()
+            || self.location.is_some()
+            || self.tag.is_some()
+            || self.missing_key.is_some()
+            || !self.local.is_empty()
+            || !self.search.is_empty()
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Results {
-    pub visible: Vec<usize>,
+    pub visible: Arc<Vec<usize>>,
     pub counts: [usize; 4],
     pub types: BTreeMap<String, usize>,
     pub locations: BTreeMap<String, usize>,
     pub tagged: usize,
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum Node {
-    Subscription(usize),
-    Group(usize),
-    Resource(usize),
 }
 
 // These are stable indices into Estate.rows, never positions in a sorted list.
@@ -127,9 +132,6 @@ pub(super) struct Model {
     pub filters: Filters,
     pub results: Results,
     pub selection: Selection,
-    pub expanded_subs: BTreeSet<usize>,
-    pub expanded_groups: BTreeSet<usize>,
-    pub nodes: Vec<Node>,
     pub types: BTreeSet<String>,
     pub locations: BTreeSet<String>,
     pub tags: BTreeMap<String, BTreeSet<String>>,
@@ -151,43 +153,13 @@ impl Model {
             types: estate.rows.iter().map(|r| r.kind.clone()).collect(),
             locations: estate.rows.iter().map(|r| r.location.clone()).collect(),
             tags,
-            expanded_subs: BTreeSet::from_iter((!estate.subscriptions.is_empty()).then_some(0)),
             estate,
             filters: Filters::default(),
             results: Results::default(),
             selection: Selection::default(),
-            expanded_groups: BTreeSet::new(),
-            nodes: vec![],
         };
-        model.tree("");
         model.filter();
         model
-    }
-
-    pub fn tree(&mut self, needle: &str) {
-        let needle = needle.trim().to_lowercase();
-        let mut nodes = Vec::new();
-        for (ix, sub) in self.estate.subscriptions.iter().enumerate() {
-            let matched = sub.name.to_lowercase().contains(&needle) || sub.id.contains(&needle);
-            let start = nodes.len();
-            nodes.push(Node::Subscription(ix));
-            if self.expanded_subs.contains(&ix) || !needle.is_empty() {
-                for &group in &sub.groups {
-                    let g = &self.estate.groups[group];
-                    if !matched && !g.name.to_lowercase().contains(&needle) {
-                        continue;
-                    }
-                    nodes.push(Node::Group(group));
-                    if self.expanded_groups.contains(&group) {
-                        nodes.extend(g.members.iter().copied().map(Node::Resource));
-                    }
-                }
-            }
-            if !matched && nodes.len() == start + 1 {
-                nodes.pop();
-            }
-        }
-        self.nodes = nodes;
     }
 
     pub fn filter(&mut self) {
@@ -202,6 +174,7 @@ impl Model {
 
         let f = &self.filters;
         let mut result = Results::default();
+        let mut visible = Vec::new();
         for (ix, row) in self.estate.rows.iter().enumerate() {
             let in_scope = match f.scope {
                 Scope::All => true,
@@ -250,7 +223,7 @@ impl Model {
             if !flags[f.signal as usize] {
                 continue;
             }
-            result.visible.push(ix);
+            visible.push(ix);
             result.tagged += usize::from(row.tagged());
             increment(&mut result.types, &row.kind);
             increment(&mut result.locations, &row.location);
@@ -259,7 +232,7 @@ impl Model {
         // Source order is case-insensitive resource name, then normalized ID.
         // Stable sorting keeps ties in that order in either direction.
         if f.sort != Sort::Name || f.descending {
-            result.visible.sort_by(|&a, &b| {
+            visible.sort_by(|&a, &b| {
                 let order = match f.sort {
                     Sort::Name => a.cmp(&b),
                     Sort::Type => rows[a].kind.cmp(&rows[b].kind),
@@ -270,7 +243,8 @@ impl Model {
                 if f.descending { order.reverse() } else { order }
             });
         }
-        self.selection.retain_visible(&result.visible);
+        self.selection.retain_visible(&visible);
+        result.visible = Arc::new(visible);
         self.results = result;
     }
 }

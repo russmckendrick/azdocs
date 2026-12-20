@@ -12,6 +12,7 @@ mod groups;
 )]
 mod labels;
 mod queries;
+mod record;
 mod shell;
 mod theme;
 #[path = "../../src-tauri/src/topology.rs"]
@@ -118,9 +119,16 @@ fn init(cx: &mut App, labels: Arc<Labels>) {
 }
 
 fn main() -> anyhow::Result<()> {
-    let labels = Arc::new(Labels::builtin()?);
+    let doc = azdocs::config::ConfigDocument::load(None).ok();
+    let labels = Arc::new(match &doc {
+        Some(doc) => azdocs::labels::resolve(&doc.values.branding)?,
+        None => Labels::builtin()?,
+    });
     let source = data::Source {
-        path: std::env::args_os().nth(1).map(Into::into),
+        path: std::env::args_os()
+            .nth(1)
+            .map(Into::into)
+            .or_else(|| data::startup_database(doc.as_ref())),
         snapshot: None,
     };
     let font =
@@ -139,9 +147,14 @@ fn main() -> anyhow::Result<()> {
                 }
             })
             .detach();
-            if let Err(error) = open_workspace(source, bounds, cx) {
-                eprintln!("{error}");
-                cx.quit();
+            let setup = source.path.is_none();
+            match open_workspace(source, bounds, cx) {
+                Ok((_, shell)) if setup => shell.update(cx, |s, _| s.start_setup()),
+                Ok(_) => {}
+                Err(error) => {
+                    eprintln!("{error}");
+                    cx.quit();
+                }
             }
             cx.activate(true);
         });

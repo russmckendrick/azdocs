@@ -25,26 +25,25 @@ paint and presentation. Run the probe in `desktop/gpui` on the target machine.
 cargo test --locked unit_filter_times_search_clear_and_scope_on_large_estates -- --ignored --nocapture
 ```
 
-The native Overview opens with Estate Intelligence. It highlights priority
-findings, resource changes and tag gaps. Estate Atlas remains available for
-spatial exploration and subscription filtering. The [three original proposals](gpui-overview.html)
-remain available offline with the illustrative Contoso data.
+The native app opens a snapshot on the Dashboard. The earlier
+[overview proposals](gpui-overview.html) remain available offline with
+the illustrative Contoso data.
 
 ## Workspace findings
 
-| Area | What works today | Next useful improvement |
-|---|---|---|
-| [Shell](../../desktop/gpui/src/shell.rs) | Keyboard workspace switcher, pinned navigation, native file picker and persisted theme | Add File, Edit, View and Help menus backed by the same actions. Add a searchable shortcut list, drag-to-open SQLite files and opt-in recent files with Clear Recent. Restore window bounds and panel widths within the visible display. |
-| [Overview](../../desktop/gpui/src/shell/maps/atlas.rs) | Snapshot review with severity filters and an on-demand Estate Atlas | Give the focused island the same emphasis as hover. Make the group directory searchable by subscription and group. Test duplicate group names so opening a group always uses its ID. |
-| [Estate](../../desktop/gpui/src/explorer/table.rs) | Virtualised table and tree, resizable columns, multi-selection and TSV copy | Add selectable detail fields. Offer query-specific columns for a single resource type. Preserve the current scroll anchor on resize. |
-| [Explore](../../desktop/gpui/src/shell/maps/explore.rs) | Shared layout, Azure artwork, connector tracing, keyboard movement and minimap | Group aggregates currently list resource members. Use group IDs to open the group first. Make Focus hide the surrounding chrome and restore it with Escape. On layout failure mark the retained scene stale and offer Revert alongside Retry. Preserve [routing and counting rules](desktop-relationships.md). |
-| [Regions](../../desktop/gpui/src/shell/maps/regions.rs) | Offline globe and map, animated camera, region search and drill-through | Add cursor-centred trackpad pinch, a short camera history and independently collapsible panels. Verify adjacent pins, label collisions, reduced motion and interrupted zoom at minimum width. |
-| [Findings](../../desktop/gpui/src/shell/review.rs) | Filtered review, multi-selection and summary or raw evidence | Add a saved filter for each repeated review, keyboard next/previous and a copyable evidence selection with explicit scope. Keep any local review notes separate from the immutable audit facts. |
-| [Governance](../../desktop/gpui/src/shell/review.rs) | Shared Rust verdicts and required-tag gaps | Visually separate current configuration from recorded audit evidence. Open the exact affected resources from each gap. Test an older snapshot after changing the required tags. |
-| [Changes](../../desktop/gpui/src/shell/review/history.rs) | Same-tenant baselines and field, relationship and finding differences | Compare before and after in aligned columns. Open a removed resource in its baseline snapshot. Keep the baseline visible when one side is partial. |
-| [Exports](../../desktop/gpui/src/shell/tools/jobs.rs) | Offline emitters, theme specimens and Reveal in Finder | Add an output conflict preview and per-file progress. Stage writes before offering cancellation during emission. Verify a failed run cannot replace a good output with a partial file. |
-| [Query results](../../desktop/gpui/src/queries.rs) | Category navigation, operational summaries, provenance and resource links | Add sortable columns. Retain recorded KQL and evidence status when switching tables. |
-| [Settings](../../desktop/gpui/src/shell/tools/settings.rs) | Native credential storage, redacted diagnostics and connection checks | Complete tenant branding overrides, show inherited values, remember motion preference and expose the last check with its timestamp. Keep secret values out of diagnostics and restored UI state. |
+| Area | Interaction to verify |
+|---|---|
+| [Window](../../desktop/gpui/src/shell/navigation.rs) | Open a second window, cancel Find and use Back and Forward independently in each window. |
+| [Dashboard](../../desktop/gpui/src/shell/maps/overview.rs) | Check the map on a first snapshot and the trend after two complete snapshots. Select a severity or resource type and check the filtered count. Open a priority finding and verify its exact occurrence. |
+| [Findings](../../desktop/gpui/src/shell/review.rs) | Group by resource or check, drill into occurrences and verify the marked set stays separate from the preview. |
+| [Resource register](../../desktop/gpui/src/explorer/table.rs) | Resize columns, narrow a group, select a range and paste the TSV into a spreadsheet. |
+| [Connections](../../desktop/gpui/src/shell/maps/explore.rs) | Follow a linked resource to the map, trace an edge, change scope and use Back to restore the camera. |
+| [Regions](../../desktop/gpui/src/shell/maps/regions.rs) | Check a paired region, unoccupied locations, unmapped entries and location filtering. |
+| [Tags](../../desktop/gpui/src/shell/review/tags.rs) | Verify key presence, missing keys and recorded audit gaps separately on a snapshot taken before a change of configuration. |
+| [Changes](../../desktop/gpui/src/shell/review/history.rs) | Compare dated values, check removed fields and open the earlier snapshot in another window. |
+| [Collected data](../../desktop/gpui/src/queries.rs) | Search categories, review provenance and open resources only for rows with reliable joins. |
+| [Export](../../desktop/gpui/src/shell/tools.rs) | Confirm group and subscription scope, technical reference, destination and generated files. |
+| [Settings](../../desktop/gpui/src/shell/tools/settings.rs) | Verify unsaved edit protection, collection, website capture, motion preferences and redacted diagnostics. |
 
 ## Native capabilities to build next
 

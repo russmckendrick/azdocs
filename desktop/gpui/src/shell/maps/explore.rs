@@ -2,18 +2,22 @@ use super::*;
 use crate::theme::Palette;
 use azdocs::labels::fill as label;
 
+mod connectors;
 mod directory;
+pub(super) mod subscriptions;
 
 pub(super) struct Browser {
     directory: directory::Directory,
-    query: Entity<InputState>,
+    pub(super) query: Entity<InputState>,
     _changes: Subscription,
     pub(super) icons: BTreeMap<String, Arc<Image>>,
     pub(super) group: Arc<Image>,
-    previous: Vec<TopologyMode>,
+    subscription: Arc<Image>,
+    lanes: Vec<String>,
     hidden: bool,
-    connections: bool,
+    pub(super) connections: bool,
     overview: bool,
+    options: bool,
     animate_trace: bool,
     pub(super) hover: Option<usize>,
     pub(super) class: Option<String>,
@@ -35,11 +39,13 @@ impl Browser {
             query,
             _changes: sub,
             icons,
+            subscription: subscription_art(),
             group: crate::components::group_art(),
-            previous: vec![],
-            hidden: false,
+            lanes: vec![],
+            hidden: true,
             connections: false,
             overview: false,
+            options: false,
             animate_trace: true,
             hover: None,
             class: None,
@@ -62,26 +68,165 @@ fn center(tile: Tile) -> (f32, f32) {
 }
 
 impl Maps {
-    pub(in crate::shell) fn navigate(&mut self, mode: TopologyMode, cx: &mut Context<Self>) {
-        self.browser
-            .previous
-            .push(std::mem::replace(&mut self.request.mode, mode));
+    fn remember_map(&mut self, cx: &mut Context<Self>) {
+        if let TopologyMode::Estate {
+            expanded_subscriptions,
+        } = &self.request.mode
+        {
+            self.browser.lanes.clone_from(expanded_subscriptions);
+        }
+        if self.route != Route::Explore {
+            return;
+        }
+        let state = self.location(cx);
+        let owner = self.owner.clone();
+        let explorer = self.explorer.read(cx).history(cx);
+        let estate = Arc::downgrade(&self.estate);
+        cx.defer(move |cx| {
+            let _ = owner.update(cx, |s, cx| {
+                if s.route == Route::Explore
+                    && s.workspace
+                        .as_ref()
+                        .is_some_and(|ws| estate.ptr_eq(&Arc::downgrade(&ws.estate)))
+                {
+                    s.record_map_visit(explorer, state, cx)
+                }
+            });
+        });
+    }
+    pub(in crate::shell) fn inspect_network(&mut self, id: String, cx: &mut Context<Self>) {
+        // Shell navigation has already recorded the originating finding or resource.
+        self.request.scope.subscriptions.clear();
+        self.linked = Default::default();
+        self.linked.row = self.estate.row_index(&id);
+        self.request.mode = TopologyMode::Neighbourhood {
+            resource_id: id,
+            depth: 1,
+            kind_classes: vec![],
+        };
         self.browser.connections = false;
         self.build(cx);
     }
-    fn group_index(&self) -> Option<usize> {
-        match &self.request.mode {
+    pub(in crate::shell) fn navigate(&mut self, mode: TopologyMode, cx: &mut Context<Self>) {
+        match mode {
             TopologyMode::Group { group_id } => {
-                self.estate.groups.iter().position(|g| &g.id == group_id)
+                if let Some(ix) = self.estate.groups.iter().position(|g| g.id == group_id) {
+                    self.open_branch(ix, None, cx);
+                }
             }
-            TopologyMode::Neighbourhood { resource_id, .. } => self
-                .estate
-                .row_index(resource_id)
-                .map(|ix| self.estate.rows[ix].group),
+            TopologyMode::Neighbourhood {
+                ref resource_id, ..
+            } => {
+                self.remember_map(cx);
+                self.linked.row = self.estate.row_index(resource_id);
+                self.request.mode = mode;
+                self.browser.connections = false;
+                self.build(cx)
+            }
+            TopologyMode::Estate { .. } => {
+                self.remember_map(cx);
+                self.navigate_scoped(mode, vec![], cx)
+            }
+        }
+    }
+
+    pub(in crate::shell::maps) fn navigate_scoped(
+        &mut self,
+        mode: TopologyMode,
+        subscriptions: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.linked = linked::Linked::default();
+        self.request.mode = mode;
+        self.request.scope.subscriptions = subscriptions;
+        self.linked.scope = self.filter_scope();
+        self.browser.connections = false;
+        self.build(cx);
+    }
+
+    fn filter_scope(&self) -> explorer::Scope {
+        self.request
+            .scope
+            .subscriptions
+            .first()
+            .and_then(|id| self.estate.subscriptions.iter().position(|s| &s.id == id))
+            .map_or(explorer::Scope::All, explorer::Scope::Subscription)
+    }
+    pub(super) fn expanded_lanes(&self) -> &[String] {
+        match &self.request.mode {
+            TopologyMode::Estate {
+                expanded_subscriptions,
+            } => expanded_subscriptions,
+            _ => &self.browser.lanes,
+        }
+    }
+
+    pub(super) fn open_branch(&mut self, ix: usize, row: Option<usize>, cx: &mut Context<Self>) {
+        self.remember_map(cx);
+        let id = &self.estate.groups[ix].subscription;
+        let mut lanes = self.expanded_lanes().to_vec();
+        if !self.request.scope.subscriptions.contains(id) {
+            self.request.scope.subscriptions.clear();
+        }
+        if !lanes.contains(id) {
+            lanes.push(id.clone());
+        }
+        self.request.mode = TopologyMode::Estate {
+            expanded_subscriptions: lanes,
+        };
+        // A direct choice must also reveal a group hidden by the isolated-groups filter.
+        if !self.request.scope.show_unconnected
+            && (row.is_some()
+                || self
+                    .scene
+                    .as_ref()
+                    .and_then(|s| s.group_tile(&self.estate.groups[ix].id))
+                    .is_none())
+        {
+            self.request.scope.show_unconnected = true;
+        }
+        self.linked.open.insert(ix);
+        if self.linked.filtered.is_none() {
+            self.linked.scope = explorer::Scope::Group(ix);
+        }
+        self.linked.row = row;
+        self.linked.hide_dock = false;
+        self.browser.connections = false;
+        self.build(cx);
+    }
+
+    fn toggle_group(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if !self.linked.open.contains(&ix)
+            || !matches!(self.request.mode, TopologyMode::Estate { .. })
+        {
+            self.open_branch(ix, None, cx);
+            return;
+        }
+        self.remember_map(cx);
+        self.linked.open.remove(&ix);
+        if self
+            .linked
+            .row
+            .is_some_and(|i| self.estate.rows[i].group == ix)
+        {
+            self.linked.row = None
+        }
+        if self.linked.scope == explorer::Scope::Group(ix) {
+            self.linked.scope = self.filter_scope()
+        }
+        self.build(cx);
+    }
+
+    pub(super) fn group_index(&self) -> Option<usize> {
+        if let Some(ix) = self.linked.row {
+            return Some(self.estate.rows[ix].group);
+        }
+        match self.linked.scope {
+            explorer::Scope::Group(ix) if self.linked.open.contains(&ix) => Some(ix),
             _ => None,
         }
     }
-    fn neighbourhood(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(super) fn neighbourhood(&mut self, id: String, cx: &mut Context<Self>) {
         self.navigate(
             TopologyMode::Neighbourhood {
                 resource_id: id,
@@ -100,7 +245,9 @@ impl Maps {
             return;
         };
         if let Some(id) = &n.resource_id {
-            if record {
+            if record && let Some(ix) = self.estate.row_index(id) {
+                self.select_linked(ix, cx);
+            } else if record {
                 let owner = self.owner.clone();
                 let id = id.clone();
                 win.defer(cx, move |win, cx| {
@@ -109,35 +256,21 @@ impl Maps {
             } else {
                 self.neighbourhood(id.clone(), cx)
             }
-        } else if let Some(group_id) = &n.group_id {
-            self.navigate(
-                TopologyMode::Group {
-                    group_id: group_id.clone(),
-                },
-                cx,
-            )
+        } else if let Some(group_id) = n.group_id.as_ref().or(match n.group_ids.as_slice() {
+            [id] => Some(id),
+            _ => None,
+        }) {
+            if let Some(ix) = self.estate.groups.iter().position(|g| &g.id == group_id) {
+                self.toggle_group(ix, cx)
+            }
         } else if let Some(lane) = &n.lane
             && n.kind == "subscription"
         {
-            let mut expanded = match &self.request.mode {
-                TopologyMode::Estate {
-                    expanded_subscriptions,
-                } => expanded_subscriptions.clone(),
-                _ => vec![],
-            };
-            if expanded.contains(lane) {
-                expanded.retain(|id| id != lane)
-            } else {
-                expanded.push(lane.clone())
-            }
-            self.navigate(
-                TopologyMode::Estate {
-                    expanded_subscriptions: expanded,
-                },
-                cx,
-            );
+            let lane = lane.clone();
+            self.toggle_lane(&lane, cx);
         } else {
             self.connection = None;
+            self.linked.row = None;
             self.active = Some(i);
             self.browser.hidden = false;
             self.browser.connections = true;
@@ -154,18 +287,20 @@ impl Maps {
         let link = &scene.graph.links[ix];
         self.connection = Some(ix);
         self.active = None;
-        let target = Camera::fit(
-            scene
-                .graph
-                .nodes
-                .iter()
-                .enumerate()
-                .filter(|(_, n)| n.id == link.source_id || n.id == link.target_id)
-                .filter_map(|(i, _)| scene.layout.nodes[i]),
-            self.view.0,
-            self.view.1 - 62.,
-        );
-        self.animate(target);
+        self.linked.row = None;
+        let endpoints = scene
+            .graph
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.id == link.source_id || n.id == link.target_id)
+            .filter_map(|(i, _)| scene.layout.nodes[i]);
+        if !endpoints
+            .clone()
+            .all(|tile| self.cam.contains(tile, self.view))
+        {
+            self.animate(Camera::fit(endpoints, self.view.0, self.view.1 - 62.));
+        }
         cx.notify();
     }
     pub(super) fn graph_key(
@@ -180,7 +315,16 @@ impl Maps {
         match key {
             "enter" | "r" => {
                 if let Some(i) = self.active.or(self.browser.hover) {
-                    self.node(i, key == "enter", win, cx)
+                    if key == "enter"
+                        && let Some(id) = scene.graph.nodes[i].resource_id.clone()
+                    {
+                        let owner = self.owner.clone();
+                        win.defer(cx, move |win, cx| {
+                            let _ = owner.update(cx, |s, cx| s.open_resource(&id, win, cx));
+                        });
+                    } else {
+                        self.node(i, key == "enter", win, cx)
+                    }
                 }
             }
             "0" => self.fit(false),
@@ -216,6 +360,13 @@ impl Maps {
                     && let Some(tile) = scene.layout.nodes[i]
                 {
                     self.active = Some(i);
+                    self.linked.row = scene.graph.nodes[i]
+                        .resource_id
+                        .as_deref()
+                        .and_then(|id| self.estate.row_index(id));
+                    if let Some(row) = self.linked.row {
+                        self.reveal_row(row);
+                    }
                     self.connection = None;
                     let (x, y) = center(tile);
                     let z = self.cam.z;
@@ -239,11 +390,17 @@ impl Maps {
         true
     }
     pub(in crate::shell) fn clear_trace(&mut self, cx: &mut Context<Self>) {
+        if self.browser.options {
+            self.browser.options = false;
+            cx.notify();
+            return;
+        }
         if self.connection.is_none() && self.active.is_none() && self.browser.class.is_none() {
-            self.browser.hidden = false;
+            self.browser.hidden = true;
         }
         self.connection = None;
         self.active = None;
+        self.linked.row = None;
         self.browser.class = None;
         cx.notify();
     }
@@ -276,62 +433,34 @@ impl Maps {
             .border_color(p.border)
             .child(
                 v_flex()
-                    .gap_3()
-                    .p_4()
+                    .gap_2()
+                    .p_3()
                     .border_b_1()
                     .border_color(p.border)
-                    .child(
-                        h_flex()
-                            .gap_1()
-                            .child(div().flex_1().min_w_0().child(search(
-                                "map-search",
-                                &b.query,
-                                &t.search_objects,
-                            )))
-                            .child(
-                                Button::new("hide-nav")
-                                    .ghost()
-                                    .small()
-                                    .icon(Icon::new(IconName::PanelLeft))
-                                    .tooltip(t.hide_browser.clone())
-                                    .on_click(cx.listener(|s, _, _, cx| {
-                                        s.browser.hidden = true;
-                                        cx.notify()
-                                    })),
-                            ),
-                    )
+                    .child(search("map-search", &b.query, &t.search_objects))
                     .child(picker(
                         Button::new("filter-sub")
                             .w_full()
                             .icon(Icon::new(IconName::KeyRound))
                             .label(title),
                         opts,
-                        cx.processor(|s, id: Option<String>, _, cx| {
-                            s.request.scope.subscriptions = id.into_iter().collect();
-                            s.navigate(
-                                TopologyMode::Estate {
-                                    expanded_subscriptions: s.request.scope.subscriptions.clone(),
-                                },
-                                cx,
-                            )
+                        cx.processor(|s, id: Option<String>, win, cx| {
+                            s.focus_subscription(id, win, cx);
+                            s.sidebar_changed(win, cx)
                         }),
                     ))
                     .child(
                         h_flex()
-                            .gap_2()
+                            .gap_1()
                             .child(
-                                Button::new("map-scope")
+                                choice("map-tree", !b.connections, cx)
                                     .small()
                                     .flex_1()
-                                    .icon(Icon::new(IconName::Network))
-                                    .label(t.map_view.clone())
+                                    .icon(Icon::new(IconName::Layers))
+                                    .label(d.overview.resources.clone())
                                     .on_click(cx.listener(|s, _, _, cx| {
-                                        s.navigate(
-                                            TopologyMode::Estate {
-                                                expanded_subscriptions: vec![],
-                                            },
-                                            cx,
-                                        )
+                                        s.browser.connections = false;
+                                        cx.notify()
                                     })),
                             )
                             .child(
@@ -341,7 +470,7 @@ impl Maps {
                                     .label(t.connection_list.clone())
                                     .child(count(n, cx))
                                     .on_click(cx.listener(|s, _, _, cx| {
-                                        s.browser.connections ^= true;
+                                        s.browser.connections = true;
                                         cx.notify()
                                     })),
                             ),
@@ -371,134 +500,67 @@ impl Maps {
         let p = palette(cx);
         let d = &words(cx).desktop;
         let t = &d.topology;
-        let mut bar = h_flex().flex_none().px_5().h_20().gap_3();
-        if self.browser.hidden {
-            bar = bar.child(
-                Button::new("show-nav")
-                    .ghost()
-                    .icon(Icon::new(IconName::PanelLeft))
-                    .tooltip(t.show_browser.clone())
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.browser.hidden = false;
-                        cx.notify()
-                    })),
-            );
-        }
-        if !self.browser.previous.is_empty() {
-            bar = bar.child(
-                Button::new("back")
-                    .small()
-                    .ghost()
-                    .icon(Icon::new(IconName::ArrowLeft))
-                    .tooltip(t.back.clone())
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        if let Some(mode) = s.browser.previous.pop() {
-                            s.request.mode = mode;
-                            s.build(cx)
-                        }
-                    })),
-            );
-        }
-        let mut crumbs = h_flex().gap_1().text_xs().text_color(p.accent).child(
-            Button::new("root-crumb")
+        let mut bar = h_flex().flex_none().px_3().h_12().gap_2();
+        let mut crumbs = h_flex()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .gap_1()
+            .text_color(p.secondary);
+        crumbs = crumbs.child(
+            Button::new("map-scope")
                 .ghost()
                 .small()
-                .px_0()
-                .label(d.nav.topology.clone())
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.navigate(
-                        TopologyMode::Estate {
-                            expanded_subscriptions: vec![],
-                        },
-                        cx,
-                    )
-                })),
+                .icon(Icon::new(IconName::Network))
+                .label(d.estate.entire_estate.clone())
+                .tooltip(t.map_view.clone())
+                .on_click(cx.listener(|s, _, win, cx| s.estate_root(win, cx))),
         );
-        let mut title = t.map_view.clone();
-        let mut icon = self.browser.group.clone();
-        if let Some(ix) = self.browser.directory.selected {
-            let g = &self.estate.groups[ix];
-            title = g.name.clone();
-            if let Some(sub) = self
-                .estate
-                .subscriptions
-                .iter()
-                .find(|v| v.id == g.subscription)
-            {
-                let id = sub.id.clone();
-                crumbs = crumbs
-                    .child(Icon::new(IconName::ChevronRight).small())
-                    .child(
-                        Button::new("sub-crumb")
-                            .ghost()
-                            .small()
-                            .px_0()
-                            .label(sub.name.clone())
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                s.navigate(
-                                    TopologyMode::Estate {
-                                        expanded_subscriptions: vec![id.clone()],
-                                    },
-                                    cx,
-                                )
-                            })),
-                    );
-            }
-            if let TopologyMode::Neighbourhood { resource_id, .. } = &self.request.mode
-                && let Some(r) = self
-                    .estate
-                    .rows
-                    .iter()
-                    .find(|r| &r.resource.id == resource_id)
-            {
-                let id = g.id.clone();
-                crumbs = crumbs
-                    .child(Icon::new(IconName::ChevronRight).small())
-                    .child(
-                        Button::new("group-crumb")
-                            .small()
-                            .ghost()
-                            .label(g.name.clone())
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                s.navigate(
-                                    TopologyMode::Group {
-                                        group_id: id.clone(),
-                                    },
-                                    cx,
-                                )
-                            })),
-                    );
-                title = r.resource.name.clone();
-                icon = self.browser.icons[&r.resource.azure_type].clone();
+        let selected = self.group_index();
+        let sub = selected
+            .map(|i| &self.estate.groups[i].subscription)
+            .or_else(|| match self.linked.scope {
+                explorer::Scope::Subscription(ix) => Some(&self.estate.subscriptions[ix].id),
+                _ => self.request.scope.subscriptions.first(),
+            });
+        if let Some(sub) = sub.and_then(|id| self.estate.subscriptions.iter().find(|v| &v.id == id))
+        {
+            let id = sub.id.clone();
+            crumbs = crumbs
+                .child(Icon::new(IconName::ChevronRight).small())
+                .child(
+                    Button::new("sub-crumb")
+                        .small()
+                        .ghost()
+                        .label(sub.name.clone())
+                        .on_click(cx.listener(move |s, _, win, cx| {
+                            s.focus_subscription(Some(id.clone()), win, cx)
+                        })),
+                );
+        }
+        if let Some(ix) = selected {
+            let name = self.estate.groups[ix].name.clone();
+            crumbs = crumbs.child(Icon::new(IconName::ChevronRight).small());
+            if matches!(self.request.mode, TopologyMode::Neighbourhood { .. }) {
+                crumbs = crumbs.child(
+                    Button::new("group-crumb")
+                        .small()
+                        .ghost()
+                        .label(name)
+                        .on_click(cx.listener(move |s, _, _, cx| s.open_branch(ix, None, cx))),
+                );
+            } else {
+                crumbs = crumbs.child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .text_color(p.text)
+                        .child(name),
+                );
             }
         }
-        let tally = self.scene.as_ref().map_or(String::new(), |sc| {
-            format!(
-                "{} {}",
-                sc.graph.counts.total,
-                if sc.graph.level == "estate" {
-                    &t.unit_groups
-                } else {
-                    &t.unit_resources
-                }
-            )
-        });
-        bar = bar
-            .child(img(icon).size_9().object_fit(ObjectFit::Contain))
-            .child(
-                v_flex().flex_1().min_w_0().child(crumbs).child(
-                    h_flex()
-                        .gap_3()
-                        .child(
-                            div()
-                                .truncate()
-                                .text_xl()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(title),
-                        )
-                        .child(div().text_xs().text_color(p.secondary).child(tally)),
-                ),
-            );
+        bar = bar.child(crumbs);
         if let TopologyMode::Neighbourhood { depth, .. } = &self.request.mode {
             for hops in [1, 2] {
                 bar = bar.child(
@@ -514,26 +576,40 @@ impl Maps {
             }
         } else {
             bar = bar.child(
-                choice("unconnected", self.request.scope.show_unconnected, cx)
+                choice("unconnected", !self.request.scope.show_unconnected, cx)
+                    .small()
                     .icon(Icon::new(IconName::GitBranch))
-                    .label(t.unconnected.clone())
+                    .label(words(cx).gpui.estate_connected.clone())
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.request.scope.show_unconnected ^= true;
+                        if !s.request.scope.show_unconnected
+                            && let Some(scene) = &s.scene
+                        {
+                            let hidden = scene
+                                .children
+                                .keys()
+                                .map(|i| &scene.graph.nodes[*i])
+                                .filter(|n| n.zone.as_deref() == Some("unconnected"))
+                                .filter_map(|n| n.group_id.as_ref())
+                                .collect::<std::collections::BTreeSet<_>>();
+                            s.linked
+                                .open
+                                .retain(|&i| !hidden.contains(&s.estate.groups[i].id));
+                            s.linked.row = None;
+                            if s.group_index().is_none() {
+                                s.linked.scope = s.filter_scope()
+                            }
+                        }
                         s.build(cx)
                     })),
             );
         }
         bar.child(
-            Button::new("map-focus")
-                .ghost()
-                .icon(Icon::new(if self.browser.hidden {
-                    IconName::Minimize2
-                } else {
-                    IconName::Maximize2
-                }))
-                .tooltip(t.tools.focus_mode.clone())
+            choice("map-options", self.browser.options, cx)
+                .small()
+                .label(words(cx).gpui.map_options.clone())
                 .on_click(cx.listener(|s, _, _, cx| {
-                    s.browser.hidden ^= true;
+                    s.browser.options ^= true;
                     cx.notify()
                 })),
         )
@@ -541,7 +617,10 @@ impl Maps {
     fn toolbar(&self, cx: &Context<Self>) -> Div {
         let t = &words(cx).desktop.topology;
         let p = palette(cx);
+        let g = &words(cx).gpui;
         let motion = self.browser.animate_trace && !cx.reduce_motion();
+        let scene_is_overview =
+            matches!(self.request.mode, TopologyMode::Estate { .. }) && self.linked.open.is_empty();
         let tool = |id: &'static str, icon, text: &String| {
             Button::new(id)
                 .ghost()
@@ -550,31 +629,46 @@ impl Maps {
                 .accessibility_label(text.clone())
                 .tooltip(text.clone())
         };
-        h_flex()
+        let mut controls = h_flex()
             .absolute()
             .bottom_3()
-            .left(px((self.view.0 - 264.) / 2.))
+            .left(px(((self.view.0
+                - if scene_is_overview { 202. } else { 320. })
+                / 2.)
+                .max(2.)))
             .p_1()
             .gap_1()
             .bg(p.panel)
             .border_1()
             .border_color(p.node_border)
             .rounded_xl()
+            .when(!scene_is_overview, |v| {
+                v.child(
+                    tool("core", IconName::Crosshair, &t.focus_core)
+                        .label(g.fit_selection.clone())
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            if let Some(tile) = s.active.and_then(|i| {
+                                s.scene.as_ref()?.layout.nodes.get(i).copied().flatten()
+                            }) {
+                                s.animate(Camera::fit(
+                                    std::iter::once(tile),
+                                    s.view.0,
+                                    (s.view.1 - 62.).max(100.),
+                                ))
+                            } else {
+                                s.fit(false)
+                            }
+                            cx.notify()
+                        })),
+                )
+            })
             .child(
-                tool("core", IconName::Crosshair, &t.focus_core).on_click(cx.listener(
-                    |s, _, _, cx| {
-                        s.fit(false);
-                        cx.notify()
-                    },
-                )),
-            )
-            .child(
-                tool("fit", IconName::Scan, &t.tools.fit_all).on_click(cx.listener(
-                    |s, _, _, cx| {
+                tool("fit", IconName::Scan, &t.tools.fit_all)
+                    .label(g.fit_canvas.clone())
+                    .on_click(cx.listener(|s, _, _, cx| {
                         s.fit(true);
                         cx.notify()
-                    },
-                )),
+                    })),
             )
             .child(div().h_4().w_px().bg(p.border))
             .child(
@@ -591,51 +685,73 @@ impl Maps {
             .child(
                 tool("zoom-in", IconName::Plus, &t.tools.zoom_in_tip)
                     .on_click(cx.listener(|s, _, _, cx| s.zoom(1.25, cx))),
-            )
-            .child(div().h_4().w_px().bg(p.border))
-            .child(
-                tool(
-                    "mini",
-                    IconName::Map,
-                    if self.browser.overview {
-                        &t.tools.hide_map
+            );
+        if self.browser.options {
+            let options = v_flex()
+                .gap_1()
+                .absolute()
+                .right_2()
+                .bottom_12()
+                .bg(p.panel)
+                .border_1()
+                .border_color(p.border)
+                .p_2()
+                .rounded_lg()
+                .child(
+                    tool(
+                        "mini",
+                        IconName::Map,
+                        if self.browser.overview {
+                            &t.tools.hide_map
+                        } else {
+                            &t.tools.show_map
+                        },
+                    )
+                    .label(if self.browser.overview {
+                        t.tools.hide_map.clone()
                     } else {
-                        &t.tools.show_map
-                    },
-                )
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.browser.overview ^= true;
-                    cx.notify()
-                })),
-            )
-            .child(
-                tool(
-                    "play-trace",
-                    if motion {
-                        IconName::Pause
-                    } else {
-                        IconName::Play
-                    },
-                    if cx.reduce_motion() {
-                        &t.tools.motion_reduced
-                    } else if motion {
-                        &t.tools.motion_pause
-                    } else {
-                        &t.tools.motion_play
-                    },
-                )
-                .on_click(cx.listener(|s, _, _, cx| {
-                    if !cx.reduce_motion() {
-                        s.browser.animate_trace ^= true;
+                        t.tools.show_map.clone()
+                    })
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.browser.overview ^= true;
                         cx.notify()
-                    }
-                })),
-            )
-            .child(tool(
-                "map-help",
-                IconName::CircleQuestionMark,
-                &t.tools.help_body,
-            ))
+                    })),
+                )
+                .child(
+                    tool(
+                        "play-trace",
+                        if motion {
+                            IconName::Pause
+                        } else {
+                            IconName::Play
+                        },
+                        if cx.reduce_motion() {
+                            &t.tools.motion_reduced
+                        } else if motion {
+                            &t.tools.motion_pause
+                        } else {
+                            &t.tools.motion_play
+                        },
+                    )
+                    .label(if motion {
+                        t.tools.motion_pause.clone()
+                    } else {
+                        t.tools.motion_play.clone()
+                    })
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        if !cx.reduce_motion() {
+                            s.browser.animate_trace ^= true;
+                            cx.notify()
+                        }
+                    })),
+                )
+                .child(
+                    tool("map-help", IconName::CircleQuestionMark, &t.tools.help_body)
+                        .label(words(cx).desktop.settings.shortcuts.clone()),
+                );
+            controls = controls.child(options);
+        }
+        controls
     }
     fn overview_map(&self, scene: &Scene, cam: Camera, cx: &Context<Self>) -> Stateful<Div> {
         let p = palette(cx);
@@ -714,16 +830,48 @@ impl Maps {
                 }
             }))
     }
-    pub(super) fn graph(&mut self, win: &Window, cx: &Context<Self>) -> Div {
+    pub(in crate::shell) fn tree_open(&self) -> bool {
+        !self.browser.hidden
+    }
+    pub(in crate::shell) fn has_matches(&self) -> bool {
+        self.linked.filtered.is_some()
+    }
+    pub(in crate::shell) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.browser.hidden ^= true;
+        cx.notify()
+    }
+
+    pub(super) fn estate_view(&mut self, win: &Window, cx: &Context<Self>) -> Div {
         self.prepare_directory(cx);
         let p = palette(cx);
-        let t = &words(cx).desktop.topology;
         let root = h_flex()
             .flex_1()
             .min_w_0()
             .items_stretch()
             .bg(p.graph_canvas)
             .when(!self.browser.hidden, |v| v.child(self.navigator(cx)));
+        let content = if self.route == Route::Estate {
+            self.explorer.clone().into_any_element()
+        } else {
+            self.graph(win, cx).into_any_element()
+        };
+        root.child(
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .items_stretch()
+                .child(content)
+                .with_animation(
+                    ("estate-view", self.route as usize),
+                    motion(if cx.reduce_motion() { 1 } else { 130 }),
+                    |view, t| view.opacity(0.78 + 0.22 * t),
+                ),
+        )
+    }
+
+    fn graph(&self, win: &Window, cx: &Context<Self>) -> Div {
+        let p = palette(cx);
+        let t = &words(cx).desktop.topology;
         let mut main = v_flex().flex_1().min_w_0().child(self.trail(cx));
         if let Some(err) = &self.error {
             main = main.child(
@@ -739,7 +887,9 @@ impl Maps {
             );
         }
         let Some(scene) = &self.scene else {
-            return root.child(main.child(empty(&t.building, "", cx)));
+            return main
+                .track_focus(&self.focus)
+                .child(empty(&t.building, "", cx));
         };
         let dt = if cx.reduce_motion() {
             1.
@@ -777,8 +927,17 @@ impl Maps {
             .size_full(),
         );
         let g = &scene.graph;
-        let active = self.active.or(self.browser.hover);
+        let active = self
+            .active
+            .or(self.browser.hover)
+            .filter(|&i| i < g.nodes.len());
+        let tracing = active.is_some_and(|i| {
+            g.links
+                .iter()
+                .any(|l| l.source_id == g.nodes[i].id || l.target_id == g.nodes[i].id)
+        });
         let mut labels = vec![];
+        stage = self.draw_subscriptions(stage, scene, cam, &mut labels, cx);
         let mut attached = BTreeMap::<&str, usize>::new();
         let mut peers = std::collections::BTreeSet::new();
         for (i, n) in g
@@ -808,25 +967,35 @@ impl Maps {
             let card = h_flex()
                 .id(("network", i))
                 .absolute()
-                .left(pt.x + px(14.))
-                .top(pt.y - px(12.))
+                .left(pt.x + px(5.))
+                .top(pt.y - px(10.))
+                .max_w(px((tile.w * cam.z - 10.).max(1.)))
+                .overflow_hidden()
                 .h_6()
                 .gap_2()
                 .px_2()
                 .rounded_md()
-                .bg(p.graph_canvas)
+                .bg(if active == Some(i) {
+                    p.selected
+                } else {
+                    p.graph_canvas
+                })
                 .text_xs()
                 .cursor_pointer()
-                .when(n.kind == "vnet", |v| {
+                .when(n.kind == "vnet" && tile.w * cam.z > 110., |v| {
                     v.child(Icon::new(IconName::Network).small().text_color(color))
                 })
                 .child(
                     div()
+                        .min_w_0()
+                        .truncate()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(color)
                         .child(n.name.clone()),
                 )
-                .child(div().text_color(p.secondary).child(n.subtitle.clone()))
+                .when(tile.w * cam.z > 205., |v| {
+                    v.child(div().text_color(p.secondary).child(n.subtitle.clone()))
+                })
                 .on_click(cx.listener(move |s, _, w, cx| s.node(i, true, w, cx)));
             if blank
                 && n.kind == "vnet"
@@ -845,46 +1014,8 @@ impl Maps {
                 labels.push(card.into_any_element());
             }
         }
-        if cam.z > 0.66 && g.level == "group" {
-            for (title, kind) in [
-                (&t.regions.external, "external"),
-                (&t.regions.services, "resource"),
-                (&t.regions.unconnected, "shelf"),
-            ] {
-                let tiles = g
-                    .nodes
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, n)| match kind {
-                        "shelf" => n.zone.as_deref() == Some("unconnected"),
-                        "resource" => {
-                            n.kind == kind
-                                && n.parent_id.is_none()
-                                && n.zone.as_deref() == Some("core")
-                        }
-                        _ => n.kind == kind,
-                    })
-                    .filter_map(|(i, _)| scene.layout.nodes[i])
-                    .collect::<Vec<_>>();
-                if let Some(tile) = tiles.iter().min_by(|a, b| a.y.total_cmp(&b.y)) {
-                    let pt = cam.point(tile.x + tile.w / 2., tile.y);
-                    if pt.y >= px(32.) {
-                        labels.push(
-                            h_flex()
-                                .absolute()
-                                .left(pt.x - px(94.))
-                                .top(pt.y - px(30.))
-                                .w(px(188.))
-                                .justify_center()
-                                .gap_2()
-                                .child(caption(title, cx))
-                                .child(count(tiles.len(), cx))
-                                .into_any_element(),
-                        );
-                    }
-                }
-            }
-        }
+        let mut lines = Vec::with_capacity(g.links.len());
+        let mut short_labels = std::collections::BTreeMap::new();
         for (i, pts) in scene.layout.lines.iter().enumerate() {
             let l = &g.links[i];
             let ids = [l.source_id.as_str(), l.target_id.as_str()];
@@ -900,7 +1031,7 @@ impl Maps {
                 .class
                 .as_ref()
                 .is_some_and(|k| k != &l.kind_class)
-                || (!hot && (active.is_some() || self.connection.is_some()));
+                || (!hot && (tracing || self.connection.is_some()));
             if hot {
                 peers.extend(ids)
             }
@@ -911,90 +1042,28 @@ impl Maps {
             } else {
                 0.83
             });
-            let thick = if hot { px(2.5) } else { px(1.5) };
-            for (j, seg) in pts.windows(2).enumerate() {
-                let a = cam.point(seg[0].x, seg[0].y);
-                let b = cam.point(seg[1].x, seg[1].y);
+            let points = pts.map(|p| cam.point(p.x, p.y));
+            lines.push(connectors::Connector { points, color, hot });
+            for (j, seg) in points.windows(2).enumerate() {
+                let (a, b) = (seg[0], seg[1]);
                 if a == b {
                     continue;
                 }
-                let dx = (a.x - b.x).abs();
-                let dy = (a.y - b.y).abs();
                 stage = stage.child(
                     div()
                         .id(("segment", i * 3 + j))
                         .absolute()
-                        .left(a.x.min(b.x) - px(4.))
-                        .top(a.y.min(b.y) - px(4.))
-                        .w(dx + px(9.))
-                        .h(dy + px(9.))
+                        .left(a.x.min(b.x) - px(5.))
+                        .top(a.y.min(b.y) - px(5.))
+                        .w((a.x - b.x).abs() + px(10.))
+                        .h((a.y - b.y).abs() + px(10.))
                         .cursor_pointer()
-                        .child(
-                            div()
-                                .absolute()
-                                .left(px(4.))
-                                .top(px(4.))
-                                .w(dx.max(thick))
-                                .h(dy.max(thick))
-                                .bg(color),
-                        )
                         .on_click(cx.listener(move |s, _, _, cx| s.trace(i, cx))),
                 );
             }
-            let a = cam.point(pts[0].x, pts[0].y);
-            let b = cam.point(pts[3].x, pts[3].y);
-            stage = stage.child(
-                div()
-                    .absolute()
-                    .left(a.x - px(2.))
-                    .top(a.y - px(2.))
-                    .size(px(5.))
-                    .rounded_full()
-                    .bg(color),
-            );
-            let tail = pts[..3]
-                .iter()
-                .rev()
-                .find(|p| p.x != pts[3].x || p.y != pts[3].y)
-                .unwrap_or(&pts[0]);
-            let dx = pts[3].x - tail.x;
-            let dy = pts[3].y - tail.y;
-            let mark = if dx > 0. {
-                "▸"
-            } else if dx < 0. {
-                "◂"
-            } else if dy > 0. {
-                "▾"
-            } else {
-                "▴"
-            };
-            stage = stage.child(
-                div()
-                    .absolute()
-                    .left(
-                        b.x - px(if dx > 0. {
-                            9.
-                        } else if dx < 0. {
-                            1.
-                        } else {
-                            5.
-                        }),
-                    )
-                    .top(
-                        b.y - px(if dy > 0. {
-                            13.
-                        } else if dy < 0. {
-                            4.
-                        } else {
-                            9.
-                        }),
-                    )
-                    .text_color(color)
-                    .child(mark),
-            );
             if hot && self.browser.animate_trace && !cx.reduce_motion() && !cfg!(test) {
                 let path = *pts;
-                stage = stage.child(
+                labels.push(
                     div()
                         .absolute()
                         .size(px(6.))
@@ -1021,10 +1090,18 @@ impl Maps {
                                 }
                                 v.opacity(0.)
                             },
-                        ),
+                        )
+                        .into_any_element(),
                 );
             }
             if hot {
+                // At overview scale a plate can cover both endpoints. Keep
+                // the trace readable beside the camera controls instead.
+                let span = (pts[0].x - pts[3].x).abs() * cam.z;
+                if span < 140. || cam.z < 0.7 {
+                    short_labels.insert(&l.label, color);
+                    continue;
+                }
                 let at = cam.point((pts[1].x + pts[2].x) / 2., (pts[1].y + pts[2].y) / 2.);
                 labels.push(
                     div()
@@ -1043,12 +1120,26 @@ impl Maps {
                 );
             }
         }
-        for (i, n) in g
-            .nodes
-            .iter()
-            .enumerate()
-            .filter(|(_, n)| !matches!(n.kind.as_str(), "vnet" | "subnet"))
-        {
+        // Paint traces above muted crossings, below all nodes and labels.
+        stage = stage.child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, win, _| {
+                    for line in lines
+                        .iter()
+                        .filter(|l| !l.hot)
+                        .chain(lines.iter().filter(|l| l.hot))
+                    {
+                        line.paint(bounds.origin, win);
+                    }
+                },
+            )
+            .absolute()
+            .size_full(),
+        );
+        for (i, n) in g.nodes.iter().enumerate().filter(|(i, n)| {
+            !scene.children.contains_key(i) && !matches!(n.kind.as_str(), "vnet" | "subnet")
+        }) {
             let Some(tile) = scene.layout.nodes[i] else {
                 continue;
             };
@@ -1077,12 +1168,11 @@ impl Maps {
                 .items_center()
                 .cursor_pointer()
                 .when(!service, |v| {
-                    let tall = n.kind == "resource-group" && tile.h * cam.z >= 86.;
                     let compact = tile.h * cam.z < 30. || tile.w * cam.z < 78.;
-                    let edge = (if tall { 36. } else { 27. } * cam.z)
+                    let edge = (27. * cam.z)
                         .min(tile.h * cam.z * 0.7)
                         .min(tile.w * cam.z * 0.65);
-                    v.when(!tall, |v| v.flex_row())
+                    v.flex_row()
                         .justify_center()
                         .overflow_hidden()
                         .gap_2()
@@ -1099,7 +1189,6 @@ impl Maps {
                             let text = v_flex()
                                 .min_w_0()
                                 .text_xs()
-                                .when(tall, |v| v.text_center())
                                 .child(
                                     div()
                                         .truncate()
@@ -1114,13 +1203,18 @@ impl Maps {
                                             .child(n.subtitle.clone()),
                                     )
                                 });
-                            v.child(text).when(n.kind == "subscription", |v| {
-                                v.child(
-                                    Icon::new(IconName::ChevronRight)
-                                        .small()
-                                        .text_color(p.secondary),
-                                )
-                            })
+                            v.child(text).when(
+                                n.kind == "subscription"
+                                    || n.group_id.is_some()
+                                    || n.group_ids.len() == 1,
+                                |v| {
+                                    v.child(
+                                        Icon::new(IconName::ChevronRight)
+                                            .small()
+                                            .text_color(p.secondary),
+                                    )
+                                },
+                            )
                         })
                         .bg(if current { p.selected } else { p.node })
                         .rounded_lg()
@@ -1146,7 +1240,7 @@ impl Maps {
                             }),
                     )
                 })
-                .when(service && cam.z > 0.54, |v| {
+                .when(service && cam.z > 0.38, |v| {
                     v.child(
                         div()
                             .w_full()
@@ -1203,6 +1297,28 @@ impl Maps {
                 );
             }
         }
+        if !short_labels.is_empty() {
+            labels.push(
+                v_flex()
+                    .absolute()
+                    .left_3()
+                    .bottom_3()
+                    .gap_1()
+                    .when(self.view.0 < 610., |v| v.bottom(rems(3.5)))
+                    .children(short_labels.into_iter().map(|(label, color)| {
+                        h_flex()
+                            .bg(p.node)
+                            .rounded_md()
+                            .px_2()
+                            .py_1()
+                            .gap_2()
+                            .text_xs()
+                            .child(div().size_2().rounded_full().bg(color))
+                            .child(label.clone())
+                    }))
+                    .into_any_element(),
+            );
+        }
         stage = stage
             .children(labels)
             .when(self.browser.overview, |v| {
@@ -1210,6 +1326,19 @@ impl Maps {
             })
             .child(self.toolbar(cx));
         let c = &g.counts;
+        // Singleton group tiles show their own name and open directly.
+        let named = g
+            .nodes
+            .iter()
+            .filter(|node| node.group_ids.len() == 1)
+            .count();
+        let collapsed: usize = g
+            .lanes
+            .iter()
+            .filter(|l| !l.expanded)
+            .map(|l| l.group_count)
+            .sum();
+        let tiles = c.aggregated.saturating_sub(collapsed + named);
         let mut rail = h_flex()
             .flex_wrap()
             .px_3()
@@ -1223,7 +1352,7 @@ impl Maps {
             .child(label(
                 &t.drawn_caption,
                 &[
-                    ("drawn", &c.drawn),
+                    ("drawn", &(c.drawn + named)),
                     ("total", &c.total),
                     (
                         "unit",
@@ -1237,7 +1366,8 @@ impl Maps {
             ));
         for (key, n) in [
             ("folded", c.folded),
-            ("tiles", c.aggregated),
+            ("collapsed", collapsed),
+            ("tiles", tiles),
             ("external", c.external),
             ("hidden", c.hidden_by_filter),
         ] {
@@ -1247,10 +1377,9 @@ impl Maps {
         }
         rail = rail
             .child(format!(
-                "{} {}{}{} {}",
+                "· {} {} · {} {}",
                 c.total_links,
                 t.relationship.pick(c.total_links),
-                t.drawn_as,
                 g.links.len(),
                 t.connector.pick(g.links.len())
             ))
@@ -1279,14 +1408,40 @@ impl Maps {
                     })),
             );
         }
-        root.child(main.child(stage).child(rail))
+        if collapsed > 0 && g.lanes.iter().all(|lane| !lane.expanded) {
+            rail = h_flex()
+                .px_3()
+                .py_1()
+                .gap_2()
+                .bg(p.panel)
+                .border_t_1()
+                .border_color(p.border)
+                .text_xs()
+                .text_color(p.secondary)
+                .child(words(cx).gpui.expand_subscriptions.clone())
+                .child(div().flex_1())
+                .child(label(
+                    t.graph_extra.group_count.pick(collapsed),
+                    &[("count", &collapsed)],
+                ))
+                .child(format!(
+                    "· {} {}",
+                    c.total_links,
+                    t.relationship.pick(c.total_links)
+                ));
+        }
+        main.child(stage)
+            .child(rail)
+            .when(self.linked.row.is_some(), |v| {
+                v.child(self.selection_panel(self.view.0, cx))
+            })
     }
 }
 
 pub(in crate::shell) struct BrowserState {
     scroll: ListOffset,
     query: SharedString,
-    previous: Vec<TopologyMode>,
+    lanes: Vec<String>,
     hidden: bool,
     connections: bool,
     overview: bool,
@@ -1296,7 +1451,7 @@ impl Browser {
         BrowserState {
             scroll: self.directory.list.logical_scroll_top(),
             query: self.query.read(cx).value(),
-            previous: self.previous.clone(),
+            lanes: self.lanes.clone(),
             hidden: self.hidden,
             connections: self.connections,
             overview: self.overview,
@@ -1311,7 +1466,7 @@ impl Browser {
         self.query
             .update(cx, |s, cx| s.set_value(state.query, win, cx));
         self.directory.restore = Some(state.scroll);
-        self.previous = state.previous;
+        self.lanes = state.lanes;
         self.hidden = state.hidden;
         self.connections = state.connections;
         self.overview = state.overview;

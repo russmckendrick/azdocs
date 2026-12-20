@@ -30,36 +30,95 @@ open the same database and check both the tenant and the date.
 
 ## Navigate
 
-Use Command on macOS or Control on other platforms.
+Open a snapshot to start on **Dashboard**. Select a total, severity or
+resource type to open the matching records. Select the query count to
+review collection coverage. **Findings** opens on the highest-severity
+occurrence. **Resources** contains List, Connections, Regions and
+Tags. **Changes** compares the open snapshot with an earlier snapshot of
+the same tenant. The number beside Changes counts changed, added and
+removed resources. Findings and relationships have separate lists.
+
+Select the tenant in the title bar for **Dashboard**, **Collected
+data**, **Snapshot history**, websites, database selection and collection.
+Use the date to switch snapshots. **Export** and **Settings** are available
+from every workspace. Their return button restores your previous view.
+
+Use Command on macOS or Control on other platforms. **Settings → Keyboard
+shortcuts** lists the workspace keys.
 
 | Key | Action |
 |---|---|
-| J | Search workspaces, pin navigation or open data |
-| K | Search all resources in the snapshot |
+| J | Search workspaces or start a data task |
+| K | Find a resource anywhere in this snapshot |
 | O | Choose a database |
-| [ or ] | Go back or forward between workspaces |
+| [ or ] | Go back or forward |
 | N or W | Open a new window or close this window |
-| A or C in the Estate table | Select all filtered rows or copy the selection |
-| 1 through 4 | Overview, Estate, Explore, Regions |
-| 5 through 8 | Findings, Governance, Changes, Exports |
-| 9 | Query results |
+| A or C in the resource table | Select all filtered rows or copy the selection |
+| 1 through 4 | Dashboard, List, Connections, Regions |
+| 5 through 8 | Findings, Tags, Changes, Export |
+| 9 | Collected data |
 | Comma | Settings |
 
-Choose a resource group in Estate and use **Explore** to open the group diagram.
-In Explore, use the left navigator to find a resource, or click a connection
-badge to follow a neighbourhood. Click a resource icon for its record.
-Select a connector or use **Connections** to trace it. Arrow keys move between
-nodes, Enter opens the record, R follows relationships and 0 refits the core.
-The floating controls include the minimap and path motion. The appearance pane
+The dashboard plots resource and finding counts for up to 24 complete
+snapshots of the same tenant, ending at or before the open snapshot.
+Each point represents a collection. Scope can vary between collections.
+With fewer than two complete snapshots the regional map takes that space.
+Without an earlier snapshot, the five most common resource types appear
+beside tag coverage and the three largest groups.
+
+The search box on each list filters that list. The count bars in Findings,
+List, Tags and Changes update with the search and scope. Select a bar to
+narrow the list. The other bars keep their counts so you can switch
+directly between filters. A resource can be both connected and untagged.
+
+**Find** opens a temporary search. Escape cancels it without changing your selection or filters.
+Select a result to inspect it, or show all matches in the resource table.
+
+In **Resources → List**, open **Filters** to narrow the register by type,
+location or tags. Closing the controls keeps the filters active.
+**Clear filters** keeps the current subscription or group. Use the right
+panel button to open the breakdown. **Resource tree** opens the hierarchy
+on demand. The list and map share the tree’s search, scroll position,
+expanded branches and selection.
+
+Choose a subscription or resource group by name to select it. Use its
+chevron to expand or collapse the branch, or click the heading on the
+map. Several groups can stay open together. A cross-group link ends on
+the neighbouring group until you expand it, then follows the resource
+inside. **Connected only** hides groups without cross-group links and
+the isolated resources in the remaining groups.
+
+Select a resource to see details below the map. A folded disk or network
+interface highlights its host while the panel identifies the selected
+attachment. Follow a peer in the panel, use the branch button for a one-
+or two-hop neighbourhood, or choose **Inspect resource** for the full
+record in **List**. Switch to **Connections** to see its neighbours.
+Resource filters narrow the list while the map keeps the surrounding
+network visible.
+
+Select a connector or use **Connections** to trace it. Arrow keys move
+between nodes, Enter opens the record, R follows relationships and 0
+refits the core. Back restores the previous map and camera.
+Use **View options** for the minimap, path motion and shortcut help. The appearance pane
 offers reduced motion for the session. Theme choice is stored separately in
 `gpui-theme` beside the default azdocs configuration.
 
 ## Follow an investigation
 
-Open a finding, select the affected resource and open Explore. The arrows
-beside the switcher and the mouse navigation buttons move between visits.
+Select a finding to read its structured evidence. **Raw JSON** expands
+the original detail. Switch to **Connections** and choose **Show on map**.
+Back returns to the same finding, filters and inspector tab. Select
+**Details** to review the resource, copy fields or follow another finding.
+
+Group by check to see repeated checks and the number of distinct affected
+resources. Group by resource to review its occurrences together. Choose
+**Select** to mark findings for copying IDs or exporting CSV. Moving the
+preview with the arrow keys leaves that selection alone.
+
+The arrows beside the switcher and the mouse navigation buttons move
+between visits, including changes of map scope.
 The clock menu jumps back several visits. Each window remembers up to 40
-visits, including table selections and filters, the Explore trace and camera,
+visits, including table selections and filters, the network trace and camera,
 and the Regions projection and zoom. A successful change of database or
 snapshot clears that window’s trail.
 
@@ -68,17 +127,19 @@ window. **Window → New window** opens the current snapshot in the same
 workspace with independent navigation and selections. Drag the windows
 side by side. Each title identifies the tenant and date. Appearance is shared.
 
-Drag a divider in the Estate heading to resize adjacent columns.
+Drag a divider in the Inventory heading to resize adjacent columns.
 Double-click a divider to reset that layout. Shift-click or Shift with
 the arrow keys extends a range. Command-click on macOS or Control-click
 elsewhere toggles individual rows. **Copy rows** includes column names,
 group, location, finding and relationship counts, and the display ID in
 tab-separated form. Only visible matches are copied, in the current sort order.
 
-In Query results, open the operational summaries or inspect a stored row.
+In **Collected data**, open the operational summaries or inspect a stored row.
+Use the category button to search for a category or query.
 When the recorded join field resolves to a resource, open its record and
 expand the collected evidence. The provenance control shows the recorded
-source when available. A missing or failed query cannot establish a pass.
+source when available. Escape closes provenance first, then row details.
+A missing or failed query cannot establish a pass.
 
 ## Background jobs
 
@@ -89,7 +150,8 @@ the window can close. GPUI allows one active writer across its windows.
 This guard covers this app process only. Closing another idle window
 leaves the active job alone.
 
-**Settings → Appearance** offers per-window notifications and **View job**.
+**Settings → Appearance** controls per-window notifications.
+Open **Settings → Diagnostics** to revisit a job.
 The window keeps the last 12 results, including links to collected snapshots
 and exported files. The macOS development bundle needs notification permission
 for native delivery. Notifications omit paths, tenant names and result data.
@@ -99,49 +161,28 @@ for native delivery. Notifications omit paths, tenant names and result data.
 Use the same tenant and snapshot in both clients. These interactions work
 with the illustrative workspace.
 
-- Overview opens Estate Intelligence for the whole snapshot. The headline
-  names a subscription only when every finding at the highest recorded
-  severity maps to it. Open a priority resource or select a severity to see
-  all matching findings. The date opens snapshot details.
-- Select Added, Changed or Removed to compare resources with the previous
-  snapshot for the same tenant. The tag panel counts resources with any tag
-  and shows missing keys from the recorded audit. Open a resource for its
-  evidence. The group panel shows the three largest groups.
-- Choose **Estate Atlas** to open Cloud districts. Select a subscription to
-  narrow the scene. Use the back arrow to return to the review. Drag to orbit,
-  Shift-drag to pan, and scroll or pinch to zoom. Click the crosshair beside
-  a district to focus it. With the scene focused, use the arrow keys to orbit,
-  plus and minus to zoom and 0 to reset. Pause stops the moving lights and
-  connection pulses. The system reduced-motion setting also skips camera easing.
-- Open the summary beside the tenant name for the group directory, severity
-  breakdown and tag coverage. Select a single service to inspect it. Beyond ten
-  resources per district the view groups services by ARM type. If there are
-  more than ten types, the nine largest keep their own models and the remaining
-  resources share a cluster of buildings. Each ×N is a resource count.
-  In a single resource group, select a counted service to filter Estate by
-  that type. For a mixed cluster, use the district label to choose a group.
-- Select a severity to open the matching Findings in the current scope.
-  The Findings layer shows each group's severity mix. A resource can have
-  several findings, so the affected resource count can be lower.
-- In Tags, compare the least-covered keys or choose any recorded key from
-  the menu. The map shows which resources have that key. Open a group with
-  gaps to list its missing resources in Estate. **Recorded tag gaps** lists
-  the required keys reported missing at collection time, independently of
-  the selected key. Use Back to return to the same layer and key.
-- In Estate, follow a subscription breadcrumb, sort the register and page
-  through the breakdown. Query results groups stored tables by category.
-  Select a row to inspect all fields, including the ARM ID when available.
-- In Regions, drag the globe to rotate it, zoom, or switch to Map. Select a
-  pin or a directory entry to focus it. Follow the paired region and choose
-  **Open resources** to filter Estate by location. GPUI uses the full offline
-  Azure region catalogue. The Tauri browser fixture lists a smaller sample.
-- In Findings, compare Summary and Raw JSON for the same finding. Governance
-  separates tag presence from the missing required tags recorded in the audit.
-- In Changes, compare the snapshot counts and expand a changed resource to
-  see its previous and current values. The demo has one recorded comparison.
-- In Exports, select a style and check the run summary. The cover and table
-  samples use resolved local theme colours and cover artwork. They illustrate
-  the style without generating a report.
+- Open **Dashboard**. Inspect a priority finding, select a severity
+  or compare added, changed and removed resources. Snapshot details shows
+  collection coverage. The three largest resource groups link to the list.
+- In **Resources → Connections**, expand two groups and follow a link
+  between their resources. Verify Back restores scope and camera.
+- In **Regions**, select a location used by the snapshot. Follow its paired
+  region, change projection or open the matching resources. **All Azure
+  regions** includes unoccupied locations. Unmapped resources stay in the
+  directory.
+- In **Tags**, compare any-tag coverage with coverage of each key among
+  tagged resources. Use Has and Missing to inspect complementary sets.
+  Recorded gaps come from the audit at collection. Today's configured
+  keys are in Settings.
+- In **Changes**, choose a baseline. Select a resource to see dated values
+  side by side or switch to findings, relationships, groups or subscriptions.
+  **Snapshot history** shows the trend and query health. The sample includes
+  one comparison.
+- In **Export**, choose a format and style. The cover and table samples use
+  resolved local theme colours and artwork. A database is required to write
+  files. The list and map supply an initial subscription or group. Check the
+  scope and severity before running. Text filters and selected rows do not
+  restrict the exported report.
 
 ## Diagnose animation stutter
 
@@ -150,7 +191,7 @@ use `cargo run --locked --features dev-stats` in `desktop/gpui`. Builds without
 that feature omit the profiling controls. The overlay starts hidden. No
 timing data leaves the process.
 
-Use **Settings → Appearance**, the app menu or **Command Shift P** to cycle
+Use **Settings → Diagnostics**, the app menu or **Command Shift P** to cycle
 between compact, detailed and hidden. The readout uses the bottom status bar
 so it leaves the window controls accessible. Use **Command Shift 0** to clear
 the sample before repeating a gesture. Other platforms use Control in place
@@ -239,15 +280,7 @@ This is a development build. The resource inspector, history charts, map
 interactions and settings forms differ from the Tauri implementation. Some
 advanced tenant branding overrides remain editable only in Tauri or TOML.
 The native diagnostics file omits cached connection checks.
-The globe uses native canvas drawing and layered SVG artwork. Cloud districts
-uses a depth-tested 3D mesh built from the Atlas groups and snapshot edges.
-The native macOS renderer imports Metal frames through CoreVideo. Windows and
-Linux use wgpu with one offscreen frame in flight. Both use the same WGSL
-shader. Set `AZDOCS_GPUI_RENDERER=wgpu` on macOS to exercise the portable
-path. If GPU setup fails, Overview retains the SVG Atlas. Services without a
-custom mesh use the bundled Azure icon mapping, including its generic fallback.
-Run the adapter test from `desktop/gpui` with
-`cargo test --locked unit_portable_districts_render_all_layers -- --ignored`.
+The globe uses native canvas drawing and layered SVG artwork.
 Camera motion, hover effects and panel transitions are implemented in GPUI.
 Export writes
 cannot be interrupted once the emitter starts. Distribution, signing and

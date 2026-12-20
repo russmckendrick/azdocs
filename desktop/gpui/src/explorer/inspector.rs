@@ -1,8 +1,5 @@
 use super::*;
-use azdocs::{
-    labels::edge_label,
-    model::{rows::cell_to_string, short_name},
-};
+use crate::record::{self, Jump, Tab};
 use gpui_kit::component::Disableable;
 use gpui_kit::component::progress::ProgressCircle;
 use std::collections::BTreeMap;
@@ -200,154 +197,40 @@ impl Explorer {
     }
 
     fn detail(&self, ix: usize, cx: &Context<Self>) -> Div {
-        let w = words(cx);
-        let p = palette(cx);
-        let c = &w.common.columns;
-        let words = &w.desktop.record;
-        let estate = &self.model.estate;
-        let row = &estate.rows[ix];
-        let r = &row.resource;
-        let group = &estate.groups[row.group];
-        let sub = estate
-            .subscriptions
-            .iter()
-            .find(|s| s.id == group.subscription)
-            .map_or(&group.subscription, |s| &s.name);
-        let mut view = v_flex()
+        let e = &self.model.estate;
+        v_flex()
             .p_4()
             .gap_3()
+            .child(record::identity(
+                e,
+                ix,
+                &self.icons[&e.rows[ix].resource.azure_type],
+                cx,
+            ))
+            .child(record::tabs(
+                self.tab,
+                None,
+                cx,
+                cx.processor(|s, t, _, cx| {
+                    s.tab = t;
+                    cx.notify()
+                }),
+            ))
             .child(
-                h_flex()
-                    .gap_2()
-                    .child(art(&self.icons[&r.azure_type]))
-                    .child(
-                        div()
-                            .flex_1()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(r.name.clone()),
-                    ),
-            )
-            .when(!row.links.is_empty(), |v| {
-                let id = r.id.clone();
-                v.child(
-                    primary("explore-resource")
-                        .small()
-                        .icon(Icon::new(IconName::GitBranch))
-                        .label(fill(
-                            words.explore_relationships.pick(row.links.len()),
-                            &[("count", &row.links.len())],
-                        ))
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(Explore(crate::topology::TopologyMode::Neighbourhood {
-                                resource_id: id.clone(),
-                                depth: 1,
-                                kind_classes: vec![],
-                            }))
-                        })),
-                )
-            })
-            .child(field(&c.r#type, &row.kind, cx))
-            .child(field(&c.location, &row.location, cx))
-            .child(field(&c.subscription, sub, cx))
-            .child(field(&c.resource_group, &group.name, cx))
-            .child(
-                Button::new("copy-id")
-                    .outline()
+                Button::new("resource-changes")
                     .small()
-                    .label(words.copy_id.clone())
-                    .icon(Icon::new(IconName::Copy))
-                    .on_click({
-                        let id = r.display_id.clone();
-                        move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(id.clone()))
-                    }),
-            );
-        if let Some(tags) = r.tags.as_ref().and_then(|v| v.as_object()) {
-            view = view
-                .child(caption(&c.tags, cx))
-                .children(tags.iter().map(|(key, value)| {
-                    h_flex()
-                        .gap_2()
-                        .justify_between()
-                        .child(div().text_color(p.secondary).child(key.clone()))
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_right()
-                                .child(cell_to_string(Some(value))),
-                        )
-                }));
-        }
-        view = view
-            .child(caption(&words.findings_title, cx))
-            .when(row.issues.is_empty(), |v| {
-                v.child(
-                    div()
-                        .text_xs()
-                        .text_color(p.secondary)
-                        .child(words.no_findings.clone()),
-                )
-            })
-            .children(row.issues.iter().map(|issue| {
-                let color = match issue.severity.as_str() {
-                    "high" => p.danger,
-                    "medium" => p.warning,
-                    _ => p.secondary,
-                };
-                v_flex()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_color(color)
-                            .child(w.common.severity.get(issue.severity.as_str()).label.clone()),
-                    )
-                    .child(issue.title.clone())
-                    .when_some(issue.detail.as_ref(), |v, value| {
-                        v.child(
-                            div()
-                                .text_xs()
-                                .text_color(p.secondary)
-                                .child(cell_to_string(Some(value.get("summary").unwrap_or(value)))),
-                        )
-                    })
-            }))
-            .child(caption(&words.relationships, cx))
-            .when(row.links.is_empty(), |v| {
-                v.child(
-                    div()
-                        .text_xs()
-                        .text_color(p.secondary)
-                        .child(words.no_relationship_rows.clone()),
-                )
-            })
-            .children(row.links.iter().map(|link| {
-                let direction = if link.outbound {
-                    &words.outbound
-                } else {
-                    &words.inbound
-                };
-                v_flex()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(p.secondary)
-                            .child(format!("{direction} · {}", edge_label(link.kind, w))),
-                    )
-                    .child(short_name(&link.peer).to_owned())
-            }));
-        for (label, bag) in [
-            (&words.properties, &r.properties),
-            (&words.sku, &r.sku),
-            (&words.identity, &r.identity),
-        ] {
-            if let Some(value) = bag {
-                view = view.child(field(
-                    label,
-                    &serde_json::to_string_pretty(value).unwrap_or_default(),
-                    cx,
-                ));
-            }
-        }
-        view.child(crate::queries::collected(estate.clone(), ix))
+                    .ghost()
+                    .self_start()
+                    .label(words(cx).gpui.recorded_changes.clone())
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(Jump::Changes(ix)))),
+            )
+            .child(record::body(
+                e,
+                ix,
+                self.tab,
+                cx,
+                cx.processor(|_, j, _, cx| cx.emit(j)),
+            ))
     }
 
     pub(super) fn inspector(&self, narrow: bool, cx: &Context<Self>) -> Div {
@@ -365,7 +248,7 @@ impl Explorer {
         };
         v_flex()
             .w(if selected.is_some() {
-                rems(21.)
+                if narrow { rems(20.5) } else { rems(24.) }
             } else if narrow {
                 rems(15.)
             } else {
@@ -396,6 +279,7 @@ impl Explorer {
                             .icon(Icon::new(IconName::X))
                             .accessibility_label(w.shell.dismiss.clone())
                             .on_click(cx.listener(|s, _, window, cx| {
+                                s.tab = Tab::Details;
                                 if s.model.selection.clear().is_none() {
                                     s.breakdown = false
                                 };

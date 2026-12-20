@@ -25,7 +25,7 @@ pub(super) fn selection_tsv(model: &Model, labels: &Labels) -> String {
             &labels.report.markdown.id,
         ],
     );
-    for &ix in &model.results.visible {
+    for &ix in model.results.visible.iter() {
         if !model.selection.rows.contains(&ix) {
             continue;
         }

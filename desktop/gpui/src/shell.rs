@@ -1,5 +1,6 @@
 mod history;
 mod maps;
+mod navigation;
 use history::History;
 pub(crate) use tools::has_active_job;
 impl Global for Appearance {}
@@ -18,7 +19,7 @@ use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::{
     assets::IconName,
     component::{
-        ActiveTheme, Icon, Sizable,
+        Icon, Sizable,
         button::{Button, ButtonVariants},
         h_flex,
         input::{InputEvent, InputState},
@@ -56,6 +57,12 @@ const ROUTES: [Route; 10] = [
 ];
 
 impl Route {
+    fn workspace(self) -> Self {
+        match self {
+            Self::Explore => Self::Estate,
+            _ => self,
+        }
+    }
     fn review_column(self) -> bool {
         matches!(
             self,
@@ -67,26 +74,39 @@ impl Route {
         let w = words(cx);
         let n = &w.desktop.nav;
         match self {
-            Self::Overview => (&n.overview, &w.gpui.summary_hint, IconName::LayoutDashboard),
-            Self::Estate => (&n.estate, &w.gpui.estate_hint, IconName::Layers),
+            Self::Overview => (
+                &w.gpui.snapshot_summary,
+                &w.gpui.summary_hint,
+                IconName::LayoutDashboard,
+            ),
+            Self::Estate => (
+                &w.common.columns.resources,
+                &w.gpui.estate_hint,
+                IconName::Layers,
+            ),
             Self::Findings => (&n.findings, &n.hints.findings, IconName::TriangleAlert),
-            Self::Governance => (&n.governance, &n.hints.governance, IconName::Tags),
+            Self::Governance => (&w.gpui.tags_view, &n.hints.governance, IconName::Tags),
             Self::Changes => (&n.history, &n.hints.history, IconName::Clock),
-            Self::Explore => (&n.topology, &n.hints.topology, IconName::Network),
+            Self::Explore => (&w.gpui.connections, &n.hints.topology, IconName::Network),
             Self::Regions => (&n.regions, &n.hints.regions, IconName::Globe),
-            Self::Exports => (&n.exports, &n.hints.exports, IconName::Download),
+            Self::Exports => (&w.gpui.export_action, &n.hints.exports, IconName::Download),
             Self::Settings => (
                 &n.settings,
                 &w.desktop.settings.appearance,
                 IconName::Settings,
             ),
-            Self::Queries => (&n.inventory, &w.gpui.query_hint, IconName::Database),
+            Self::Queries => (
+                &w.gpui.collected_data,
+                &w.gpui.query_hint,
+                IconName::Database,
+            ),
         }
     }
 }
 
 struct Workspace {
     _explore: Subscription,
+    _inventory_changes: Subscription,
     _query_resource: Subscription,
     estate: Arc<Estate>,
     explorer: Entity<Explorer>,
@@ -105,12 +125,16 @@ pub(crate) struct Shell {
     cursor: Option<Route>,
     search: Entity<InputState>,
     open: bool,
-    pinned: bool,
+    finding: bool,
+    finder: Entity<InputState>,
+    find_scroll: UniformListScrollHandle,
+    last_database: Option<Source>,
     route: Route,
     appearance: Appearance,
     history: History,
     activity: Entity<tools::ActivityBar>,
     workspace: Option<Workspace>,
+    initial_resource: Option<String>,
     error: Option<String>,
     notice: Option<String>,
     loading: Option<Task<()>>,
@@ -142,8 +166,9 @@ impl Shell {
             cx.set_global(appearance);
             appearance.apply(window, cx);
         }
-        let placeholder = words(cx).desktop.shell.search_placeholder.clone();
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
+        let placeholder = words(cx).gpui.snapshot_search.clone();
+        let finder = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
+        let search = cx.new(|cx| InputState::new(window, cx));
         let hint = words(cx).desktop.nav.find_workspace.clone();
         let command = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let focus = cx.focus_handle();
@@ -164,7 +189,7 @@ impl Shell {
                     }
                     InputEvent::PressEnter { .. } => {
                         if let Some(r) = s.cursor.or_else(|| s.matches(cx).first().copied()) {
-                            s.show(r, win, cx)
+                            s.workspace_route(r, win, cx)
                         }
                     }
                     _ => {}
@@ -172,34 +197,25 @@ impl Shell {
             }),
             cx.observe_global_in::<Appearance>(window, |this, _, cx| {
                 this.appearance = *cx.global::<Appearance>();
-                this.update_atlas(cx);
+                this.refresh_map_colors(cx);
                 cx.notify();
             }),
             cx.observe_window_appearance(window, |this, window, cx| {
                 if this.appearance == Appearance::System {
                     this.appearance.apply(window, cx);
-                    this.update_atlas(cx);
+                    this.refresh_map_colors(cx);
                 }
             }),
-            cx.subscribe_in(&search, window, |this, input, event, window, cx| {
-                let Some(explorer) = this.workspace.as_ref().map(|w| w.explorer.clone()) else {
-                    return;
-                };
-                match event {
-                    InputEvent::Change => {
-                        let query = input.read(cx).value();
-                        if !query.is_empty() {
-                            this.change_route(Route::Estate, cx);
+            cx.subscribe_in(&finder, window, |s, _, ev, win, cx| {
+                if s.finding {
+                    match ev {
+                        InputEvent::Change => {
+                            s.find_scroll.scroll_to_item(0, ScrollStrategy::Top);
+                            cx.notify();
                         }
-                        explorer.update(cx, |v, cx| v.search(&query, window, cx));
-                        cx.notify();
+                        InputEvent::PressEnter { .. } => s.find_results(true, win, cx),
+                        _ => {}
                     }
-                    InputEvent::PressEnter { .. } => {
-                        this.change_route(Route::Estate, cx);
-                        explorer.update(cx, |v, cx| v.open_first(window, cx));
-                        cx.notify();
-                    }
-                    _ => {}
                 }
             }),
         ];
@@ -212,12 +228,16 @@ impl Shell {
             cursor: None,
             search,
             open: false,
-            pinned: false,
-            route: Route::Estate,
+            finding: false,
+            finder,
+            find_scroll: UniformListScrollHandle::new(),
+            last_database: None,
+            route: Route::Overview,
             appearance,
             history: History::default(),
             activity: tools::ActivityBar::new(cx.weak_entity(), window, cx),
             workspace: None,
+            initial_resource: None,
             error: None,
             notice: None,
             loading: None,
@@ -225,6 +245,10 @@ impl Shell {
         };
         shell.load(source, window, cx);
         shell
+    }
+
+    pub(crate) fn start_setup(&mut self) {
+        self.route = Route::Settings;
     }
 
     fn load(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {
@@ -265,13 +289,24 @@ impl Shell {
                         let _explore = cx.subscribe_in(
                             &explorer,
                             window,
-                            |s, _, event: &explorer::Explore, win, cx| {
-                                if let Some(ws) = &s.workspace {
-                                    ws.maps.update(cx, |m, cx| m.navigate(event.0.clone(), cx));
-                                    s.show(Route::Explore, win, cx);
-                                }
-                            },
+                            |s, _, event: &record::Jump, win, cx| s.jump(*event, win, cx),
                         );
+                        let maps = cx.new(|c| {
+                            maps::Maps::new(
+                                estate.clone(),
+                                owner.clone(),
+                                explorer.clone(),
+                                window,
+                                c,
+                            )
+                        });
+                        let _inventory_changes = cx.observe(&explorer, |s, _, cx| {
+                            if s.route == Route::Estate
+                                && let Some(ws) = &s.workspace
+                            {
+                                ws.maps.update(cx, |m, cx| m.sync_inventory(cx));
+                            }
+                        });
                         let queries = cx.new(|cx| Queries::new(estate.clone(), window, cx));
                         let _query_resource = cx.subscribe_in(
                             &queries,
@@ -285,12 +320,23 @@ impl Shell {
                         window.set_window_title(&azdocs::labels::fill(
                             &labels.window_title,
                             &[
-                                ("tenant", &snap.tenant),
+                                ("tenant", &snap.name),
                                 ("date", &snap.date),
                                 ("title", &labels.title),
                             ],
                         ));
+                        if estate.path.is_some() {
+                            this.last_database = Some(Source {
+                                path: estate.path.clone(),
+                                snapshot: Some(snap.id.clone()),
+                            });
+                        }
                         this.history = History::default();
+                        this.finding = false;
+                        if this.workspace.is_some() {
+                            this.route = Route::Overview;
+                        }
+
                         this.workspace = Some(Workspace {
                             _query_resource,
                             explorer,
@@ -308,8 +354,8 @@ impl Shell {
                                     })
                                 },
                             ),
-                            maps: cx
-                                .new(|c| maps::Maps::new(estate.clone(), owner.clone(), window, c)),
+                            maps,
+                            _inventory_changes,
                             tools: cx.new(|c| {
                                 tools::Tools::new(
                                     estate.clone(),
@@ -322,7 +368,24 @@ impl Shell {
                             queries,
                             estate,
                         });
+                        if let Some(id) = this.initial_resource.take()
+                            && let Some(ws) = &this.workspace
+                            && let Some(ix) = ws.estate.row_index(&id)
+                        {
+                            ws.explorer.update(cx, |s, cx| s.open_row(ix, window, cx));
+                        }
+                        if this.route == Route::Settings
+                            && let Some(ws) = &this.workspace
+                            && ws.estate.path.is_none()
+                        {
+                            ws.tools.update(cx, |t, _| t.start_setup());
+                        }
                         this.show(this.route, window, cx);
+                        if this.route != Route::Overview
+                            && let Some(ws) = &this.workspace
+                        {
+                            ws.reviews[2].update(cx, |r, cx| r.activate(cx));
+                        }
                     }
                     Err(error) => this.error = Some(error.to_string()),
                 }
@@ -332,7 +395,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn update_atlas(&self, cx: &mut Context<Self>) {
+    fn refresh_map_colors(&self, cx: &mut Context<Self>) {
         if let Some(ws) = &self.workspace {
             ws.maps.update(cx, |v, cx| v.refresh_colors(cx));
         }
@@ -399,12 +462,60 @@ impl Shell {
         cx.notify();
     }
 
+    fn workspace_route(&mut self, route: Route, win: &mut Window, cx: &mut Context<Self>) {
+        self.toggle(false, win, cx);
+        self.finding = false;
+        if route.workspace() == Route::Estate {
+            self.estate_view(route, win, cx);
+        } else {
+            self.show(route, win, cx);
+        }
+    }
+
+    fn search_inventory(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The focused search field leaves the tree even when Resources was already open.
+        self.focus.focus(window, cx);
+        self.finding = false;
+        if self.route != Route::Estate {
+            self.change_route(Route::Estate, cx);
+            if let Some(ws) = &self.workspace {
+                ws.maps
+                    .update(cx, |m, cx| m.activate(Route::Estate, window, cx));
+            }
+        }
+    }
+
+    fn estate_view(&mut self, route: Route, win: &mut Window, cx: &mut Context<Self>) {
+        if route == self.route {
+            self.activate(win, cx);
+            return;
+        }
+        self.change_route(route, cx);
+        if let Some(ws) = &self.workspace
+            && route == Route::Estate
+        {
+            ws.maps.update(cx, |m, cx| m.inspect_selection(win, cx));
+        }
+        self.activate(win, cx);
+    }
     fn show(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        if route == Route::Exports
+            && self.route != Route::Exports
+            && let Some(ws) = &self.workspace
+        {
+            let scope = match self.route {
+                Route::Estate => ws.explorer.read(cx).linked_source().scope,
+                Route::Explore => ws.maps.read(cx).inventory_target().0,
+                _ => explorer::Scope::All,
+            };
+            ws.tools.update(cx, |t, _| t.set_export_scope(scope));
+        }
         self.change_route(route, cx);
         self.activate(window, cx);
     }
     fn activate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let route = self.route;
+        self.finding = false;
         self.toggle(false, window, cx);
         self.focus.focus(window, cx);
         if let Some(ws) = &self.workspace {
@@ -413,13 +524,16 @@ impl Shell {
                 Route::Findings | Route::Governance | Route::Changes => ws.reviews
                     [route as usize - Route::Findings as usize]
                     .update(cx, |r, cx| r.activate(cx)),
-                Route::Explore | Route::Regions | Route::Overview => {
-                    ws.maps.update(cx, |v, cx| v.activate(route, window, cx))
+                Route::Estate | Route::Explore | Route::Regions | Route::Overview => {
+                    ws.maps.update(cx, |v, cx| v.activate(route, window, cx));
+                    if route == Route::Estate {
+                        ws.explorer
+                            .update(cx, |e, cx| e.focus_selection(window, cx));
+                    }
                 }
                 Route::Settings | Route::Exports => {
                     ws.tools.update(cx, |v, cx| v.activate(route, window, cx))
                 }
-                _ => {}
             }
         }
         cx.notify();
@@ -431,7 +545,23 @@ impl Shell {
             .into_iter()
             .filter(|r| {
                 let (label, hint, _) = r.item(cx);
-                label.to_lowercase().contains(&q) || hint.to_lowercase().contains(&q)
+                label.to_lowercase().contains(&q)
+                    || hint.to_lowercase().contains(&q)
+                    || match r {
+                        Route::Queries => {
+                            words(cx).desktop.nav.inventory.to_lowercase().contains(&q)
+                        }
+                        Route::Estate => {
+                            words(cx).gpui.estate_inventory.to_lowercase().contains(&q)
+                        }
+                        Route::Governance => {
+                            words(cx).desktop.nav.governance.to_lowercase().contains(&q)
+                        }
+                        Route::Explore => {
+                            words(cx).desktop.nav.topology.to_lowercase().contains(&q)
+                        }
+                        _ => false,
+                    }
             })
             .collect::<Vec<_>>();
         if !q.is_empty() {
@@ -473,7 +603,7 @@ impl Shell {
         cx.stop_propagation();
         cx.notify()
     }
-    fn switcher(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+    fn switcher(&self, win: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
         let w = words(cx);
         let p = palette(cx);
         let section = self.route;
@@ -487,37 +617,19 @@ impl Shell {
                 .count()
         });
 
-        let pinned = self.pinned;
         let handle = cx.weak_entity();
         let command = self.command.clone();
-        let modifier = if cfg!(target_os = "macos") {
-            &w.desktop.shortcuts.mod_mac
-        } else {
-            &w.desktop.shortcuts.mod_other
-        };
+        let binding = win.keystroke_text_for(&SwitchWorkspace, cx);
+        let keys_by_route = ROUTES.map(|r| r.shortcut(win, cx));
         Popover::new("workspaces")
             .anchor(Anchor::TopLeft)
             .trigger(
                 frame_button("switcher", self.open, cx)
                     .track_focus(&self.trigger)
                     .accessibility_label(w.desktop.nav.switch_workspace.clone())
-                    .tooltip(format!("{} · {modifier}J", w.desktop.nav.switch_workspace))
-                    .when(
-                        window.viewport_size().width >= window.rem_size() * 79.,
-                        |b| {
-                            b.child(
-                                div()
-                                    .text_xs()
-                                    .text_color(p.muted)
-                                    .child(w.desktop.nav.workspace.clone()),
-                            )
-                        },
-                    )
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(section.item(cx).0.to_owned()),
-                    )
+                    .tooltip(format!("{} · {binding}", w.desktop.nav.switch_workspace))
+                    .icon(Icon::new(IconName::LayoutDashboard))
+                    .label(w.gpui.workspace_menu.clone())
                     .child(
                         Icon::new(if self.open {
                             IconName::ChevronUp
@@ -533,20 +645,10 @@ impl Shell {
             .track_focus(&command.focus_handle(cx))
             .content(move |_, _, cx| {
                 let w = words(cx);
-                let modifier = if cfg!(target_os = "macos") {
-                    &w.desktop.shortcuts.mod_mac
-                } else {
-                    &w.desktop.shortcuts.mod_other
-                };
-
                 let item = |route: Route| {
                     let (name, hint, icon) = route.item(cx);
                     let ix = ROUTES.iter().position(|r| *r == route).unwrap_or_default();
-                    let key = if route == Route::Settings {
-                        format!("{modifier},")
-                    } else {
-                        format!("{modifier}{}", ix + 1)
-                    };
+                    let key = keys_by_route[ix].clone();
                     let owner = handle.clone();
                     let selected = route == section;
                     let fg = if selected { p.accent } else { p.text };
@@ -559,7 +661,7 @@ impl Shell {
                         .rounded_md()
                         .px_2()
                         .gap_2()
-                        .h(px(54.))
+                        .h(rems(3.25))
                         .w_full()
                         .bg(if cursor == Some(route) {
                             p.hover
@@ -597,7 +699,7 @@ impl Shell {
                         })
                         .child(div().text_xs().text_color(p.secondary).child(key))
                         .on_click(move |_, win, cx| {
-                            let _ = owner.update(cx, |s, cx| s.show(route, win, cx));
+                            let _ = owner.update(cx, |s, cx| s.workspace_route(route, win, cx));
                         })
                 };
                 let mut body = h_flex().items_start().gap_3();
@@ -626,13 +728,13 @@ impl Shell {
                     }
                 }
                 let owner = handle.clone();
-                let pin = handle.clone();
+
                 let collect = handle.clone();
                 let keys = handle.clone();
                 v_flex()
                     .id("workspace-picker")
                     .bg(p.panel)
-                    .w(px(540.))
+                    .w(rems(38.))
                     .p_3()
                     .gap_3()
                     .capture_key_down(move |e, _, cx| {
@@ -661,31 +763,14 @@ impl Shell {
                                     }),
                             )
                             .child(
-                                primary("menu-collect")
+                                Button::new("menu-collect")
+                                    .ghost()
                                     .small()
                                     .icon(Icon::new(IconName::RefreshCw))
                                     .label(w.desktop.shell.collect.clone())
                                     .on_click(move |_, win, cx| {
                                         let _ =
                                             collect.update(cx, |s, cx| s.open_collection(win, cx));
-                                    }),
-                            )
-                            .child(div().flex_1())
-                            .child(
-                                Button::new("pin")
-                                    .ghost()
-                                    .small()
-                                    .icon(Icon::new(IconName::PanelLeft))
-                                    .label(if pinned {
-                                        w.desktop.nav.unpin.clone()
-                                    } else {
-                                        w.desktop.nav.pin.clone()
-                                    })
-                                    .on_click(move |_, window, cx| {
-                                        let _ = pin.update(cx, |s, cx| {
-                                            s.pinned = !pinned;
-                                            s.toggle(false, window, cx)
-                                        });
                                     }),
                             ),
                     )
@@ -697,231 +782,18 @@ impl Shell {
             ws.tools.update(cx, |v, cx| v.collection(win, cx));
         }
     }
-    fn header(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let w = words(cx);
-        let p = palette(cx);
-        let wide = window.viewport_size().width >= window.rem_size() * 74.;
-        let modes = [Appearance::System, Appearance::Light, Appearance::Dark]
-            .into_iter()
-            .map(|mode| {
-                (
-                    w.desktop.settings.theme_options[mode.key()].clone(),
-                    mode,
-                    mode == self.appearance,
-                )
-            })
-            .collect();
-        let mut header = h_flex()
-            .flex_none()
-            .h(rems(3.25))
-            .px_4()
-            .gap_2()
-            .bg(p.navy)
-            .text_color(p.ink)
-            .when(cfg!(target_os = "macos"), |h| h.pl(px(88.)))
-            .child(
-                h_flex()
-                    .gap_1()
-                    .window_control_area(WindowControlArea::Drag)
-                    .child(
-                        svg()
-                            .data(include_bytes!(
-                                "../../../docs/marks/assets/azdocs-mark-mono-paper.svg"
-                            ))
-                            .size_7()
-                            .text_color(p.ice),
-                    )
-                    .when(wide, |b| {
-                        b.child(
-                            div()
-                                .text_lg()
-                                .font_weight(FontWeight::BOLD)
-                                .child(w.gpui.brand.clone()),
-                        )
-                    }),
-            )
-            .child(self.switcher(window, cx))
-            .child(self.history_buttons(cx))
-            .child(
-                div()
-                    .flex_1()
-                    .h_full()
-                    .window_control_area(WindowControlArea::Drag),
-            )
-            .child(
-                div()
-                    .min_w(rems(8.))
-                    .w(if wide { rems(23.) } else { rems(14.) })
-                    .child(
-                        search("global-search", &self.search, &w.desktop.shell.search_aria)
-                            .appearance(false)
-                            .bg(if cx.theme().is_dark() {
-                                p.lift
-                            } else {
-                                p.panel
-                            })
-                            .text_color(p.text)
-                            .rounded_lg()
-                            .suffix(div().text_xs().text_color(p.secondary).child(
-                                if cfg!(target_os = "macos") {
-                                    w.desktop.shell.shortcut_mac.clone()
-                                } else {
-                                    w.desktop.shell.shortcut_other.clone()
-                                },
-                            )),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .h_full()
-                    .window_control_area(WindowControlArea::Drag),
-            );
-        if let Some(ws) = &self.workspace {
-            let estate = &ws.estate;
-            let snapshot = estate.snapshot();
-            let label = snapshot.date.clone();
-            if window.viewport_size().width >= window.rem_size() * 82. {
-                header = header.child(
-                    div()
-                        .max_w(rems(9.))
-                        .truncate()
-                        .text_color(p.muted)
-                        .child(snapshot.tenant.clone()),
-                );
-            }
-            header = if estate.snapshots.len() > 1 {
-                let options: Vec<_> = estate
-                    .snapshots
-                    .iter()
-                    .enumerate()
-                    .map(|(ix, s)| {
-                        (
-                            format!("{} · {} · {}", s.tenant, s.date, s.id),
-                            s.id.clone(),
-                            ix == estate.current,
-                        )
-                    })
-                    .collect();
-                let path = estate.path.clone();
-                header
-                    .child(picker(
-                        self.compare_button(cx),
-                        options.clone(),
-                        cx.processor(|s, id, w, cx| s.new_window(Some(id), w, cx)),
-                    ))
-                    .child(picker(
-                        frame_button("snapshot", false, cx).label(label).small(),
-                        options,
-                        cx.processor(move |this, id, window, cx| {
-                            this.load(
-                                Source {
-                                    path: path.clone(),
-                                    snapshot: Some(id),
-                                },
-                                window,
-                                cx,
-                            )
-                        }),
-                    ))
-            } else {
-                header
-                    .child(
-                        self.compare_button(cx)
-                            .on_click(cx.listener(|s, _, w, cx| s.new_window(None, w, cx))),
-                    )
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .text_xs()
-                            .text_color(p.muted)
-                            .child(Icon::new(IconName::Calendar).small())
-                            .child(label),
-                    )
-            }
-        }
-        header
-            .child(
-                frame_button("open", false, cx)
-                    .icon(Icon::new(IconName::FolderOpen))
-                    .accessibility_label(w.desktop.shell.open_data.clone())
-                    .tooltip(w.desktop.shell.open_data.clone())
-                    .on_click(cx.listener(|this, _, window, cx| this.browse(window, cx))),
-            )
-            .child(
-                frame_button("collect", false, cx)
-                    .icon(Icon::new(IconName::RefreshCw))
-                    .accessibility_label(w.desktop.shell.collect.clone())
-                    .tooltip(w.desktop.shell.collect.clone())
-                    .on_click(cx.listener(|s, _, win, cx| s.open_collection(win, cx))),
-            )
-            .when(wide, |h| {
-                h.child(
-                    frame_button("settings", self.route == Route::Settings, cx)
-                        .icon(Icon::new(IconName::Settings))
-                        .tooltip(w.desktop.nav.settings.clone())
-                        .accessibility_label(w.desktop.nav.settings.clone())
-                        .on_click(cx.listener(|s, _, win, cx| s.show(Route::Settings, win, cx))),
-                )
-            })
-            .child(picker(
-                frame_button("appearance", false, cx)
-                    .accessibility_label(w.desktop.settings.appearance.clone())
-                    .tooltip(w.desktop.settings.appearance.clone())
-                    .child(Icon::new(match self.appearance {
-                        Appearance::Dark => IconName::Moon,
-                        Appearance::Light => IconName::Sun,
-                        Appearance::System => IconName::Monitor,
-                    })),
-                modes,
-                cx.processor(|this, mode: Appearance, window, cx| {
-                    this.appearance(mode, window, cx);
-                }),
-            ))
-    }
-
     fn body(&self, cx: &Context<Self>) -> Div {
-        let p = palette(cx);
         let w = words(cx);
-        let mut body = h_flex().min_h_0().flex_1().items_stretch();
-        if self.pinned {
-            body = body.child(
-                v_flex()
-                    .p_2()
-                    .bg(p.navy)
-                    .gap_2()
-                    .children(ROUTES.map(|route| {
-                        let (title, _, icon) = route.item(cx);
-                        frame_button(
-                            match route {
-                                Route::Overview => "overview",
-                                Route::Estate => "estate",
-                                Route::Queries => "queries",
-                                Route::Findings => "findings",
-                                Route::Governance => "governance",
-                                Route::Changes => "history",
-                                Route::Explore => "topology",
-                                Route::Regions => "regions",
-                                Route::Exports => "exports",
-                                Route::Settings => "settings",
-                            },
-                            self.route == route,
-                            cx,
-                        )
-                        .icon(Icon::new(icon))
-                        .accessibility_label(title.to_owned())
-                        .tooltip(title.to_owned())
-                        .on_click(
-                            cx.listener(move |this, _, window, cx| this.show(route, window, cx)),
-                        )
-                    })),
-            );
+        let body = h_flex().min_h_0().flex_1().items_stretch();
+        if self.finding
+            && let Some(ws) = &self.workspace
+        {
+            return body.child(self.find_panel(ws, cx));
         }
         if let Some(ws) = &self.workspace {
             let surface = match self.route {
-                Route::Estate => ws.explorer.clone().into_any_element(),
                 Route::Queries => ws.queries.clone().into_any_element(),
-                Route::Overview | Route::Explore | Route::Regions => {
+                Route::Estate | Route::Overview | Route::Explore | Route::Regions => {
                     ws.maps.clone().into_any_element()
                 }
                 Route::Findings | Route::Governance | Route::Changes => ws.reviews
@@ -930,16 +802,7 @@ impl Shell {
                     .into_any_element(),
                 Route::Settings | Route::Exports => ws.tools.clone().into_any_element(),
             };
-            body.child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .items_stretch()
-                    .child(surface)
-                    .with_animation(("workspace", self.route as usize), motion(150), |v, t| {
-                        v.opacity(0.72 + 0.28 * t)
-                    }),
-            )
+            body.child(h_flex().flex_1().min_w_0().items_stretch().child(surface))
         } else if self.loading.is_some() {
             body.child(empty(
                 &w.desktop.shell.loading_title,
@@ -992,37 +855,44 @@ impl Shell {
             return bar.child(w.desktop.shell.loading_title.clone());
         }
         if let Some(ws) = &self.workspace {
-            let s = ws.estate.snapshot();
-            bar = bar
-                .child(div().size_2().rounded_full().bg(if s.status == "complete" {
-                    p.success
-                } else {
-                    p.warning
-                }))
-                .child(azdocs::labels::fill(
-                    &w.desktop.shell.status_snapshot,
-                    &[("status", &s.status)],
-                ))
-                .child(Icon::new(IconName::Database).small())
-                .child(
-                    div().truncate().flex_1().child(
-                        ws.estate
-                            .path
-                            .as_ref()
-                            .map(|p| p.display().to_string())
-                            .unwrap_or_else(|| w.desktop.shell.preview_badge.clone()),
-                    ),
-                )
-                .when(
-                    !matches!(self.route, Route::Settings | Route::Exports),
-                    |b| b.child(w.gpui.read_only.clone()),
-                );
+            if ws.estate.path.is_none() {
+                bar = bar
+                    .child(Icon::new(IconName::Database).small())
+                    .child(w.desktop.shell.preview_badge.clone())
+                    .child(div().flex_1().truncate().child(w.gpui.setup_source.clone()));
+            } else {
+                let s = ws.estate.snapshot();
+                bar = bar
+                    .child(div().size_2().rounded_full().bg(if s.status == "complete" {
+                        p.success
+                    } else {
+                        p.warning
+                    }))
+                    .child(azdocs::labels::fill(
+                        &w.desktop.shell.status_snapshot,
+                        &[("status", &s.status)],
+                    ))
+                    .child(Icon::new(IconName::Database).small())
+                    .child(
+                        div().truncate().flex_1().child(
+                            ws.estate
+                                .path
+                                .as_ref()
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_default(),
+                        ),
+                    )
+                    .when(
+                        !matches!(self.route, Route::Settings | Route::Exports),
+                        |b| b.child(w.gpui.read_only.clone()),
+                    );
+            }
         }
         #[cfg(feature = "dev-stats")]
         if let Some(meter) = &self.pacing {
             return bar.child(meter.clone());
         }
-        bar.child(div().text_color(p.ice).child(w.gpui.title.clone()))
+        bar
     }
 }
 
@@ -1078,25 +948,47 @@ impl Render for Shell {
             .on_action(cx.listener(|s, _: &SwitchWorkspace, w, cx| s.toggle(!s.open, w, cx)))
             .on_action(cx.listener(|s, _: &OpenData, w, cx| s.browse(w, cx)))
             .on_action(cx.listener(|s, _: &ShowOverview, w, cx| s.show(Route::Overview, w, cx)))
-            .on_action(cx.listener(|s, _: &ShowEstate, w, cx| s.show(Route::Estate, w, cx)))
+            .on_action(cx.listener(|s, _: &ShowEstate, w, cx| s.estate_view(Route::Estate, w, cx)))
             .on_action(cx.listener(|s, _: &ShowFindings, w, cx| s.show(Route::Findings, w, cx)))
             .on_action(cx.listener(|s, _: &ShowGovernance, w, cx| s.show(Route::Governance, w, cx)))
             .on_action(cx.listener(|s, _: &ShowChanges, w, cx| s.show(Route::Changes, w, cx)))
-            .on_action(cx.listener(|s, _: &ShowExplore, w, cx| s.show(Route::Explore, w, cx)))
+            .on_action(
+                cx.listener(|s, _: &ShowExplore, w, cx| s.estate_view(Route::Explore, w, cx)),
+            )
             .on_action(cx.listener(|s, _: &ShowRegions, w, cx| s.show(Route::Regions, w, cx)))
             .on_action(cx.listener(|s, _: &ShowExports, w, cx| s.show(Route::Exports, w, cx)))
             .on_action(cx.listener(|s, _: &ShowSettings, w, cx| s.show(Route::Settings, w, cx)))
             .on_action(cx.listener(|s, _: &ShowQueries, w, cx| s.show(Route::Queries, w, cx)))
             .on_action(cx.listener(|s, _: &SearchResources, w, cx| {
-                s.toggle(false, w, cx);
-                s.search.focus_handle(cx).focus(w, cx);
+                s.start_find(w, cx);
             }))
             .on_action(cx.listener(|s, _: &ClosePanel, w, cx| {
                 if s.open {
                     s.toggle(false, w, cx)
+                } else if s.finding {
+                    s.finding = false;
+                    s.focus.focus(w, cx);
+                    cx.notify();
+                } else if s.route == Route::Queries
+                    && s.workspace
+                        .as_ref()
+                        .is_some_and(|ws| ws.queries.read(cx).has_detail())
+                {
+                    if let Some(ws) = &s.workspace {
+                        ws.queries.update(cx, |q, cx| q.close(cx))
+                    }
+                } else if s.route.is_sheet() {
+                    s.dismiss_sheet(w, cx)
                 } else if let Some(ws) = &s.workspace {
-                    if s.route == Route::Findings {
-                        ws.reviews[0].update(cx, |r, cx| r.close(cx));
+                    if matches!(
+                        s.route,
+                        Route::Findings | Route::Changes | Route::Governance
+                    ) {
+                        ws.reviews[s.route as usize - Route::Findings as usize]
+                            .update(cx, |r, cx| r.close(cx));
+                    }
+                    if s.route == Route::Overview {
+                        ws.maps.update(cx, |m, cx| m.close_details(cx));
                     }
                     if s.route == Route::Explore {
                         ws.maps.update(cx, |m, cx| m.clear_trace(cx));
@@ -1143,6 +1035,9 @@ impl Render for Shell {
                     ),
                 )
             })
+            .when_some(self.workspace.as_ref(), |v, ws| {
+                v.child(self.navigation(ws, window, cx))
+            })
             .child(self.body(cx))
             .child(self.activity.clone())
             .child(self.status(cx))
@@ -1150,12 +1045,52 @@ impl Render for Shell {
 }
 
 impl Shell {
+    fn jump(&mut self, event: record::Jump, win: &mut Window, cx: &mut Context<Self>) {
+        use record::Jump;
+        let Some(ws) = &self.workspace else { return };
+        if let Jump::Finding(i) = event {
+            if self.route == Route::Findings {
+                self.remember(cx)
+            }
+            self.show(Route::Findings, win, cx);
+            if let Some(ws) = &self.workspace {
+                ws.reviews[0].update(cx, |s, cx| s.open_occurrence(i, win, cx));
+            }
+            return;
+        }
+        let (Jump::Resource(i) | Jump::Network(i) | Jump::Changes(i)) = event else {
+            return;
+        };
+        let id = ws.estate.rows[i].resource.id.clone();
+        if matches!(event, Jump::Resource(_)) {
+            self.open_resource(&id, win, cx);
+            return;
+        }
+        let map = matches!(event, Jump::Network(_));
+        self.show(if map { Route::Explore } else { Route::Changes }, win, cx);
+        if let Some(ws) = &self.workspace {
+            if map {
+                ws.maps.update(cx, |s, cx| s.inspect_network(id, cx));
+            } else {
+                ws.reviews[2].update(cx, |s, cx| s.focus_resource_id(id, win, cx));
+            }
+        }
+    }
     fn open_resource(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.finding = false;
+        if self.route == Route::Estate {
+            self.remember(cx)
+        }
         if let Some(ws) = &self.workspace
             && let Some(ix) = ws.estate.row_index(id)
         {
-            ws.explorer.update(cx, |v, cx| v.open_row(ix, window, cx));
-            self.show(Route::Estate, window, cx);
+            if self.route == Route::Explore {
+                ws.maps.update(cx, |m, cx| m.select_linked(ix, cx));
+                self.estate_view(Route::Estate, window, cx);
+            } else {
+                ws.explorer.update(cx, |v, cx| v.open_row(ix, window, cx));
+                self.show(Route::Estate, window, cx);
+            }
         }
     }
 }

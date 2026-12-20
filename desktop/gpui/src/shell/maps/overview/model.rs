@@ -1,4 +1,4 @@
-//! Snapshot-wide review. Keep the spatial model lazy and the comparison off the UI thread.
+//! Snapshot-wide review. Keep the comparison off the UI thread.
 use super::*;
 use azdocs::{labels::Labels, model::Finding, store::Store};
 
@@ -29,9 +29,9 @@ pub(super) struct Comparison {
     pub(super) rows: [Delta; 3],
 }
 impl Comparison {
-    pub(super) fn load(e: &Estate) -> anyhow::Result<Option<Self>> {
+    fn baseline(e: &Estate) -> Option<&str> {
         let snap = e.snapshot();
-        let base = if let Some(v) = &e.comparison {
+        if let Some(v) = &e.comparison {
             v["baseSnapshotId"].as_str()
         } else {
             e.snapshots
@@ -39,8 +39,13 @@ impl Comparison {
                 .skip(e.current + 1)
                 .find(|s| s.tenant == snap.tenant)
                 .map(|s| s.id.as_str())
+        }
+    }
+    pub(super) fn load(e: &Estate) -> anyhow::Result<Option<Self>> {
+        let snap = e.snapshot();
+        let Some(base) = Self::baseline(e) else {
+            return Ok(None);
         };
-        let Some(base) = base else { return Ok(None) };
         let date = e
             .history
             .iter()
@@ -81,7 +86,14 @@ impl Comparison {
     }
 }
 
+// Bound chart work per frame even when the store contains years of snapshots.
+const HISTORY_LIMIT: usize = 24;
+
 pub(super) struct Summary {
+    pub(super) has_baseline: bool,
+    pub(super) trend: Vec<usize>,
+    pub(super) types: Vec<(usize, usize)>,
+    pub(super) successful: usize,
     pub(super) note: String,
     pub(super) severity: [usize; 4],
     pub(super) affected: usize,
@@ -143,22 +155,37 @@ impl Summary {
             (std::cmp::Reverse(g.members.len()), &g.name, &g.id)
         });
         groups.truncate(3);
+        let trend = e
+            .history
+            .iter()
+            .enumerate()
+            .skip_while(|(_, o)| o.id != e.snapshot().id)
+            .filter(|(_, o)| o.status == "complete")
+            .take(HISTORY_LIMIT)
+            .map(|(ix, _)| ix)
+            .collect::<Vec<_>>();
+        let mut kinds = BTreeMap::new();
         let mut gaps = Vec::new();
         let mut partial_gaps = false;
         let (mut tagged, mut connected, mut affected) = (0, 0, 0);
         for (ix, r) in e.rows.iter().enumerate() {
+            kinds.entry(&r.kind).or_insert((ix, 0usize)).1 += 1;
             tagged += usize::from(r.tagged());
             connected += usize::from(!r.links.is_empty());
             affected += usize::from(!r.issues.is_empty());
             let missing = r
                 .issues
                 .iter()
+                .map(|&i| &e.findings[i])
                 .any(|f| f.query_name == "missing_required_tags");
             partial_gaps |= r.tagged() && missing;
             if gaps.len() < 2 && (!r.tagged() || missing) {
                 gaps.push(ix)
             }
         }
+        let mut types: Vec<_> = kinds.into_values().collect();
+        types.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
+        types.truncate(5);
         let note = e
             .history
             .iter()
@@ -167,6 +194,10 @@ impl Summary {
             .unwrap_or_default();
         Self {
             note,
+            has_baseline: Comparison::baseline(e).is_some(),
+            trend,
+            types,
+            successful: e.runs.iter().filter(|r| r.error.is_none()).count(),
             severity,
             affected,
             connected,

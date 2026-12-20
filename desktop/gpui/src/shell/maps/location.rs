@@ -2,20 +2,18 @@ use super::*;
 
 pub(in crate::shell) enum Location {
     Overview {
-        key: Option<String>,
-        scope: Option<usize>,
-        layer: usize,
         details: bool,
-        spatial: bool,
     },
     Explore {
         request: Box<TopologyRequest>,
         browser: explore::BrowserState,
+        linked: super::linked::Linked,
         view: Option<Trace>,
     },
     Regions {
         globe: bool,
         region: Option<String>,
+        all_regions: bool,
         lon: f32,
         lat: f32,
         zoom: f32,
@@ -37,17 +35,14 @@ impl Maps {
     pub(in crate::shell) fn location(&self, cx: &App) -> Location {
         if self.route == Route::Overview {
             return Location::Overview {
-                key: self.atlas.key.clone(),
-                scope: self.atlas.scope,
-                layer: self.atlas.layer,
-                details: self.atlas.details,
-                spatial: self.atlas.spatial,
+                details: self.snapshot_details,
             };
         }
         if self.route == Route::Regions {
             return Location::Regions {
                 globe: self.globe,
                 region: self.region.clone(),
+                all_regions: self.all_regions,
                 lon: self.lon,
                 lat: self.lat,
                 zoom: self.zoom,
@@ -58,6 +53,7 @@ impl Maps {
         Location::Explore {
             request: Box::new(self.request.clone()),
             browser: self.browser.state(cx),
+            linked: self.linked.clone(),
             view: (self.pending.is_none() && self.error.is_none() && self.scene.is_some()).then(
                 || Trace {
                     revision: self.revision,
@@ -78,28 +74,11 @@ impl Maps {
         cx: &mut Context<Self>,
     ) {
         match state {
-            Location::Overview {
-                key,
-                scope,
-                layer,
-                details,
-                spatial,
-            } => {
-                self.atlas.spatial = spatial;
-                self.atlas.key = key;
-                self.atlas.layer = layer;
-                self.atlas.details = details;
-                self.atlas.hover = None;
-                if self.atlas.scope != scope {
-                    self.atlas.scope = scope;
-                    self.atlas.pending = None;
-                    self.atlas.data = None;
-                }
-                self.prepare_overview(cx);
-            }
+            Location::Overview { details } => self.snapshot_details = details,
             Location::Regions {
                 globe,
                 region,
+                all_regions,
                 lon,
                 lat,
                 zoom,
@@ -110,6 +89,7 @@ impl Maps {
                 self.hovered = None;
                 self.globe = globe;
                 self.region = region;
+                self.all_regions = all_regions;
                 self.lon = lon;
                 self.lat = lat;
                 self.zoom = zoom;
@@ -119,8 +99,11 @@ impl Maps {
             Location::Explore {
                 request,
                 browser,
+                linked,
                 view,
             } => {
+                self.linked = linked;
+                self.invalidate_directory();
                 self.request = *request;
                 self.browser.restore(browser, win, cx);
                 match view {
@@ -155,6 +138,7 @@ mod tests {
         cx.update_window(window, |_, win, cx| {
             win.render_frame(cx);
             win.press("secondary-3", cx);
+            win.click("toggle-tree", cx);
         })
         .unwrap();
         cx.run_until_parked();

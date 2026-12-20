@@ -1,13 +1,19 @@
 //! Each review keeps its own filter and scroll position across workspace changes.
+mod filters;
 mod history;
+mod inspector;
+mod tags;
 use super::*;
-use crate::data::Row;
+use crate::{
+    data::Row,
+    record::{self, Jump, Tab},
+};
 use azdocs::labels::fill as label;
+use azdocs::model::normalize_arm_id;
 use azdocs::{
     model::{rows::cell_to_string, short_name},
     store::Store,
 };
-use gpui_kit::component::Disableable;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,21 +26,52 @@ struct Entry {
     details: Vec<(String, String)>,
     category: String,
     search: String,
+    edits: Vec<(String, String, String)>,
 }
 impl Entry {
     fn index(&mut self) {
+        self.id = self.id.as_deref().map(normalize_arm_id);
         self.search = format!(
-            "{} {} {} {} {} {:?}",
+            "{} {} {} {} {} {:?} {:?}",
             self.title,
             self.subtitle,
             self.category,
             self.badge,
             self.id.as_deref().unwrap_or_default(),
-            self.details
+            self.details,
+            self.edits
         )
         .to_lowercase();
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Grouping {
+    Individual,
+    Check,
+    Resource,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+enum TagFilter {
+    #[default]
+    Any,
+    Gaps,
+    Group(usize),
+    Key(String, bool),
+}
+
+#[derive(Clone, Default)]
+struct Drill {
+    grouping: Option<Grouping>,
+    group: Option<String>,
+    position: usize,
+    subject: Option<String>,
+    tag: TagFilter,
+    ledger: bool,
+    marking: bool,
+    pane: Tab,
+}
+
 pub(super) struct Review {
     route: Route,
     estate: Arc<Estate>,
@@ -54,10 +91,14 @@ pub(super) struct Review {
     marked: BTreeSet<usize>,
     raw: bool,
     icons: BTreeMap<String, Arc<Image>>,
-    by_id: BTreeMap<String, usize>,
+    totals: BTreeMap<String, usize>,
+    badge_counts: BTreeMap<String, usize>,
     focus: FocusHandle,
+    groups: Vec<(String, Vec<usize>)>,
+    requested: Option<usize>,
+    applied: SharedString,
     health: bool,
-    expanded: BTreeSet<usize>,
+    drill: Drill,
 }
 
 fn findings(e: &Estate, w: &Labels) -> Vec<Entry> {
@@ -83,7 +124,7 @@ fn findings(e: &Estate, w: &Labels) -> Vec<Entry> {
                 subtitle: i
                     .resource_id
                     .as_deref()
-                    .map(short_name)
+                    .map(|id| e.target_name(id))
                     .unwrap_or(&f.estate_level)
                     .to_owned(),
                 id: i.resource_id.clone(),
@@ -103,6 +144,7 @@ fn register(e: &Estate, w: &Labels) -> Vec<Entry> {
             let gaps = row
                 .issues
                 .iter()
+                .map(|&i| &e.findings[i])
                 .filter(|i| i.query_name == "missing_required_tags")
                 .collect::<Vec<_>>();
             let mut details = gaps
@@ -123,11 +165,7 @@ fn register(e: &Estate, w: &Labels) -> Vec<Entry> {
                     d.estate.untagged.clone()
                 },
                 title: r.name.clone(),
-                subtitle: format!(
-                    "{} · {}",
-                    e.groups[row.group].name,
-                    cell_to_string(r.tags.as_ref())
-                ),
+                subtitle: e.groups[row.group].name.clone(),
                 category: row.kind.clone(),
                 id: Some(r.id.clone()),
                 details,
@@ -141,18 +179,25 @@ fn changes(e: &Estate, base: &str, w: &Labels) -> anyhow::Result<Vec<Entry>> {
     let h = &w.desktop.history;
     let c = &w.common.columns;
     let mut out = Vec::new();
-    let mut resource = |label: &String, id: &str, details: Vec<(String, String)>| {
+    let value = |v: Option<&Value>, other: Option<&Value>, after: bool| match v {
+        None if after && other.is_some() => h.removed.clone(),
+        None => w.gpui.missing_value.clone(),
+        Some(Value::String(s)) if s.is_empty() => w.gpui.empty_value.clone(),
+        Some(Value::Null) => Value::Null.to_string(),
+        _ => cell_to_string(v),
+    };
+    let mut resource = |label: &String, id: &str, edits: Vec<(String, String, String)>| {
         out.push(Entry {
             badge: label.clone(),
             title: short_name(id).to_owned(),
-            subtitle: details
+            subtitle: edits
                 .iter()
-                .map(|(k, _)| k.clone())
+                .map(|(k, _, _)| k.clone())
                 .collect::<Vec<_>>()
                 .join(" · "),
             id: Some(id.into()),
             category: c.resources.clone(),
-            details,
+            edits,
             ..Default::default()
         });
     };
@@ -173,11 +218,8 @@ fn changes(e: &Estate, base: &str, w: &Labels) -> anyhow::Result<Vec<Entry>> {
                     .map(|f| {
                         (
                             format!("{} {}", f.field.as_str(), f.path),
-                            format!(
-                                "{} → {}",
-                                cell_to_string(f.before.as_ref()),
-                                cell_to_string(f.after.as_ref())
-                            ),
+                            value(f.before.as_ref(), f.after.as_ref(), false),
+                            value(f.after.as_ref(), f.before.as_ref(), true),
                         )
                     })
                     .collect(),
@@ -194,7 +236,11 @@ fn changes(e: &Estate, base: &str, w: &Labels) -> anyhow::Result<Vec<Entry>> {
                 out.push(Entry {
                     badge: label.clone(),
                     title: f.title,
-                    subtitle: f.query_name,
+                    subtitle: format!(
+                        "{} · {}",
+                        w.common.severity.get(f.severity.as_str()).label,
+                        f.query_name
+                    ),
                     id: f.resource_id,
                     category: c.findings.clone(),
                     ..Default::default()
@@ -260,10 +306,15 @@ fn changes(e: &Estate, base: &str, w: &Labels) -> anyhow::Result<Vec<Entry>> {
                                 cell_to_string(f.get("field")),
                                 cell_to_string(f.get("path"))
                             ),
-                            format!(
-                                "{} → {}",
-                                cell_to_string(f.get("before")),
-                                cell_to_string(f.get("after"))
+                            value(
+                                f.get("before").filter(|v| !v.is_null()),
+                                f.get("after"),
+                                false,
+                            ),
+                            value(
+                                f.get("after").filter(|v| !v.is_null()),
+                                f.get("before"),
+                                true,
                             ),
                         )
                     })
@@ -286,13 +337,58 @@ fn changes(e: &Estate, base: &str, w: &Labels) -> anyhow::Result<Vec<Entry>> {
                     } else {
                         c.findings.clone()
                     },
-                    title: cell_to_string(f.get("title").or(f.get("kind"))),
-                    subtitle: cell_to_string(f.get("queryName").or(f.get("targetId"))),
+                    title: if is_edge {
+                        format!(
+                            "{} → {}",
+                            short_name(&cell_to_string(f.get("sourceId"))),
+                            short_name(&cell_to_string(f.get("targetId")))
+                        )
+                    } else {
+                        cell_to_string(f.get("title"))
+                    },
+                    subtitle: if is_edge {
+                        cell_to_string(f.get("kind"))
+                    } else {
+                        format!(
+                            "{} · {}",
+                            w.common
+                                .severity
+                                .get(&cell_to_string(f.get("severity")))
+                                .label,
+                            cell_to_string(f.get("queryName"))
+                        )
+                    },
+                    details: if is_edge {
+                        vec![(c.resource.clone(), cell_to_string(f.get("targetId")))]
+                    } else {
+                        vec![]
+                    },
                     id: f
                         .get("resourceId")
                         .or(f.get("sourceId"))
                         .and_then(Value::as_str)
                         .map(str::to_owned),
+                    ..Default::default()
+                });
+            }
+        }
+        for (key, badge, category) in [
+            ("subscriptionsAdded", &h.added, &c.subscriptions),
+            ("subscriptionsRemoved", &h.removed, &c.subscriptions),
+            ("resourceGroupsAdded", &h.added, &c.resource_groups),
+            ("resourceGroupsRemoved", &h.removed, &c.resource_groups),
+        ] {
+            for id in v[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                out.push(Entry {
+                    title: short_name(id).to_owned(),
+                    subtitle: id.to_owned(),
+                    badge: badge.clone(),
+                    category: category.clone(),
                     ..Default::default()
                 });
             }
@@ -318,14 +414,14 @@ impl Review {
         .clone();
         let input = cx.new(|cx| InputState::new(win, cx).placeholder(hint));
         let changes = cx.subscribe(&input, |s, _, event, cx| {
-            if matches!(event, InputEvent::Change) {
+            if matches!(event, InputEvent::Change) && s.applied != s.input.read(cx).value() {
+                s.drill.group = None;
                 s.apply(cx)
             }
         });
         let mut icons = BTreeMap::new();
-        let mut by_id = BTreeMap::new();
-        for (ix, r) in estate.rows.iter().enumerate() {
-            by_id.insert(r.resource.id.clone(), ix);
+
+        for r in &estate.rows {
             icons
                 .entry(r.resource.azure_type.clone())
                 .or_insert_with_key(|k| artwork(azdocs::diagram::icons::svg_bytes(k)));
@@ -349,11 +445,29 @@ impl Review {
             marked: BTreeSet::new(),
             raw: false,
             icons,
-            by_id,
+            totals: Default::default(),
+            badge_counts: Default::default(),
             focus: cx.focus_handle().tab_stop(true),
             health: false,
-            expanded: BTreeSet::new(),
+            drill: Drill::default(),
+            groups: Vec::new(),
+            requested: None,
+            applied: SharedString::default(),
         }
+    }
+    pub(super) fn change_total(&self, initial: Option<usize>, cx: &App) -> Option<usize> {
+        if self.pending.is_some() || self.error.is_some() {
+            return None;
+        }
+        if self.base.is_none() {
+            return initial;
+        }
+        Some(
+            self.totals
+                .get(&words(cx).common.columns.resources)
+                .copied()
+                .unwrap_or_default(),
+        )
     }
     fn bases(&self) -> Vec<(String, String, bool)> {
         let e = &self.estate;
@@ -397,23 +511,35 @@ impl Review {
         self.error = None;
         self.filter = None;
         self.category = None;
+        if self.route == Route::Governance && self.estate.governance.non_compliant > 0 {
+            self.drill.tag = TagFilter::Gaps;
+        }
         let job = cx.background_spawn(async move {
             let mut rows = match route {
                 Route::Findings => findings(&e, &w),
                 Route::Governance => register(&e, &w),
                 _ => changes(&e, &id, &w)?,
             };
+            let mut totals = BTreeMap::new();
             for r in &mut rows {
                 r.index();
+                *totals.entry(r.category.clone()).or_insert(0usize) += 1;
             }
-            Ok::<_, anyhow::Error>(rows)
+            Ok::<_, anyhow::Error>((rows, totals))
         });
         self.pending = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |s, cx| {
                 s.pending = None;
+                if s.route == Route::Changes {
+                    let owner = s.owner.clone();
+                    cx.defer(move |cx| {
+                        let _ = owner.update(cx, |_, cx| cx.notify());
+                    });
+                }
                 match result {
-                    Ok(rows) => {
+                    Ok((rows, totals)) => {
+                        s.totals = totals;
                         s.entries = rows;
                         if let Some(state) = restore
                             && state.query == s.input.read(cx).value()
@@ -430,6 +556,14 @@ impl Review {
                 s.apply(cx);
             });
         }));
+        cx.notify();
+    }
+    pub(super) fn show_health(&mut self, cx: &mut Context<Self>) {
+        self.health = true;
+        self.show_history(cx);
+    }
+    pub(super) fn show_history(&mut self, cx: &mut Context<Self>) {
+        self.drill.ledger = true;
         cx.notify();
     }
     pub(super) fn show_changes(
@@ -453,20 +587,12 @@ impl Review {
         cx: &mut Context<Self>,
     ) {
         self.input.update(cx, |v, cx| v.set_value("", win, cx));
+        self.drill = Drill::default();
+        self.requested = None;
         self.subscription = sub;
         self.category = None;
         self.filter = filter;
         self.apply(cx);
-    }
-    pub(super) fn atlas_findings(
-        &mut self,
-        sub: Option<usize>,
-        severity: Option<azdocs::model::Severity>,
-        win: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let filter = severity.map(|s| words(cx).common.severity.get(s.as_str()).label.clone());
-        self.show_badge(sub, filter, win, cx);
     }
     fn in_subscription(&self, entry: &Entry) -> bool {
         self.subscription.is_none_or(|ix| {
@@ -476,36 +602,151 @@ impl Review {
                 .is_some_and(|id| self.estate.in_subscription(id, ix))
         })
     }
+    pub(super) fn open_occurrence(&mut self, ix: usize, win: &mut Window, cx: &mut Context<Self>) {
+        self.show_badge(None, None, win, cx);
+        self.requested = Some(ix);
+        self.apply(cx);
+    }
+    pub(super) fn focus_resource_id(
+        &mut self,
+        id: String,
+        win: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_badge(None, None, win, cx);
+        self.drill.subject = Some(id);
+        self.apply(cx);
+    }
+
+    pub(super) fn show_gaps(&mut self, win: &mut Window, cx: &mut Context<Self>) {
+        self.show_badge(None, None, win, cx);
+        if self.estate.governance.non_compliant > 0 {
+            self.drill.tag = TagFilter::Gaps;
+            self.apply(cx);
+        }
+    }
+    fn grouping(&self) -> Grouping {
+        self.drill.grouping.unwrap_or(Grouping::Individual)
+    }
+    fn grouped(&self) -> bool {
+        self.grouping() != Grouping::Individual && self.drill.group.is_none()
+    }
+    fn matches_tag(&self, i: usize) -> bool {
+        match &self.drill.tag {
+            TagFilter::Any => true,
+            TagFilter::Gaps | TagFilter::Group(_) => {
+                let row = &self.estate.rows[i];
+                !matches!(self.drill.tag,TagFilter::Group(ix) if ix!=row.group)
+                    && row
+                        .issues
+                        .iter()
+                        .any(|&j| self.estate.findings[j].query_name == "missing_required_tags")
+            }
+            TagFilter::Key(k, has) => {
+                self.estate.rows[i]
+                    .resource
+                    .tags
+                    .as_ref()
+                    .and_then(Value::as_object)
+                    .is_some_and(|v| v.contains_key(k))
+                    == *has
+            }
+        }
+    }
+
     fn apply(&mut self, cx: &mut Context<Self>) {
-        let needle = self.input.read(cx).value().trim().to_lowercase();
+        self.applied = self.input.read(cx).value();
+        let needle = self.applied.trim().to_lowercase();
+        let category = self.category.as_ref().or_else(|| {
+            (self.route == Route::Changes).then_some(&words(cx).common.columns.resources)
+        });
+        // A selected bar filters the results, never the other bars. Count during the
+        // same pass as search so switching filters always gives the advertised total.
+        let mut counts = BTreeMap::<&str, usize>::new();
         self.visible = self
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, r)| {
-                (self.route != Route::Changes || r.category == words(cx).common.columns.resources)
-                    && self.in_subscription(r)
-                    && self.filter.as_ref().is_none_or(|v| v == &r.badge)
-                    && self.category.as_ref().is_none_or(|v| v == &r.category)
+            .filter(|(ix, r)| {
+                self.in_subscription(r)
+                    && self
+                        .drill
+                        .subject
+                        .as_ref()
+                        .is_none_or(|id| r.id.as_ref() == Some(id))
+                    && self.matches_tag(*ix)
+                    && category.is_none_or(|v| v == &r.category)
                     && r.search.contains(&needle)
             })
+            .inspect(|(_, r)| *counts.entry(&r.badge).or_default() += 1)
+            .filter(|(_, r)| self.filter.as_ref().is_none_or(|v| v == &r.badge))
             .map(|(ix, _)| ix)
             .collect();
+        self.badge_counts = counts.into_iter().map(|(k, n)| (k.to_owned(), n)).collect();
+        self.groups.clear();
+        if self.grouping() != Grouping::Individual {
+            let mut keys = BTreeMap::new();
+            for &ix in &self.visible {
+                let f = &self.estate.findings[ix];
+                let key = if self.grouping() == Grouping::Check {
+                    f.query_name.clone()
+                } else {
+                    self.entries[ix]
+                        .id
+                        .clone()
+                        .unwrap_or_else(|| format!("#{ix}"))
+                };
+                let pos = *keys.entry(key.clone()).or_insert_with(|| {
+                    self.groups.push((key, vec![]));
+                    self.groups.len() - 1
+                });
+                self.groups[pos].1.push(ix);
+            }
+            if let Some(key) = &self.drill.group {
+                if let Some(&i) = keys.get(key) {
+                    self.visible.clone_from(&self.groups[i].1);
+                } else {
+                    self.drill.group = None;
+                }
+            }
+        }
+        self.drill.position = self.drill.position.min(self.groups.len().saturating_sub(1));
         self.raw = false;
-        self.expanded.clear();
-        self.selected = if self.route == Route::Findings {
+        self.drill.pane = if self.route == Route::Governance {
+            Tab::Details
+        } else {
+            Tab::Evidence
+        };
+        self.selected = if self.route != Route::Governance && !self.grouped() {
             self.visible.first().copied()
         } else {
             None
         };
         self.marked.clear();
-        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        self.scroll.scroll_to_item(
+            if self.grouped() {
+                self.drill.position
+            } else {
+                0
+            },
+            ScrollStrategy::Top,
+        );
+        if self.pending.is_none()
+            && let Some(ix) = self.requested.take()
+            && let Some(pos) = self.visible.iter().position(|&i| i == ix)
+        {
+            self.selected = Some(ix);
+            self.scroll.scroll_to_item(pos, ScrollStrategy::Nearest);
+        }
         cx.notify();
     }
     fn color(&self, badge: &str, cx: &App) -> Hsla {
         let p = palette(cx);
         let w = words(cx);
         let d = &w.desktop;
+        if self.route == Route::Changes {
+            return p.secondary;
+        }
         if badge == w.common.severity.high.label
             || badge == d.governance.gaps
             || badge == d.history.removed
@@ -581,8 +822,8 @@ impl Review {
             .get(i)?
             .id
             .as_ref()
-            .and_then(|id| self.by_id.get(id))
-            .map(|&ix| &self.estate.rows[ix])
+            .and_then(|id| self.estate.row_index(id))
+            .map(|ix| &self.estate.rows[ix])
     }
     fn inspect(&self, ix: usize, win: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = &self.entries[ix].id {
@@ -592,407 +833,6 @@ impl Review {
                 let _ = owner.update(cx, |s, cx| s.open_resource(&id, win, cx));
             });
         }
-    }
-    fn facet(&self, name: &str, n: usize, category: bool, cx: &Context<Self>) -> Button {
-        let color = self.color(name, cx);
-        let active = if category {
-            &self.category
-        } else {
-            &self.filter
-        };
-        let all = name == words(cx).desktop.estate.all;
-        let selected = active.as_deref() == Some(name) || (all && active.is_none());
-        let key = name.to_owned();
-        choice(
-            SharedString::from(format!("facet-{category}-{key}")),
-            selected,
-            cx,
-        )
-        .small()
-        .w_full()
-        .h_9()
-        .accessibility_label(name.to_owned())
-        .child(
-            h_flex()
-                .gap_2()
-                .w_full()
-                .when(!category && !all, |v| v.child(dot(color)))
-                .child(div().flex_1().truncate().child(humanize(name)))
-                .child(n.to_string()),
-        )
-        .on_click(cx.listener(move |s, _, _, cx| {
-            let value = (!selected && !all).then(|| key.clone());
-            if category {
-                s.category = value
-            } else {
-                s.filter = value
-            }
-            s.apply(cx)
-        }))
-    }
-    fn findings_summary(&self, cx: &Context<Self>) -> Div {
-        let w = words(cx);
-        let sev = &w.common.severity;
-        let needle = self.input.read(cx).value().trim().to_lowercase();
-        let mut categories = BTreeMap::new();
-        let mut counts = BTreeMap::new();
-        for r in self
-            .entries
-            .iter()
-            .filter(|r| self.in_subscription(r) && r.search.contains(&needle))
-        {
-            *categories.entry(&r.category).or_insert(0usize) += 1;
-            if self.category.as_ref().is_none_or(|k| k == &r.category) {
-                *counts.entry(&r.badge).or_insert(0usize) += 1;
-            }
-        }
-        let mut parts = vec![];
-        let mut levels = section(cx).child(caption(&w.common.columns.severity, cx));
-        for s in [&sev.high, &sev.medium, &sev.low, &sev.info] {
-            let qty = counts.get(&s.label).copied().unwrap_or_default();
-            levels = levels.child(self.facet(&s.label, qty, false, cx));
-            parts.push((qty, self.color(&s.label, cx)));
-        }
-        v_flex()
-            .child(h_flex().justify_center().pt_6().pb_2().child(ring(
-                counts.values().sum::<usize>().to_string(),
-                &w.common.columns.findings,
-                parts,
-                cx,
-            )))
-            .child(levels)
-            .child(
-                section(cx)
-                    .child(caption(&w.desktop.estate.query_categories, cx))
-                    .children(
-                        categories
-                            .into_iter()
-                            .map(|(k, n)| self.facet(k, n, true, cx)),
-                    ),
-            )
-    }
-    fn governance_summary(&self, cx: &Context<Self>) -> Div {
-        let w = words(cx);
-        let d = &w.desktop;
-        let c = &w.common.governance;
-        let p = palette(cx);
-        let g = &self.estate.governance;
-        let tagged = self.estate.rows.iter().filter(|r| r.tagged()).count();
-        let total = self.estate.rows.len();
-        let percent = azdocs::report::governance::percent(tagged, total);
-        let summary = section(cx)
-            .child(h_flex().justify_center().py_3().child(ring(
-                format!("{percent}%"),
-                &w.common.columns.tag_coverage,
-                vec![(tagged, p.governance), (total - tagged, p.node_border)],
-                cx,
-            )))
-            .child(self.facet(&d.estate.all, total, false, cx))
-            .child(self.facet(&d.estate.tagged, tagged, false, cx))
-            .child(self.facet(&d.estate.untagged, total - tagged, false, cx));
-        let meter = |name: &str, value: u32, key: bool, i: usize, healthy: bool| {
-            let owner = self.owner.clone();
-            let text = name.to_owned();
-            Button::new((if key { "key" } else { "branch" }, i))
-                .ghost()
-                .w_full()
-                .px_1()
-                .h_11()
-                .accessibility_label(name.to_owned())
-                .child(
-                    v_flex()
-                        .gap_2()
-                        .w_full()
-                        .child(
-                            h_flex()
-                                .gap_1()
-                                .text_xs()
-                                .child(div().flex_1().truncate().child(text.clone()))
-                                .child(format!("{value}%"))
-                                .child(
-                                    Icon::new(IconName::ArrowUpRight)
-                                        .small()
-                                        .text_color(p.secondary),
-                                ),
-                        )
-                        .child(bar(
-                            ("coverage", i),
-                            value as f32 / 100.,
-                            if healthy { p.governance } else { p.warning },
-                            cx,
-                        )),
-                )
-                .on_click(move |_, win, cx| {
-                    let _ = owner.update(cx, |s, cx| {
-                        if let Some(ws) = &s.workspace {
-                            if key {
-                                ws.explorer.update(cx, |e, cx| e.tag(text.clone(), win, cx))
-                            } else if let Some(sub) = ws.estate.subscriptions.iter().position(|v| {
-                                v.id == ws.estate.governance.subscriptions[i].subscription_id
-                            }) {
-                                ws.explorer
-                                    .update(cx, |e, cx| e.show_scope(Some(sub), win, cx))
-                            }
-                            s.show(Route::Estate, win, cx)
-                        }
-                    });
-                })
-        };
-        v_flex()
-            .child(summary)
-            .child(
-                section(cx)
-                    .child(caption(&c.coverage_by_key, cx))
-                    .children(
-                        g.top_keys
-                            .iter()
-                            .enumerate()
-                            .map(|(i, k)| meter(&k.key, k.percent, true, i, true)),
-                    )
-                    .child(
-                        div()
-                            .text_color(p.secondary)
-                            .text_xs()
-                            .child(label(&d.governance.key_caption, &[("tagged", &tagged)])),
-                    ),
-            )
-            .child(
-                section(cx)
-                    .child(caption(&c.coverage_by_subscription, cx))
-                    .children(
-                        g.subscriptions
-                            .iter()
-                            .enumerate()
-                            .map(|(i, k)| meter(&k.display_name, k.percent, false, i, k.healthy)),
-                    )
-                    .child(
-                        div()
-                            .text_color(p.secondary)
-                            .text_xs()
-                            .child(d.governance.subscription_caption.clone()),
-                    ),
-            )
-    }
-    fn governance_panel(&self, cx: &Context<Self>) -> Div {
-        let w = words(cx);
-        let d = &w.desktop.governance;
-        let p = palette(cx);
-        let g = &self.estate.governance;
-        let mut top = section(cx).child(caption(&d.required, cx));
-        if let Some(tags) = &self.estate.required {
-            if tags.is_empty() {
-                top = top.child(d.not_enforced.clone())
-            } else {
-                top = top
-                    .child(label(&d.required_tags_from, &[("tags", &"")]))
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .flex_wrap()
-                            .children(tags.iter().map(|s| chip(s.clone(), p.secondary))),
-                    );
-            }
-        } else {
-            top = top.child(w.common.verdict.none.clone())
-        }
-        let mut gaps = section(cx).child(caption(&d.gaps, cx)).child(
-            h_flex()
-                .gap_3()
-                .child(div().text_2xl().child(g.non_compliant.to_string()))
-                .child(w.common.columns.non_compliant.clone()),
-        );
-        if !g.has_compliance_data() {
-            gaps = gaps.child(d.all_clear.clone())
-        }
-        for group in &g.worst_groups {
-            gaps =
-                gaps.child(
-                    v_flex()
-                        .gap_2()
-                        .pt_3()
-                        .border_t_1()
-                        .border_color(p.line)
-                        .child(
-                            h_flex()
-                                .gap_2()
-                                .child(art(&group_art()))
-                                .child(group.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(p.secondary)
-                                .child(group.subscription_name.clone()),
-                        )
-                        .child(pair(
-                            &w.common.columns.non_compliant,
-                            format!("{} / {}", group.non_compliant, group.resources),
-                            cx,
-                        ))
-                        .child(h_flex().flex_wrap().gap_1().children(
-                            group.missed_tags.iter().map(|k| {
-                                chip(k.clone(), if group.flagged { p.danger } else { p.warning })
-                            }),
-                        )),
-                );
-        }
-        if g.has_compliance_data() {
-            gaps = gaps.child(div().text_xs().text_color(p.secondary).child(label(
-                &d.worst_caption,
-                &[("audit", &"missing_required_tags")],
-            )))
-        }
-        let owner = self.owner.clone();
-        let n = self
-            .estate
-            .findings
-            .iter()
-            .filter(|i| i.category.eq_ignore_ascii_case("governance"))
-            .count();
-        v_flex().child(top).child(gaps).child(
-            section(cx).child(
-                Button::new("governance-findings")
-                    .ghost()
-                    .label(d.governance_findings.clone())
-                    .child(count(n, cx))
-                    .child(Icon::new(IconName::ArrowUpRight).small())
-                    .on_click(move |_, win, cx| {
-                        let _ = owner.update(cx, |shell, cx| {
-                            shell.show(Route::Findings, win, cx);
-                            if let Some(ws) = &shell.workspace {
-                                ws.reviews[0].update(cx, |s, cx| {
-                                    s.input.update(cx, |v, cx| v.set_value("", win, cx));
-                                    s.filter = None;
-                                    s.subscription = None;
-                                    s.category = Some("governance".into());
-                                    s.apply(cx)
-                                });
-                            }
-                        });
-                    }),
-            ),
-        )
-    }
-    fn finding_panel(&self, ix: usize, cx: &Context<Self>) -> Div {
-        let r = &self.entries[ix];
-        let w = words(cx);
-        let c = &w.common.columns;
-        let f = &w.desktop.findings;
-        let p = palette(cx);
-        let mut view = v_flex().child(
-            section(cx)
-                .child(
-                    h_flex()
-                        .justify_between()
-                        .child(chip(r.badge.clone(), self.color(&r.badge, cx)))
-                        .child(
-                            Button::new("close-evidence")
-                                .ghost()
-                                .small()
-                                .tooltip(f.close_evidence.clone())
-                                .icon(Icon::new(IconName::X))
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.selected = None;
-                                    cx.notify()
-                                })),
-                        ),
-                )
-                .child(
-                    div()
-                        .text_lg()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(r.title.clone()),
-                ),
-        );
-        if let Some(row) = self.row(ix) {
-            view = view.child(
-                section(cx).child(caption(&f.affected_resource, cx)).child(
-                    Button::new("affected")
-                        .ghost()
-                        .h_12()
-                        .w_full()
-                        .px_0()
-                        .accessibility_label(r.subtitle.clone())
-                        .child(
-                            h_flex()
-                                .w_full()
-                                .gap_2()
-                                .child(art(&self.icons[&row.resource.azure_type]))
-                                .child(lines(&r.subtitle, &row.kind, cx))
-                                .child(
-                                    Icon::new(IconName::ArrowUpRight)
-                                        .small()
-                                        .text_color(p.accent),
-                                ),
-                        )
-                        .on_click(cx.listener(move |s, _, win, cx| s.inspect(ix, win, cx))),
-                ),
-            );
-        }
-        let detail = self.estate.findings[ix].detail.as_ref();
-        let text = if self.raw {
-            detail
-                .and_then(|v| serde_json::to_string_pretty(v).ok())
-                .unwrap_or_else(|| f.no_detail.clone())
-        } else if let Some(value) = detail {
-            cell_to_string(Some(value.get("summary").unwrap_or(value)))
-        } else {
-            f.no_detail.clone()
-        };
-        let summary =
-            if !self.raw && detail.is_some_and(|v| v.is_object() && v.get("summary").is_none()) {
-                v_flex().gap_2().children(
-                    r.details
-                        .iter()
-                        .skip(2)
-                        .map(|(k, v)| pair(&humanize(k), v, cx)),
-                )
-            } else {
-                div().text_xs().text_color(p.secondary).child(text)
-            };
-        let evidence = section(cx)
-            .child(caption(&f.stored_evidence, cx))
-            .child(
-                h_flex()
-                    .gap_1()
-                    .children([(false, &f.summary), (true, &f.raw)].map(|(raw, title)| {
-                        choice(
-                            if raw { "raw" } else { "summary-text" },
-                            raw == self.raw,
-                            cx,
-                        )
-                        .small()
-                        .label(title.clone())
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            s.raw = raw;
-                            cx.notify()
-                        }))
-                    })),
-            )
-            .child(reveal(("finding-body", usize::from(self.raw)), summary));
-        let mut context = section(cx)
-            .child(caption(&f.audit_context, cx))
-            .child(pair(&f.query, &self.estate.findings[ix].query_name, cx))
-            .child(pair(&f.category, humanize(&r.category), cx));
-        if let Some(row) = self.row(ix) {
-            context = context.child(pair(
-                &c.resource_group,
-                &self.estate.groups[row.group].name,
-                cx,
-            ))
-        }
-        view.child(evidence).child(
-            context.child(pair(
-                &f.snapshot,
-                self.estate
-                    .snapshot()
-                    .id
-                    .chars()
-                    .take(8)
-                    .collect::<String>(),
-                cx,
-            )),
-        )
     }
     fn bulk(&self, compact: bool, cx: &Context<Self>) -> Div {
         let p = palette(cx);
@@ -1029,34 +869,37 @@ impl Review {
                         cx.notify()
                     })),
             )
-            .child(div().flex_1())
-            .child(
-                Button::new("copy-ids")
-                    .small()
-                    .disabled(off)
-                    .icon(Icon::new(IconName::Copy))
-                    .tooltip(d.copy_ids.clone())
-                    .when(!compact, |v| v.label(d.copy_ids.clone()))
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        let ids = s
-                            .marked
-                            .iter()
-                            .filter_map(|&i| s.entries[i].id.as_deref())
-                            .collect::<BTreeSet<_>>()
-                            .into_iter()
-                            .collect::<Vec<_>>()
-                            .join("\n");
-                        cx.write_to_clipboard(ClipboardItem::new_string(ids));
-                    })),
-            )
-            .child(
-                Button::new("csv")
-                    .small()
-                    .disabled(off)
-                    .icon(Icon::new(IconName::Download))
-                    .label(d.export_csv.clone())
-                    .on_click(cx.listener(|s, _, _, cx| s.save(cx))),
-            )
+            .when(!off, |v| {
+                v.child(div().flex_1())
+                    .child(
+                        Button::new("copy-ids")
+                            .small()
+                            .icon(Icon::new(IconName::Copy))
+                            .accessibility_label(d.copy_ids.clone())
+                            .tooltip(d.copy_ids.clone())
+                            .when(!compact, |v| v.label(d.copy_ids.clone()))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                let ids = s
+                                    .marked
+                                    .iter()
+                                    .filter_map(|&i| s.entries[i].id.as_deref())
+                                    .collect::<BTreeSet<_>>()
+                                    .into_iter()
+                                    .collect::<Vec<_>>()
+                                    .join("\n");
+                                cx.write_to_clipboard(ClipboardItem::new_string(ids));
+                            })),
+                    )
+                    .child(
+                        Button::new("csv")
+                            .small()
+                            .icon(Icon::new(IconName::Download))
+                            .accessibility_label(d.export_csv.clone())
+                            .tooltip(d.export_csv.clone())
+                            .when(!compact, |b| b.label(d.export_csv.clone()))
+                            .on_click(cx.listener(|s, _, _, cx| s.save(cx))),
+                    )
+            })
     }
 }
 fn lines(title: &str, subtitle: &str, cx: &App) -> Div {
@@ -1080,40 +923,6 @@ fn lines(title: &str, subtitle: &str, cx: &App) -> Div {
 }
 
 impl Review {
-    fn search_bar(&self, cx: &Context<Self>) -> Div {
-        let d = &words(cx).desktop;
-        let qty = self.visible.len();
-        let summary = match self.route {
-            Route::Findings => label(d.findings.results.pick(qty), &[("count", &qty)]),
-            Route::Governance => label(
-                &d.estate.of_total,
-                &[("count", &qty), ("total", &self.entries.len())],
-            ),
-            _ => String::new(),
-        };
-        h_flex()
-            .gap_3()
-            .p_4()
-            .bg(palette(cx).canvas)
-            .child(div().flex_1().min_w_0().child(search(
-                "review-search",
-                &self.input,
-                self.route.item(cx).0,
-            )))
-            .when_some(self.subscription, |v, i| {
-                v.child(
-                    choice("clear-findings-scope", true, cx)
-                        .small()
-                        .label(self.estate.subscriptions[i].name.clone())
-                        .child(Icon::new(IconName::X).small())
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.subscription = None;
-                            s.apply(cx)
-                        })),
-                )
-            })
-            .child(div().text_xs().child(summary))
-    }
     fn entry(&self, ix: usize, cx: &Context<Self>) -> impl IntoElement + use<> {
         let r = &self.entries[ix];
         let p = palette(cx);
@@ -1122,8 +931,18 @@ impl Review {
         let selected = self.selected == Some(ix);
         let row = self.row(ix);
         let mut item = h_flex()
-            .id(("entry", ix))
+            .id((
+                if self.route == Route::Changes {
+                    "change"
+                } else {
+                    "entry"
+                },
+                ix,
+            ))
             .test_support()
+            .role(Role::Button)
+            .aria_label(format!("{} · {} · {}", r.badge, r.title, r.subtitle))
+            .aria_selected(selected)
             .w_full()
             .h(rems(if governance { 3.75 } else { 4.25 }))
             .px_3()
@@ -1134,14 +953,10 @@ impl Review {
             .cursor_pointer()
             .when(!selected, |v| v.hover(|v| v.bg(p.hover)))
             .on_click(cx.listener(move |s, _, win, cx| {
-                if governance {
-                    s.inspect(ix, win, cx)
-                } else {
-                    s.focus.focus(win, cx);
-                    s.selected = Some(ix);
-                    s.raw = false;
-                    cx.notify()
-                }
+                s.focus.focus(win, cx);
+                s.selected = Some(ix);
+                s.raw = false;
+                cx.notify()
             }));
         let icon = row.map(|r| art(&self.icons[&r.resource.azure_type]));
         if governance && let Some(row) = row {
@@ -1176,62 +991,171 @@ impl Review {
                                     .child(w.desktop.estate.untagged.clone()),
                             )
                         })
-                        .children(tags.into_iter().flat_map(|v| v.iter()).map(|(k, v)| {
-                            chip(format!("{k}  {}", cell_to_string(Some(v))), p.secondary)
-                                .truncate()
-                        })),
+                        .children(
+                            tags.into_iter()
+                                .flat_map(|v| v.iter())
+                                .take(2)
+                                .map(|(k, v)| {
+                                    chip(format!("{k}  {}", cell_to_string(Some(v))), p.secondary)
+                                        .min_w_0()
+                                        .truncate()
+                                }),
+                        )
+                        .when_some(tags.map(|map| map.len()).filter(|&n| n > 2), |v, n| {
+                            v.child(
+                                caption(&label(&w.gpui.tag_overflow, &[("count", &(n - 2))]), cx)
+                                    .flex_none(),
+                            )
+                        }),
                 );
         } else {
             let subtitle = if let Some(row) = row {
-                format!(
-                    "{} · {} · {}",
-                    r.subtitle,
-                    self.estate.groups[row.group].name,
+                let context = if self.route == Route::Changes {
+                    row.kind.clone()
+                } else {
                     humanize(&r.category)
-                )
+                };
+                [
+                    r.subtitle.as_str(),
+                    self.estate.groups[row.group].name.as_str(),
+                    context.as_str(),
+                ]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ")
+            } else if r
+                .id
+                .as_deref()
+                .and_then(|id| self.estate.subscription_scope(id))
+                .is_some()
+            {
+                label(&w.gpui.subscription_findings, &[("name", &r.subtitle)])
             } else {
                 r.subtitle.clone()
             };
             item = item
+                .when(self.drill.marking, |v| {
+                    v.child(
+                        Button::new(("marked", ix))
+                            .ghost()
+                            .small()
+                            .icon(Icon::new(if self.marked.contains(&ix) {
+                                IconName::SquareCheck
+                            } else {
+                                IconName::Square
+                            }))
+                            .accessibility_label(label(
+                                &w.desktop.findings.select_aria,
+                                &[("name", &r.title)],
+                            ))
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                cx.stop_propagation();
+                                if !s.marked.insert(ix) {
+                                    s.marked.remove(&ix);
+                                }
+                                cx.notify();
+                            })),
+                    )
+                })
                 .child(
-                    Button::new(("marked", ix))
-                        .ghost()
-                        .small()
-                        .icon(Icon::new(if self.marked.contains(&ix) {
-                            IconName::SquareCheck
-                        } else {
-                            IconName::Square
-                        }))
-                        .accessibility_label(label(
-                            &w.desktop.findings.select_aria,
-                            &[("name", &r.title)],
-                        ))
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            cx.stop_propagation();
-                            if !s.marked.insert(ix) {
-                                s.marked.remove(&ix);
-                            }
-                            cx.notify();
-                        })),
+                    h_flex()
+                        .gap_2()
+                        .w(rems(if self.route == Route::Changes { 8. } else { 5. }))
+                        .flex_none()
+                        .when(self.route == Route::Findings, |v| {
+                            v.child(dot(self.color(&r.badge, cx)))
+                        })
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(r.badge.clone()),
+                        ),
                 )
-                .children(icon)
-                .child(lines(&r.title, &subtitle, cx))
-                .child(chip(r.badge.clone(), self.color(&r.badge, cx)));
+                .child(lines(&r.title, &subtitle, cx));
         }
-        item.child(
-            Icon::new(IconName::ChevronRight)
-                .small()
-                .text_color(p.secondary),
-        )
+        item
+    }
+    fn group_row(&self, pos: usize, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let (key, items) = &self.groups[pos];
+        let r = &self.entries[items[0]];
+        let p = palette(cx);
+        let (name, context) = if self.grouping() == Grouping::Check {
+            let affected = items
+                .iter()
+                .filter_map(|&j| self.entries[j].id.as_ref())
+                .collect::<BTreeSet<_>>()
+                .len();
+            (
+                key,
+                label(
+                    &words(cx).gpui.group_checks,
+                    &[("count", &items.len()), ("affected", &affected)],
+                ),
+            )
+        } else {
+            (
+                &r.subtitle,
+                self.row(items[0]).map_or_else(
+                    || key.clone(),
+                    |row| format!("{} · {}", self.estate.groups[row.group].name, row.kind),
+                ),
+            )
+        };
+        h_flex()
+            .id(("grouped", pos))
+            .test_support()
+            .role(Role::Button)
+            .aria_label(name.clone())
+            .aria_selected(self.drill.position == pos)
+            .when(self.drill.position == pos, |v| v.bg(p.selected))
+            .h_16()
+            .px_4()
+            .gap_3()
+            .cursor_pointer()
+            .border_b_1()
+            .border_color(p.line)
+            .hover(|v| v.bg(p.hover))
+            .child(dot(self.color(&r.badge, cx)))
+            .child(lines(
+                &if self.grouping() == Grouping::Check {
+                    display_key(name, cx)
+                } else {
+                    name.clone()
+                },
+                &context,
+                cx,
+            ))
+            .when(self.grouping() == Grouping::Resource, |v| {
+                v.child(count(items.len(), cx))
+            })
+            .child(Icon::new(IconName::ChevronRight).small())
+            .on_click(cx.listener(move |s, _, win, cx| {
+                s.drill.position = pos;
+                s.drill.group = Some(s.groups[pos].0.clone());
+                s.apply(cx);
+                s.focus.focus(win, cx)
+            }))
     }
     fn list(&self, cx: &Context<Self>) -> Stateful<Div> {
         let p = palette(cx);
         let list = uniform_list(
             "review",
-            self.visible.len(),
+            if self.grouped() {
+                self.groups.len()
+            } else {
+                self.visible.len()
+            },
             cx.processor(move |s, range: std::ops::Range<usize>, _, cx| {
                 range
-                    .map(|pos| s.entry(s.visible[pos], cx))
+                    .map(|pos| {
+                        if s.grouped() {
+                            s.group_row(pos, cx).into_any_element()
+                        } else {
+                            s.entry(s.visible[pos], cx).into_any_element()
+                        }
+                    })
                     .collect::<Vec<_>>()
             }),
         )
@@ -1244,6 +1168,23 @@ impl Review {
             .id("review-list")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, win, cx| {
+                if s.grouped() {
+                    let pos = s.drill.position;
+                    match e.keystroke.key.as_str() {
+                        "down" if pos + 1 < s.groups.len() => s.drill.position += 1,
+                        "up" => s.drill.position = pos.saturating_sub(1),
+                        "enter" => {
+                            s.drill.group = Some(s.groups[pos].0.clone());
+                            s.apply(cx);
+                            return;
+                        }
+                        _ => return,
+                    }
+                    s.scroll
+                        .scroll_to_item(s.drill.position, ScrollStrategy::Nearest);
+                    cx.notify();
+                    return;
+                }
                 let at = s
                     .selected
                     .and_then(|i| s.visible.iter().position(|&r| r == i));
@@ -1270,8 +1211,22 @@ impl Review {
             .border_t_1()
             .border_color(p.border)
     }
+    pub(super) fn focus_results(&self, win: &mut Window, cx: &mut App) {
+        if !self.visible.is_empty() && !self.drill.ledger {
+            self.focus.focus(win, cx);
+        }
+    }
     pub(super) fn close(&mut self, cx: &mut Context<Self>) {
-        self.selected = None;
+        if self.drill.ledger {
+            self.drill.ledger = false
+        } else if self.raw {
+            self.raw = false
+        } else if self.drill.marking {
+            self.drill.marking = false;
+            self.marked.clear()
+        } else if self.selected.take().is_none() && self.drill.group.take().is_some() {
+            self.apply(cx)
+        }
         cx.notify()
     }
 }
@@ -1281,33 +1236,55 @@ impl Render for Review {
         let w = words(cx);
         let d = &w.desktop;
         let c = &w.common.columns;
-        let mut root = h_flex()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .items_stretch()
-            .bg(p.panel);
-        if self.pending.is_some() && self.entries.is_empty() {
-            return root.child(empty(&d.shell.loading_title, "", cx));
-        }
-        if self.route == Route::Changes {
-            return self.history(cx);
-        }
+        let mut page = v_flex().flex_1().min_w_0().min_h_0().bg(p.panel);
+        let changes = self.route == Route::Changes;
         let gov = self.route == Route::Governance;
-        let left = if gov {
-            self.governance_summary(cx)
-        } else {
-            self.findings_summary(cx)
-        };
-        root = root.child(
-            rail("summary", 0.2, 206., left)
-                .border_r_1()
-                .border_color(p.line),
-        );
-        let mut middle = v_flex().flex_1().min_w_0().child(self.search_bar(cx));
-        if let Some(err) = &self.error {
-            middle = middle.child(div().text_color(p.danger).child(err.clone()))
+        if changes {
+            page = page.child(self.dates(cx).border_b_1().border_color(p.line));
+            if self.drill.ledger {
+                return page.child(self.history(cx));
+            }
+            if let Some(error) = &self.error {
+                return page.child(empty(&d.history.base, error, cx));
+            }
+            if self.base.is_none() {
+                if self.estate.history.len() <= 1 {
+                    let owner = self.owner.clone();
+                    return page.child(
+                        v_flex()
+                            .flex_1()
+                            .items_center()
+                            .justify_center()
+                            .gap_3()
+                            .px_6()
+                            .child(
+                                div()
+                                    .text_lg()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(w.gpui.first_snapshot.clone()),
+                            )
+                            .child(
+                                caption(&w.gpui.baseline_help, cx)
+                                    .max_w(rems(36.))
+                                    .text_center(),
+                            )
+                            .child(
+                                primary("collect-next")
+                                    .label(d.shell.collect.clone())
+                                    .on_click(move |_, win, cx| {
+                                        let _ =
+                                            owner.update(cx, |s, cx| s.open_collection(win, cx));
+                                    }),
+                            ),
+                    );
+                }
+                return page.child(empty(&d.history.earliest, &d.history.no_older, cx));
+            }
         }
+        if self.pending.is_some() {
+            return page.child(empty(&d.shell.loading_title, "", cx));
+        }
+        let mut middle = v_flex().flex_1().min_w_0().child(self.search_bar(cx));
         if gov {
             middle = middle.child(
                 h_flex()
@@ -1319,47 +1296,55 @@ impl Render for Review {
                     .child(caption(&c.resource_group, cx).w(relative(0.24)))
                     .child(caption(&c.tags, cx)),
             );
-        } else {
-            middle = middle.child(self.bulk(win.viewport_size().width < px(1100.), cx))
+        }
+        if self.drill.marking {
+            middle = middle.child(self.bulk(win.viewport_size().width < win.rem_size() * 80., cx))
         }
         middle = if self.visible.is_empty() {
-            middle.child(empty(
-                if gov {
-                    &d.governance.no_results
-                } else {
-                    &d.findings.empty_title
-                },
-                "",
-                cx,
-            ))
+            let (title, detail) = if self.entries.is_empty() && self.route == Route::Findings {
+                (&w.gpui.review_empty, w.gpui.review_coverage.as_str())
+            } else if changes {
+                (&w.gpui.no_comparison, "")
+            } else {
+                (&w.gpui.filter_empty, "")
+            };
+            middle.child(empty(title, detail, cx))
         } else {
             middle.child(self.list(cx))
         };
-        let panel = if gov {
-            Some(self.governance_panel(cx))
-        } else {
-            self.selected.map(|i| self.finding_panel(i, cx))
-        };
-        root.child(middle).when_some(panel, |v, detail| {
-            let ix = self.selected.unwrap_or(0);
-            v.child(
-                rail(
-                    ("evidence", ix),
-                    0.24,
-                    240.,
-                    reveal(("evidence-enter", ix), detail),
-                )
-                .border_l_1()
-                .border_color(p.line),
-            )
-        })
+        let panel = self
+            .selected
+            .map(|i| self.panel(i, cx))
+            .or_else(|| gov.then(|| self.governance_panel(cx)));
+        page.child(
+            h_flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .items_stretch()
+                .child(middle)
+                .when_some(panel, |v, detail| {
+                    let ix = self.selected.unwrap_or(usize::MAX);
+                    v.child(
+                        rail(
+                            ("evidence", ix),
+                            if changes { 0.4 } else { 0.33 },
+                            330.,
+                            detail,
+                        )
+                        .max_w(px(if changes { 620. } else { 490. }))
+                        .border_l_1()
+                        .border_color(p.line),
+                    )
+                }),
+        )
     }
 }
 
 pub(super) struct ReviewState {
     base: Option<String>,
     health: bool,
-    expanded: BTreeSet<usize>,
+    drill: Drill,
     query: SharedString,
     subscription: Option<usize>,
     filter: Option<String>,
@@ -1375,7 +1360,7 @@ impl Review {
         ReviewState {
             base: self.base.clone(),
             health: self.health,
-            expanded: self.expanded.clone(),
+            drill: self.drill.clone(),
             query: self.input.read(cx).value(),
             subscription: self.subscription,
             filter: self.filter.clone(),
@@ -1403,9 +1388,11 @@ impl Review {
         self.subscription = state.subscription;
         self.filter = state.filter;
         self.category = state.category;
+        let pane = state.drill.pane;
+        self.drill = state.drill;
         self.apply(cx);
-        self.expanded = state.expanded;
-        self.selected = state.selected;
+        self.drill.pane = pane;
+        self.selected = state.selected.filter(|ix| self.visible.contains(ix));
         self.marked = state.marked;
         self.raw = state.raw;
         let mut scroll = self.scroll.0.borrow_mut();
@@ -1415,37 +1402,4 @@ impl Review {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::shell::{Route, tests::open};
-    use gpui_kit::{AppContext, TestAppContext, test::TestWindowExt};
-    #[gpui_kit::test]
-    fn unit_review_change_row_navigates_to_its_baseline(cx: &mut TestAppContext) {
-        let (window, shell) = open(cx, 1380.);
-        cx.update_window(window, |_, win, cx| {
-            win.render_frame(cx);
-            win.press("secondary-1", cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-        cx.update_window(window, |_, win, cx| {
-            win.render_frame(cx);
-            win.click(("delta", 0usize), cx);
-            assert_eq!(shell.read(cx).route, Route::Changes);
-        })
-        .unwrap();
-        cx.run_until_parked();
-        cx.update_window(window, |_, win, cx| {
-            win.render_frame(cx);
-            assert!(win.find(("change", 0usize)).visible());
-            let review = shell.read(cx).workspace.as_ref().unwrap().reviews[2].read(cx);
-            assert_eq!(review.base.as_deref(), Some("9d12c813-2026"));
-            let names = review
-                .visible
-                .iter()
-                .map(|ix| review.entries[*ix].title.as_str())
-                .collect::<Vec<_>>();
-            assert_eq!(names, ["pe-sql", "sql-prod"]);
-        })
-        .unwrap();
-    }
-}
+mod tests;

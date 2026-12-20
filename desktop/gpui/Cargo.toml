@@ -20,11 +20,6 @@ rquickjs = "0.11"
 chrono = "0.4"
 csv = "1.4.0"
 async-channel = "2.5.0"
-wgpu = "30.0.1"
-pollster = "0.4"
-image = { version = "0.25", default-features = false }
-bytemuck = { version = "1", features = ["derive"] }
-
 [dev-dependencies]
 gpui-kit = { version = "=0.9.1", features = ["test-support"] }
 tempfile = "3"
@@ -54,11 +49,3 @@ opt-level = 2
 
 [features]
 dev-stats = ["gpui-kit/profiler"]
-
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2-core-foundation = { version = "0.3.2", default-features = false }
-objc2-core-video = { version = "0.3.2", default-features = false, features = ["CVBuffer", "CVImageBuffer", "CVPixelBuffer"] }
-
-[build-dependencies]
-cc = "1.4"
-naga = { version = "30.0.2", features = ["wgsl-in","msl-out"] }

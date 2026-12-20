@@ -1,5 +1,7 @@
-mod atlas;
+mod linked;
 mod location;
+mod nested;
+mod overview;
 pub(super) use location::Location;
 mod explore;
 mod regions;
@@ -28,17 +30,39 @@ struct Layout {
     lines: Vec<[Coord; 4]>,
 }
 struct Scene {
+    children: nested::Children,
+    frames: Vec<explore::subscriptions::SubscriptionFrame>,
     graph: TopologyGraphDto,
     layout: Layout,
     icons: Vec<Option<Arc<Image>>>,
 }
 
+impl Scene {
+    fn group_tile(&self, id: &str) -> Option<Tile> {
+        let i = self.graph.nodes.iter().position(|n| {
+            n.group_id.as_deref() == Some(id) || n.group_ids.iter().any(|member| member == id)
+        })?;
+        self.layout.nodes[i]
+    }
+}
+
+#[cfg(test)]
 fn layout(
     e: &Estate,
     request: TopologyRequest,
     w: &Labels,
     width: f32,
     height: f32,
+) -> anyhow::Result<Scene> {
+    layout_open(e, request, w, width, height, &Default::default())
+}
+fn layout_open(
+    e: &Estate,
+    request: TopologyRequest,
+    w: &Labels,
+    width: f32,
+    height: f32,
+    open: &std::collections::BTreeSet<usize>,
 ) -> anyhow::Result<Scene> {
     anyhow::ensure!(
         request
@@ -54,19 +78,18 @@ fn layout(
         .iter()
         .map(|r| (r.resource.id.clone(), r.issues.len()))
         .collect();
-    let graph = crate::topology::build(
-        &request,
-        &TopologyInput {
-            subscriptions: &e.source_subs,
-            resource_groups: &e.source_groups,
-            resources: &resources,
-            edges: &e.edges,
-            finding_counts: &counts,
-            labels: &crate::labels::AppLabels::from(w),
-        },
-    );
-    let json=serde_json::json!({"graph":graph,"viewport":{"width":width,"height":height},"words":w.desktop.topology.graph}).to_string();
-    let result = geometry("plan", json)?;
+    let input = TopologyInput {
+        subscriptions: &e.source_subs,
+        resource_groups: &e.source_groups,
+        resources: &resources,
+        edges: &e.edges,
+        finding_counts: &counts,
+        labels: &crate::labels::AppLabels::from(w),
+    };
+    let mut graph = crate::topology::build(&request, &input);
+    let children = nested::expand(&mut graph, &input, &request, e, open);
+    let json=serde_json::json!({"graph":graph,"children":children,"viewport":{"width":width,"height":height},"words":w.desktop.topology.graph}).to_string();
+    let result = geometry(json)?;
     let layout: Layout = serde_json::from_str(&result)?;
     anyhow::ensure!(
         layout.nodes.iter().all(Option::is_some)
@@ -99,6 +122,8 @@ fn layout(
         })
         .collect();
     Ok(Scene {
+        children,
+        frames: explore::subscriptions::frames(e, &mut graph, &layout, w),
         graph,
         layout,
         icons: images,
@@ -112,6 +137,13 @@ struct Camera {
     z: f32,
 }
 impl Camera {
+    fn contains(self, tile: Tile, (width, height): (f32, f32)) -> bool {
+        let origin = self.point(tile.x, tile.y);
+        origin.x >= px(12.)
+            && origin.y >= px(12.)
+            && origin.x + px(tile.w * self.z) <= px(width - 12.)
+            && origin.y + px(tile.h * self.z) <= px(height - 62.)
+    }
     fn point(self, x: f32, y: f32) -> Point<Pixels> {
         point(px(x * self.z + self.x), px(y * self.z + self.y))
     }
@@ -153,9 +185,11 @@ pub(super) struct Maps {
     route: Route,
     scene: Option<Scene>,
     revision: u64,
+    explorer: Entity<Explorer>,
     browser: explore::Browser,
-    brief: atlas::intelligence::State,
-    atlas: atlas::Atlas,
+    linked: linked::Linked,
+    brief: overview::State,
+    snapshot_details: bool,
     pending: Option<Task<()>>,
     error: Option<String>,
     request: TopologyRequest,
@@ -176,6 +210,7 @@ pub(super) struct Maps {
     zoom: f32,
     offset: Point<Pixels>,
     region: Option<String>,
+    all_regions: bool,
     regions: Vec<(&'static Region, usize)>,
     land: Arc<Vec<Vec<f32>>>,
     search: Entity<InputState>,
@@ -185,6 +220,7 @@ impl Maps {
     pub(super) fn new(
         estate: Arc<Estate>,
         owner: WeakEntity<Shell>,
+        explorer: Entity<Explorer>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -228,27 +264,19 @@ impl Maps {
             .map(|(k, r)| (r, counts.get(k).copied().unwrap_or(0)))
             .collect();
         regions.sort_by_key(|(r, n)| (std::cmp::Reverse(*n), &r.display_name));
-        let selected = regions.first().map(|(r, _)| *r);
+        let selected = regions.first().filter(|(_, n)| *n > 0).map(|(r, _)| *r);
         let (lon, lat) = regions::home(selected);
         let browser = explore::Browser::new(&estate, window, cx);
-        let mode = estate
-            .groups
-            .iter()
-            .filter(|g| g.members.iter().any(|&i| !estate.rows[i].links.is_empty()))
-            .max_by_key(|g| {
-                g.members
-                    .iter()
-                    .map(|&i| estate.rows[i].links.len())
-                    .sum::<usize>()
-            })
-            .map_or(
-                TopologyMode::Estate {
-                    expanded_subscriptions: vec![],
-                },
-                |g| TopologyMode::Group {
-                    group_id: g.id.clone(),
-                },
-            );
+        // Small estates can show the whole directory immediately. Large
+        // estates start at subscriptions, with every branch available.
+        let mode = TopologyMode::Estate {
+            expanded_subscriptions: if estate.groups.len() <= 12 && estate.subscriptions.len() <= 4
+            {
+                estate.subscriptions.iter().map(|s| s.id.clone()).collect()
+            } else {
+                vec![]
+            },
+        };
         let cam = Camera {
             x: 0.,
             y: 0.,
@@ -263,8 +291,10 @@ impl Maps {
             scene: None,
             revision: 0,
             browser,
+            explorer,
+            linked: Default::default(),
             brief: Default::default(),
-            atlas: Default::default(),
+            snapshot_details: false,
             pending: None,
             error: None,
             request: TopologyRequest {
@@ -288,6 +318,7 @@ impl Maps {
             lat,
             zoom: 1.,
             offset: Point::default(),
+            all_regions: false,
             region: selected.map(|r| r.name.clone()),
             regions,
             land: Arc::new(
@@ -301,21 +332,22 @@ impl Maps {
     pub(super) fn activate(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
         self.route = route;
         if route == Route::Overview {
+            self.snapshot_details = false;
             self.prepare_overview(cx);
         }
-        if route != Route::Overview {
+        if matches!(route, Route::Explore | Route::Regions) {
             self.focus.focus(window, cx);
         }
-        if route == Route::Explore && self.scene.is_none() && self.pending.is_none() {
-            self.build(cx)
+        if route == Route::Estate {
+            self.sync_inventory(cx);
+        }
+        if route.workspace() == Route::Estate && self.scene.is_none() && self.pending.is_none() {
+            self.build(cx);
         }
         cx.notify();
     }
     pub(super) fn refresh_colors(&mut self, cx: &mut Context<Self>) {
         self.sky = [false, true].map(|rim| regions::atmosphere(palette(cx), rim));
-        if self.atlas.data.is_some() || self.atlas.pending.is_some() {
-            self.prepare_atlas(cx);
-        }
     }
     fn build(&mut self, cx: &mut Context<Self>) {
         self.build_with_trace(None, cx)
@@ -331,18 +363,38 @@ impl Maps {
         self.browser.class = None;
         self.active = None;
         self.connection = None;
-        let job = cx.background_spawn(async move { layout(&e, req, &w, width, height) });
+        let open = self.linked.open.clone();
+        let job =
+            cx.background_spawn(async move { layout_open(&e, req, &w, width, height, &open) });
         self.pending = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |s, cx| {
                 s.pending = None;
                 match result {
                     Ok(scene) => {
+                        // Anchor a changing group at its previous screen position
+                        // so the camera settles from the tile that was opened.
+                        if s.route == Route::Explore
+                            && trace.is_none()
+                            && let Some(ix) = s.group_index()
+                            && let Some(id) = s.estate.groups.get(ix).map(|g| &g.id)
+                            && let Some(old) = s.scene.as_ref().and_then(|prev| prev.group_tile(id))
+                            && let Some(new) = scene.group_tile(id)
+                        {
+                            s.cam.x += (old.x + old.w / 2. - new.x - new.w / 2.) * s.cam.z;
+                            s.cam.y += (old.y - new.y) * s.cam.z;
+                        }
+                        let first = s.scene.is_none();
                         s.scene = Some(scene);
                         if let Some(trace) = trace {
                             s.restore_trace(trace)
                         } else {
                             s.fit(false);
+                            s.restore_linked_selection(cx);
+                            // There is no previous drawing to animate from on initial load.
+                            if first {
+                                s.start = s.cam;
+                            }
                         }
                     }
                     Err(err) => s.error = Some(err.to_string()),
@@ -361,15 +413,31 @@ impl Maps {
         if let Some(scene) = &self.scene {
             let tiles = &scene.layout.nodes;
             let has_entry = tiles.iter().flatten().any(|n| n.entry);
-            let target = Camera::fit(
+            let mut target = Camera::fit(
                 tiles
                     .iter()
                     .flatten()
                     .filter(|n| all || !has_entry || n.entry)
-                    .copied(),
+                    .copied()
+                    .chain(scene.frames.iter().map(|f| f.bounds)),
                 self.view.0,
                 (self.view.1 - 62.).max(100.),
             );
+            // Keep a large estate readable on drill-down. Explicit Fit all
+            // still includes every sibling, regardless of zoom.
+            if !all
+                && target.z < 0.5
+                && let Some(ix) = self.group_index()
+                && let Some(mut tile) = scene.group_tile(&self.estate.groups[ix].id)
+            {
+                tile.y -= 62.;
+                tile.h += 80.;
+                target = Camera::fit(
+                    std::iter::once(tile),
+                    self.view.0,
+                    (self.view.1 - 62.).max(100.),
+                );
+            }
             self.animate(target);
         }
     }
@@ -407,14 +475,13 @@ impl Maps {
     fn viewport(&self, cx: &Context<Self>) -> Stateful<Div> {
         let owner = cx.weak_entity();
         let previous = self.view;
-        div()
+        let surface = div()
             .id("map-surface")
             .relative()
             .flex_1()
             .min_h_0()
             .min_w_0()
             .overflow_hidden()
-            .track_focus(&self.focus)
             .child(
                 canvas(
                     |_, _, _| (),
@@ -427,8 +494,10 @@ impl Maps {
                         cx.defer(move |cx| {
                             let _ = owner.update(cx, |s, cx| {
                                 if s.view != size {
+                                    let resized =
+                                        s.view.0 != size.0 || (s.view.1 - size.1).abs() > 68.;
                                     s.view = size;
-                                    if s.route == Route::Explore {
+                                    if resized && s.route == Route::Explore {
                                         s.fit(false);
                                     }
                                     cx.notify();
@@ -440,7 +509,13 @@ impl Maps {
                 .absolute()
                 .inset_0()
                 .size_full(),
-            )
+            );
+        // Scrolling the dashboard over its map must leave the Regions camera alone.
+        if self.route == Route::Overview {
+            return surface;
+        }
+        surface
+            .track_focus(&self.focus)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|s, e: &MouseDownEvent, w, cx| {
@@ -590,12 +665,11 @@ impl Maps {
                 )
                 .child(self.world(false, cx)),
         );
-        let mut groups = card().child(caption(&d.overview.atlas.name, cx));
+        let mut groups = card().child(caption(&d.overview.resource_groups, cx));
         for (ix, g) in e.groups.iter().enumerate() {
             let owner = self.owner.clone();
-            let name = g.name.clone();
             groups = groups.child(
-                choice(("atlas-group", ix), false, cx)
+                choice(("snapshot-group", ix), false, cx)
                     .w_full()
                     .h(rems(4.))
                     .child(
@@ -621,7 +695,7 @@ impl Maps {
                                             };
                                             let batch = rows.len();
                                             div().w_4().rounded_sm().bg(color).with_animation(
-                                                ("atlas", j),
+                                                ("group-share", j),
                                                 Animation::new(std::time::Duration::from_millis(
                                                     440,
                                                 )),
@@ -637,11 +711,7 @@ impl Maps {
                             .child(count(g.members.len(), cx)),
                     )
                     .on_click(move |_, win, cx| {
-                        let _ = owner.update(cx, |s, cx| {
-                            s.search
-                                .update(cx, |i, cx| i.set_value(name.clone(), win, cx));
-                            s.show(Route::Estate, win, cx);
-                        });
+                        let _ = owner.update(cx, |s, cx| s.open_group(ix, win, cx));
                     }),
             );
         }
@@ -683,7 +753,7 @@ impl Render for Maps {
     fn render(&mut self, win: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.advance(win, cx);
         match self.route {
-            Route::Explore => self.graph(win, cx),
+            Route::Estate | Route::Explore => self.estate_view(win, cx),
             Route::Regions => self.regions_view(cx),
             _ => self.overview(win, cx),
         }
@@ -767,7 +837,7 @@ fn unit_native_layout_assigns_every_map_node_and_connector() {
     }
 }
 
-fn geometry(name: &str, json: String) -> anyhow::Result<String> {
+fn geometry(json: String) -> anyhow::Result<String> {
     // A pure in-memory geometry function with no file, module or network bindings.
     let runtime = rquickjs::Runtime::new()?;
     let context = rquickjs::Context::full(&runtime)?;
@@ -778,7 +848,7 @@ fn geometry(name: &str, json: String) -> anyhow::Result<String> {
                 include_str!("../../assets/layout.bundle.js"),
                 "\nAzLayout"
             ))
-            .and_then(|o| o.get::<_, rquickjs::Function>(name))
+            .and_then(|o| o.get::<_, rquickjs::Function>("plan"))
             .and_then(|plan| plan.call::<_, String>((json,)))
             .catch(&ctx)
             .map_err(|e| e.to_string())

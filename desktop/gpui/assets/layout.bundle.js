@@ -2,24 +2,6 @@ var AzLayout = (function(exports) {
 	Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 	//#region ../src/ordering.ts
 	/**
-	* Severity order, high first — the same order `Severity` derives in
-	* src/model/mod.rs and the store's `ORDER BY` uses.
-	*
-	* This list was retyped in four places and the rank derived from an inline
-	* `indexOf` in one of them.
-	*/
-	var SEVERITIES = [
-		"high",
-		"medium",
-		"low",
-		"info"
-	];
-	/** Sort key for a severity; unknown values sort last rather than first. */
-	function severityRank(severity) {
-		const index = SEVERITIES.indexOf(severity);
-		return index === -1 ? SEVERITIES.length : index;
-	}
-	/**
 	* Total, deterministic string order.
 	*
 	* `localeCompare` is locale-dependent and can return 0 for strings that differ,
@@ -580,90 +562,9 @@ var AzLayout = (function(exports) {
 		});
 	}
 	//#endregion
-	//#region ../src/components/atlas-model.ts
-	function highest(a, b) {
-		return b && (!a || severityRank(b) < severityRank(a)) ? b : a;
-	}
-	function buildAtlas(estate, subscriptionId = "") {
-		const severity = /* @__PURE__ */ new Map();
-		for (const f of estate.findings) if (f.resourceId) severity.set(f.resourceId, highest(severity.get(f.resourceId), f.severity) ?? f.severity);
-		const tagged = new Set(estate.resources.filter((r) => Object.keys(r.tags ?? {}).length).map((r) => r.id));
-		const groups = [];
-		const subs = /* @__PURE__ */ new Set();
-		for (const summary of estate.resourceGroupSummaries) {
-			if (subscriptionId && summary.subscriptionId !== subscriptionId) continue;
-			subs.add(summary.subscriptionId);
-			const group = {
-				summary,
-				tagged: 0
-			};
-			for (const id of summary.resourceIds) {
-				if (tagged.has(id)) group.tagged++;
-				group.severity = highest(group.severity, severity.get(id));
-			}
-			groups.push(group);
-		}
-		groups.sort((a, b) => b.summary.findingCount - a.summary.findingCount || stableCompare(a.summary.name, b.summary.name) || stableCompare(a.summary.id, b.summary.id));
-		const mode = groups.length <= 3 ? "group" : subs.size > 1 && subs.size <= 3 ? "subscription" : "risk";
-		const buckets = /* @__PURE__ */ new Map();
-		for (const group of groups) {
-			const s = group.summary;
-			const risk = group.severity === "high" ? "high" : s.findingCount ? "other" : "none";
-			const key = mode === "group" ? s.id : mode === "subscription" ? s.subscriptionId : risk;
-			let island = buckets.get(key);
-			if (!island) {
-				island = {
-					groups: [],
-					resources: 0,
-					tagged: 0,
-					findings: 0,
-					blocks: [],
-					risk: mode === "risk" ? risk : void 0
-				};
-				buckets.set(key, island);
-			}
-			island.groups.push(group);
-			island.resources += s.resourceCount;
-			island.findings += s.findingCount;
-			island.tagged += group.tagged;
-		}
-		const islands = [...buckets.values()].sort((a, b) => b.resources - a.resources || b.groups.length - a.groups.length);
-		if (islands.length > 1) islands.push(islands.shift());
-		const membership = /* @__PURE__ */ new Map();
-		islands.forEach((island, index) => {
-			const size = island.resources;
-			const count = Math.min(size, 10);
-			island.blocks = Array.from({ length: count }, () => ({
-				count: 0,
-				tagged: 0
-			}));
-			let offset = 0;
-			for (const group of island.groups) for (const id of group.summary.resourceIds) {
-				membership.set(id, index);
-				const block = island.blocks[Math.floor(offset++ * count / size)];
-				block.count++;
-				if (tagged.has(id)) block.tagged++;
-				block.severity = highest(block.severity, severity.get(id));
-			}
-		});
-		const bridges = /* @__PURE__ */ new Set();
-		for (const edge of estate.edges) {
-			const a = membership.get(edge.sourceId), b = membership.get(edge.targetId);
-			if (a !== void 0 && b !== void 0 && a !== b) bridges.add([Math.min(a, b), Math.max(a, b)].join("-"));
-		}
-		return {
-			groups,
-			mode,
-			islands,
-			bridges
-		};
-	}
-	//#endregion
 	//#region assets/layout.js
-	function plan(json) {
-		const { graph, words, viewport } = JSON.parse(json);
+	function measure(graph, viewport) {
 		const { positions, entryNodeIds } = layoutTopology(graph, viewport);
-		const bounds = /* @__PURE__ */ new Map();
 		const frames = /* @__PURE__ */ new Map();
 		for (const kind of ["subnet", "vnet"]) for (const n of graph.nodes.filter((n) => n.kind === kind)) {
 			const children = graph.nodes.filter((c) => c.parentId === n.id && positions.has(c.id)).map((c) => {
@@ -694,6 +595,195 @@ var AzLayout = (function(exports) {
 			});
 			frames.set(n.id, [maxX - minX, maxY - minY]);
 		}
+		return {
+			positions,
+			frames,
+			entryNodeIds
+		};
+	}
+	function groupBox(nodes, links, viewport, mirror) {
+		const { positions, frames } = measure({
+			level: "group",
+			nodes,
+			links,
+			lanes: []
+		}, viewport);
+		const local = /* @__PURE__ */ new Map();
+		const networks = nodes.filter((n) => n.kind === "vnet");
+		const rail = nodes.filter((n) => n.kind === "resource" && !n.parentId && n.zone === "core");
+		const shelf = nodes.filter((n) => n.zone === "unconnected");
+		let nw = 0, nh = 0;
+		for (const network of networks) {
+			const [w, h] = frames.get(network.id);
+			const p = positions.get(network.id);
+			const ids = /* @__PURE__ */ new Set([network.id]);
+			for (const child of nodes) if (child.parentId === network.id) ids.add(child.id);
+			for (const child of nodes) {
+				if (!ids.has(child.id) && !ids.has(child.parentId)) continue;
+				const q = positions.get(child.id);
+				local.set(child.id, {
+					x: q.x - p.x + w / 2,
+					y: q.y - p.y + nh + h / 2
+				});
+			}
+			nw = Math.max(nw, w);
+			nh += h + 44;
+		}
+		if (nh) nh -= 44;
+		rail.sort((a, b) => positions.get(a.id).y - positions.get(b.id).y);
+		const cols = Math.min(rail.length, nw && rail.length <= 3 ? 1 : 2);
+		const rw = cols ? cols * 208 - 44 : 0;
+		const rh = cols ? Math.ceil(rail.length / cols) * 156 - 40 : 0;
+		const coreW = nw + rw + (nw && rw ? 64 : 0), coreH = Math.max(nh, rh);
+		const shelfCols = Math.max(1, Math.min(shelf.length, Math.max(3, Math.floor((coreW + 24) / 212))));
+		const width = Math.max(208, coreW, shelf.length ? shelfCols * 212 - 24 : 0);
+		const height = coreH + (shelf.length ? (coreH ? 40 : 0) + Math.ceil(shelf.length / shelfCols) * 136 - 20 : 0);
+		const left = (width - coreW) / 2;
+		for (const p of local.values()) {
+			p.x += left + (mirror ? coreW - nw : 0);
+			p.y += (coreH - nh) / 2;
+		}
+		const targets = /* @__PURE__ */ new Map();
+		if (nw && cols === 1) {
+			const record = (id, peer) => {
+				const point = local.get(peer);
+				if (!point) return;
+				const frame = frames.get(peer);
+				const y = frame ? point.y - .22 * frame[1] + GRAPH_SIZE.resourceHeight / 2 - 2 - 34 : point.y;
+				if (!targets.has(id)) targets.set(id, []);
+				targets.get(id).push(y);
+			};
+			for (const link of links) {
+				record(link.sourceId, link.targetId);
+				record(link.targetId, link.sourceId);
+			}
+		}
+		let previous = -Infinity;
+		rail.forEach((n, i) => {
+			let y = (coreH - rh) / 2 + Math.floor(i / cols) * 156 + GRAPH_SIZE.resourceHeight / 2;
+			if (targets.size) {
+				const peers = targets.get(n.id);
+				const ideal = peers ? peers.reduce((a, b) => a + b, 0) / peers.length : y;
+				const start = Math.max(GRAPH_SIZE.resourceHeight / 2, previous + 136);
+				const end = coreH - GRAPH_SIZE.resourceHeight / 2 - (rail.length - i - 1) * 136;
+				previous = y = Math.min(end, Math.max(start, ideal));
+			}
+			local.set(n.id, {
+				x: left + (mirror ? 0 : coreW - rw) + i % cols * 208 + GRAPH_SIZE.resourceWidth / 2,
+				y
+			});
+		});
+		shelf.forEach((n, i) => local.set(n.id, {
+			x: width / 2 + (i % shelfCols - (shelfCols - 1) / 2) * 212,
+			y: coreH + (coreH ? 40 : 0) + Math.floor(i / shelfCols) * 136 + GRAPH_SIZE.resourceHeight / 2
+		}));
+		return {
+			w: width + 40,
+			h: height + 88,
+			local,
+			frames
+		};
+	}
+	function estatePlan(graph, children, viewport) {
+		const positions = /* @__PURE__ */ new Map(), frames = /* @__PURE__ */ new Map();
+		const lanes = new Map(graph.lanes.map((l) => [l.subscriptionId, []]));
+		const outer = Math.min(graph.nodes.length, ...Object.values(children).map((r) => r.start));
+		for (let i = 0; i < outer; i++) lanes.get(graph.nodes[i].lane).push(i);
+		const available = Math.max(1320, viewport.width * 1.75);
+		const bands = [];
+		for (const lane of graph.lanes) {
+			const items = lanes.get(lane.subscriptionId);
+			if (!items.length) continue;
+			const cells = items.map((i, k) => {
+				const n = graph.nodes[i], span = children[i];
+				if (span) {
+					const members = graph.nodes.slice(span.start, span.end);
+					const ids = new Set(members.map((m) => m.id));
+					return {
+						n,
+						...groupBox(members, graph.links.filter((l) => ids.has(l.sourceId) && ids.has(l.targetId)), viewport, k === 0 && items.length > 1)
+					};
+				}
+				const bar = n.kind === "subscription";
+				return {
+					n,
+					w: bar ? GRAPH_SIZE.laneBarWidth : GRAPH_SIZE.groupWidth,
+					h: bar ? GRAPH_SIZE.laneBarHeight : 76
+				};
+			});
+			const rows = [];
+			for (const c of cells) {
+				let row = rows[rows.length - 1];
+				if (!row || row.w + 56 + c.w > available) {
+					row = {
+						w: 0,
+						h: 0,
+						items: []
+					};
+					rows.push(row);
+				}
+				row.w += (row.w ? 56 : 0) + c.w;
+				row.h = Math.max(row.h, c.h);
+				row.items.push(c);
+			}
+			const w = Math.max(GRAPH_SIZE.laneBarWidth, ...rows.map((row) => row.w + (lane.expanded ? 36 : 0)));
+			const h = rows.reduce((sum, r) => sum + r.h + 48, -48) + (lane.expanded ? 80 : 0);
+			let band = bands[bands.length - 1];
+			if (!band || band.w + 44 + w > available) {
+				band = {
+					w: 0,
+					h: 0,
+					lanes: []
+				};
+				bands.push(band);
+			}
+			band.lanes.push({
+				w,
+				h,
+				rows,
+				expanded: lane.expanded
+			});
+			band.w += (band.w ? 44 : 0) + w;
+			band.h = Math.max(h, band.h);
+		}
+		let top = 0;
+		for (const band of bands) {
+			let left = -band.w / 2;
+			for (const lane of band.lanes) {
+				let y = top + (lane.expanded ? 62 : 0);
+				for (const row of lane.rows) {
+					let x = left + (lane.w - row.w) / 2;
+					for (const { n, w, h, local, frames: inner } of row.items) {
+						positions.set(n.id, {
+							x: x + w / 2,
+							y: y + row.h / 2
+						});
+						frames.set(n.id, [w, h]);
+						if (local) {
+							for (const [id, p] of local) positions.set(id, {
+								x: x + 20 + p.x,
+								y: y + (row.h - h) / 2 + 64 + p.y
+							});
+							for (const [id, box] of inner) frames.set(id, box);
+						}
+						x += w + 56;
+					}
+					y += row.h + 48;
+				}
+				left += lane.w + 44;
+			}
+			top += band.h + 48;
+		}
+		return {
+			positions,
+			frames,
+			entryNodeIds: graph.nodes.slice(0, outer).map((n) => n.id)
+		};
+	}
+	function plan(json) {
+		const { graph, words, viewport, children } = JSON.parse(json);
+		const { positions, frames, entryNodeIds } = graph.level === "estate" ? estatePlan(graph, children, viewport) : measure(graph, viewport);
+		const bounds = /* @__PURE__ */ new Map();
 		const nodes = graph.nodes.map((n) => {
 			const p = positions.get(n.id);
 			if (!p) return null;
@@ -713,7 +803,12 @@ var AzLayout = (function(exports) {
 				entry: entryNodeIds.includes(n.id)
 			};
 		});
-		const lines = connectorPortAssignments(buildLinkPresentations(graph, words), positions, bounds).map((a) => {
+		const anchors = new Map(positions);
+		for (const [id, box] of bounds) if (box.bottomExit !== void 0) anchors.set(id, {
+			x: positions.get(id).x,
+			y: (box.y1 + box.y2) / 2
+		});
+		const lines = connectorPortAssignments(buildLinkPresentations(graph, words), anchors, bounds).map((a) => {
 			const from = connectorPortPosition(bounds.get(a.sourceId), a.sourcePort);
 			const to = connectorPortPosition(bounds.get(a.targetId), a.targetPort);
 			const fraction = parseFloat(a.taxiTurn) / 100;
@@ -747,20 +842,7 @@ var AzLayout = (function(exports) {
 			lines
 		});
 	}
-	function atlas(json) {
-		const { estate, scope } = JSON.parse(json);
-		const { mode, islands, bridges } = buildAtlas(estate, scope);
-		return JSON.stringify({
-			mode,
-			bridges: [...bridges],
-			islands: islands.map(({ groups, ...other }) => ({
-				...other,
-				groups: groups.map((g) => g.summary.index)
-			}))
-		});
-	}
 	//#endregion
-	exports.atlas = atlas;
 	exports.plan = plan;
 	return exports;
 })({});

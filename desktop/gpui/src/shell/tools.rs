@@ -7,19 +7,49 @@ mod settings;
 mod specimen;
 use super::*;
 use anyhow::Context as _;
+use azdocs::cli::{ReportFormat, SeverityArg};
 use azdocs::{
     collect::CancelToken,
     config::{ConfigDocument, SettingsValues},
     store::Store,
 };
-use gpui_kit::component::{Disableable, input::Input};
+use gpui_kit::component::{Disableable, checkbox::Checkbox, input::Input};
 use std::{collections::BTreeMap, path::PathBuf};
-const PRESETS: [&str; 4] = [
-    "field-report",
-    "word-report",
-    "data-workbook",
-    "diagram-workbook",
-];
+
+#[derive(Copy, Clone, PartialEq, Eq, Default)]
+enum Preset {
+    #[default]
+    Assessment,
+    Word,
+    Data,
+    Diagram,
+}
+
+impl Preset {
+    const ALL: [Self; 4] = [Self::Assessment, Self::Word, Self::Data, Self::Diagram];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Assessment => "field-report",
+            Self::Word => "word-report",
+            Self::Data => "data-workbook",
+            Self::Diagram => "diagram-workbook",
+        }
+    }
+
+    fn report(self) -> Option<ReportFormat> {
+        match self {
+            Self::Assessment => Some(ReportFormat::Pdf),
+            Self::Word => Some(ReportFormat::Docx),
+            Self::Data => Some(ReportFormat::Xlsx),
+            Self::Diagram => None,
+        }
+    }
+
+    fn supports_reference(self) -> bool {
+        matches!(self, Self::Assessment | Self::Word)
+    }
+}
 type Progress = async_channel::Sender<String>;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Completion {
@@ -52,6 +82,8 @@ enum Pane {
     Defaults,
     Collection,
     Websites,
+    Shortcuts,
+    Diagnostics,
 }
 
 pub(super) struct Tools {
@@ -61,13 +93,18 @@ pub(super) struct Tools {
     pane: Pane,
     export: jobs::Export,
     themes: Vec<specimen::Specimen>,
-    hovered_style: Option<usize>,
     configured: String,
     document: Option<Arc<ConfigDocument>>,
     tenant: Option<String>,
     inputs: BTreeMap<&'static str, Entity<InputState>>,
     adding: bool,
     removing: bool,
+    use_environment: bool,
+    make_default: bool,
+    scope_open: bool,
+    branding_open: bool,
+    advanced_open: bool,
+    input_events: Vec<Subscription>,
     busy: Option<Task<()>>,
     activity: Entity<ActivityBar>,
     initial: BTreeMap<&'static str, String>,
@@ -94,13 +131,18 @@ impl Tools {
             pane: Pane::Appearance,
             export: jobs::Export::default(),
             themes: vec![],
-            hovered_style: None,
             configured: String::new(),
             document: None,
             tenant: None,
             inputs: BTreeMap::new(),
             adding: false,
             removing: false,
+            use_environment: false,
+            make_default: false,
+            scope_open: false,
+            branding_open: false,
+            advanced_open: false,
+            input_events: vec![],
             busy: None,
             activity,
             initial: BTreeMap::new(),
@@ -119,6 +161,21 @@ impl Tools {
     pub(super) fn running(&self) -> bool {
         self.busy.is_some()
     }
+    pub(super) fn set_export_scope(&mut self, scope: explorer::Scope) {
+        let (sub, group) = match scope {
+            explorer::Scope::All => (None, None),
+            explorer::Scope::Subscription(i) => (Some(i), None),
+            explorer::Scope::Group(i) => (
+                self.estate
+                    .subscriptions
+                    .iter()
+                    .position(|v| v.id == self.estate.groups[i].subscription),
+                Some(i),
+            ),
+        };
+        self.export.subscription = sub;
+        self.export.group = group;
+    }
     pub(super) fn activate(&mut self, route: Route, win: &mut Window, cx: &mut Context<Self>) {
         self.route = route;
         if self.document.is_none() && !self.running() {
@@ -126,6 +183,18 @@ impl Tools {
         }
         cx.notify();
     }
+    pub(super) fn start_setup(&mut self) {
+        self.pane = Pane::Connection;
+    }
+    pub(super) fn tenants(&mut self, win: &mut Window, cx: &mut Context<Self>) {
+        if self.pane != Pane::Connection {
+            self.request(settings::Pending::Pane(Pane::Connection), win, cx);
+        }
+    }
+    pub(super) fn open_sites(&mut self, win: &mut Window, cx: &mut Context<Self>) {
+        self.request(settings::Pending::Pane(Pane::Websites), win, cx);
+    }
+
     pub(super) fn collection(&mut self, win: &mut Window, cx: &mut Context<Self>) {
         self.request(settings::Pending::Pane(Pane::Collection), win, cx);
         self.activate(Route::Settings, win, cx)
@@ -198,21 +267,37 @@ impl Tools {
                         }
                     }
                     Ok(Outcome::Document(doc)) => {
-                        s.tenant = doc
-                            .values
-                            .tenants
-                            .iter()
-                            .find(|(_, p)| {
-                                p.tenant_id
-                                    .eq_ignore_ascii_case(&s.estate.snapshot().tenant)
+                        // Keep the profile just edited, even when another tenant owns the open snapshot.
+                        let edited = (kind == Job::Save && s.pane == Pane::Connection)
+                            .then(|| {
+                                s.inputs
+                                    .get("reference")
+                                    .map(|i| i.read(cx).value().trim().to_owned())
                             })
-                            .map(|(k, _)| k.clone())
+                            .flatten()
+                            .filter(|key| doc.values.tenants.contains_key(key));
+                        s.tenant = edited
+                            .or_else(|| {
+                                doc.values
+                                    .tenants
+                                    .iter()
+                                    .find(|(_, p)| {
+                                        p.tenant_id
+                                            .eq_ignore_ascii_case(&s.estate.snapshot().tenant)
+                                    })
+                                    .map(|(k, _)| k.clone())
+                            })
                             .or_else(|| doc.values.default_tenant.clone())
                             .or_else(|| doc.values.tenants.keys().next().cloned());
                         s.document = Some(doc);
                         s.adding = false;
                         s.removing = false;
                         s.populate(win, cx);
+                        if s.pane == Pane::Websites {
+                            s.load_sites(win, cx);
+                        } else if kind == Job::Save {
+                            s.feedback = words(cx).desktop.settings.editor["saved"].clone();
+                        }
                     }
                     Ok(Outcome::Message(msg)) => s.feedback = msg,
                     Ok(Outcome::Stopped(_)) => {}
@@ -296,9 +381,7 @@ impl Tools {
         let p = palette(cx);
         let e = &self.estate;
         let job = &self.export;
-        let preset = &t.presets[PRESETS[job.preset]];
-
-        let formats = [".pdf", ".docx", ".xlsx", ".drawio"];
+        let preset = &t.presets[job.preset.id()];
         let detail = |text: &str| {
             div()
                 .text_xs()
@@ -311,115 +394,63 @@ impl Tools {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(text.to_owned())
         };
-        let mut left = v_flex()
-            .p_3()
-            .gap_2()
-            .child(div().p_2().child(title(&t.choose_title)));
-        for (i, id) in PRESETS.iter().enumerate() {
-            let opt = &t.presets[*id];
-            let active = i == job.preset;
+        let mut left = h_flex().gap_2().items_stretch();
+        for item in Preset::ALL {
+            let id = item.id();
+            let opt = &t.presets[id];
+            let active = item == job.preset;
             left = left.child(
-                h_flex()
-                    .id(*id)
-                    .role(Role::ListBoxOption)
-                    .aria_label(opt.label.clone())
-                    .aria_selected(active)
-                    .items_start()
-                    .w_full()
-                    .gap_2()
+                choice(id, active, cx)
+                    .flex_1()
+                    .min_w_0()
+                    .h_auto()
                     .p_3()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(if active { p.selected } else { p.panel })
-                    .hover(move |v| v.bg(if active { p.selected } else { p.hover }))
+                    .toggled(active)
+                    .accessibility_label(opt.label.clone())
                     .child(
-                        div()
-                            .rounded_md()
-                            .p_2()
-                            .bg(p.canvas)
-                            .text_color(if active { p.accent } else { p.secondary })
-                            .child(Icon::new(match i {
-                                2 => IconName::Database,
-                                3 => IconName::Network,
+                        h_flex()
+                            .w_full()
+                            .gap_2()
+                            .child(Icon::new(match item {
+                                Preset::Data => IconName::Database,
+                                Preset::Diagram => IconName::Network,
                                 _ => IconName::File,
-                            })),
-                    )
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .flex_1()
-                            .min_w_0()
+                            }))
                             .child(
-                                h_flex()
-                                    .gap_2()
-                                    .flex_wrap()
+                                v_flex()
+                                    .gap_1()
+                                    .flex_1()
+                                    .min_w_0()
                                     .child(title(&opt.label))
-                                    .child(detail(formats[i])),
-                            )
-                            .child(detail(&opt.detail)),
-                    )
-                    .child(
-                        div()
-                            .size_4()
-                            .rounded_full()
-                            .border_1()
-                            .border_color(if active { p.accent } else { p.border })
-                            .when(active, |v| {
-                                v.text_color(p.accent)
-                                    .child(Icon::new(IconName::Check).small())
-                            }),
+                                    .child(detail(&w.gpui.export_extensions[id])),
+                            ),
                     )
                     .on_click(cx.listener(move |s, _, _, cx| {
-                        s.export.preset = i;
+                        s.export.preset = item;
                         cx.notify()
                     })),
             );
         }
-        left = left.child(div().p_2().child(detail(&t.advanced_note)));
         let name = job.theme.as_deref().unwrap_or(&self.configured);
-        let style = self
-            .themes
-            .iter()
-            .find(|t| t.name == name)
-            .map_or(name, |t| &t.title);
-        let mut right = v_flex()
+        let mut settings = v_flex()
             .gap_3()
             .p_5()
-            .child(
-                h_flex()
-                    .gap_3()
-                    .child(div().text_lg().child(title(&preset.label)))
-                    .child(detail(formats[job.preset])),
-            )
-            .child(detail(&preset.includes));
-        if job.preset < 2 {
-            right = right.child(
-                h_flex()
-                    .gap_3()
-                    .p_2()
-                    .child(
-                        choice("reference", job.reference, cx)
-                            .icon(Icon::new(if job.reference {
-                                IconName::SquareCheck
-                            } else {
-                                IconName::Square
-                            }))
-                            .accessibility_label(t.include_reference.clone())
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.export.reference ^= true;
-                                cx.notify()
-                            })),
-                    )
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .flex_1()
-                            .child(title(&t.include_reference))
-                            .child(detail(&t.reference_detail)),
-                    ),
+            .child(title(&t.choose_title))
+            .child(left)
+            .child(detail(&preset.detail));
+        if job.preset.supports_reference() {
+            settings = settings.child(
+                Checkbox::new("reference")
+                    .checked(job.reference)
+                    .label(t.include_reference.clone())
+                    .tooltip(t.reference_detail.clone())
+                    .on_change(cx.listener(|s, checked, _, cx| {
+                        s.export.reference = *checked;
+                        cx.notify()
+                    })),
             );
         }
-        right = right
+        settings = settings
             .child(
                 v_flex()
                     .gap_2()
@@ -427,60 +458,47 @@ impl Tools {
                     .border_t_1()
                     .border_color(p.line)
                     .child(title(&t.theme_title))
-                    .when(job.preset < 2, |v| v.child(detail(&t.theme_detail))),
+                    .when(job.preset.supports_reference(), |v| {
+                        v.child(detail(&t.theme_detail))
+                    }),
             )
             .child(h_flex().items_stretch().flex_wrap().children(
                 self.themes.iter().enumerate().map(|(i, spec)| {
                     let active = spec.name == name;
-                    let hot = self.hovered_style == Some(i);
                     let configured = spec.name == self.configured;
                     let value = (!configured).then(|| spec.name.clone());
-                    v_flex()
-                        .id(("export-style", i))
-                        .role(Role::ListBoxOption)
-                        .aria_label(spec.title.clone())
-                        .aria_selected(active)
-                        .test_support()
+                    choice(("export-style", i), active, cx)
+                        .accessibility_label(spec.title.clone())
+                        .toggled(active)
                         .w_1_2()
-                        .gap_2()
-                        .rounded_md()
+                        .h_auto()
                         .p_3()
-                        .cursor_pointer()
-                        .bg(if active { p.selected } else { p.panel })
-                        .hover(move |v| v.bg(if active { p.selected } else { p.hover }))
-                        .on_hover(cx.listener(move |s, h: &bool, _, cx| {
-                            if *h || s.hovered_style == Some(i) {
-                                s.hovered_style = h.then_some(i);
-                                cx.notify()
-                            }
-                        }))
                         .child(
-                            div()
-                                .relative()
+                            v_flex()
                                 .w_full()
-                                .h(px(139.))
+                                .gap_2()
                                 .child(
                                     img(spec.pages.clone())
-                                        .size_full()
+                                        .w_full()
+                                        .h_32()
                                         .object_fit(ObjectFit::Contain),
                                 )
-                                .with_animation(
-                                    ("specimen-lift", 2 * i + usize::from(hot)),
-                                    motion(150),
-                                    move |v, t| v.top(px(if hot { -3. * t } else { 0. })),
-                                ),
+                                .child(
+                                    h_flex()
+                                        .gap_2()
+                                        .flex_wrap()
+                                        .child(title(&spec.title))
+                                        .when(active, |v| {
+                                            v.child(
+                                                Icon::new(IconName::Check)
+                                                    .small()
+                                                    .text_color(p.accent),
+                                            )
+                                        })
+                                        .when(configured, |v| v.child(detail(&t.theme_configured))),
+                                )
+                                .child(detail(&spec.description)),
                         )
-                        .child(
-                            h_flex()
-                                .gap_2()
-                                .flex_wrap()
-                                .child(title(&spec.title))
-                                .when(active, |v| {
-                                    v.child(Icon::new(IconName::Check).small().text_color(p.accent))
-                                })
-                                .when(configured, |v| v.child(detail(&t.theme_configured))),
-                        )
-                        .child(detail(&spec.description))
                         .on_click(cx.listener(move |s, _, _, cx| {
                             s.export.theme = value.clone();
                             cx.notify()
@@ -505,15 +523,30 @@ impl Tools {
                 })
                 .map(|(i, g)| {
                     (
-                        format!("{} · {}", g.name, g.subscription),
+                        if job.subscription.is_some() {
+                            g.name.clone()
+                        } else {
+                            let name = e
+                                .subscriptions
+                                .iter()
+                                .find(|sub| sub.id == g.subscription)
+                                .map_or(&g.subscription, |sub| &sub.name);
+                            format!("{} · {}", g.name, name)
+                        },
                         Some(i),
                         job.group == Some(i),
                     )
                 }),
         );
-        right = right
-            .child(title(&t.scope_title))
+        settings = settings
+            .child(
+                title(&t.scope_title)
+                    .border_t_1()
+                    .border_color(p.line)
+                    .pt_3(),
+            )
             .child(detail(&t.scope_note))
+            .child(detail(&w.gpui.export_scope_hint))
             .child(
                 h_flex()
                     .gap_2()
@@ -538,23 +571,34 @@ impl Tools {
                         groups,
                         cx.processor(|s, v, _, cx| {
                             s.export.group = v;
+                            if let Some(group) = v {
+                                s.set_export_scope(explorer::Scope::Group(group));
+                            }
                             cx.notify();
                         }),
                     ))
-                    .when(job.preset != 3, |v| {
+                    .when(job.preset.report().is_some(), |v| {
                         let sev = &w.common.severity;
-                        let list = [&sev.high, &sev.medium, &sev.low, &sev.info];
+                        let level = |value: SeverityArg| {
+                            sev.get(azdocs::model::Severity::from(value).as_str())
+                                .label
+                                .clone()
+                        };
                         let mut opts = vec![(t.scope_any.clone(), None, job.severity.is_none())];
                         opts.extend(
-                            list.iter()
-                                .enumerate()
-                                .map(|(i, s)| (s.label.clone(), Some(i), job.severity == Some(i))),
+                            [
+                                SeverityArg::High,
+                                SeverityArg::Medium,
+                                SeverityArg::Low,
+                                SeverityArg::Info,
+                            ]
+                            .into_iter()
+                            .map(|v| (level(v), Some(v), job.severity == Some(v))),
                         );
                         v.child(picker(
-                            Button::new("export-sev").label(job.severity.map_or_else(
-                                || t.scope_severity.clone(),
-                                |i| list[i].label.clone(),
-                            )),
+                            Button::new("export-sev").label(
+                                job.severity.map_or_else(|| t.scope_severity.clone(), level),
+                            ),
                             opts,
                             cx.processor(|s, v, _, cx| {
                                 s.export.severity = v;
@@ -564,87 +608,58 @@ impl Tools {
                     }),
             );
 
-        let settings = right;
-        let snap = e.snapshot();
-        let mut right = v_flex()
-            .gap_3()
-            .p_5()
-            .child(title(&t.run_title))
-            .when(e.path.is_none(), |v| {
-                v.child(detail(&w.desktop.shell.preview_badge))
-            })
-            .child(pair(
-                &t.snapshot,
-                snap.id.chars().take(8).collect::<String>(),
-                cx,
-            ))
-            .child(pair(
-                &t.source,
-                azdocs::labels::fill(&t.source_value, &[("status", &snap.status)]),
-                cx,
-            ))
-            .child(pair(&t.deliverable, &preset.label, cx))
-            .child(pair(&t.theme, style, cx))
-            .child(pair(&t.format, formats[job.preset], cx))
-            .when(e.path.is_some(), |v| {
-                v.child(pair(&t.access, &t.access_value, cx))
-            })
-            .child(
-                div()
-                    .border_t_1()
-                    .border_color(p.line)
-                    .pt_3()
-                    .child(title(&t.scope_title)),
-            )
-            .child(pair(
-                &t.scope_subscription,
-                job.subscription
-                    .map_or(&t.scope_any, |i| &e.subscriptions[i].name),
-                cx,
-            ))
-            .child(pair(
-                &t.scope_resource_group,
-                job.group.map_or(&t.scope_any, |i| &e.groups[i].name),
-                cx,
-            ))
-            .when(job.preset != 3, |v| {
-                let sev = &w.common.severity;
-                v.child(pair(
-                    &t.scope_severity,
-                    job.severity.map_or(&t.scope_any, |i| {
-                        &[&sev.high, &sev.medium, &sev.low, &sev.info][i].label
-                    }),
-                    cx,
-                ))
-            })
-            .child(
-                div()
-                    .border_t_1()
-                    .border_color(p.line)
-                    .pt_3()
-                    .child(title(&t.destination)),
-            )
-            .child(
-                div().text_xs().child(
-                    job.destination
-                        .as_ref()
-                        .map_or_else(|| t.not_selected.clone(), |v| v.display().to_string()),
-                ),
-            )
-            .child(
-                Button::new("folder")
-                    .icon(Icon::new(IconName::FolderOpen))
-                    .label(t.choose_folder.clone())
-                    .on_click(cx.listener(|s, _, win, cx| s.choose(true, win, cx))),
-            );
+        let mut footer =
+            v_flex()
+                .gap_2()
+                .px_5()
+                .py_3()
+                .border_t_1()
+                .border_color(p.line)
+                .when(e.path.is_none(), |v| {
+                    v.child(detail(&w.gpui.export_requires_database))
+                })
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .child(title(&t.destination))
+                        .child(div().flex_1().min_w_0().truncate().text_xs().child(
+                            job.destination.as_ref().map_or_else(
+                                || t.not_selected.clone(),
+                                |v| v.display().to_string(),
+                            ),
+                        ))
+                        .child(
+                            Button::new("folder")
+                                .disabled(e.path.is_none())
+                                .icon(Icon::new(IconName::FolderOpen))
+                                .label(t.choose_folder.clone())
+                                .on_click(cx.listener(|s, _, win, cx| s.choose(true, win, cx))),
+                        ),
+                );
+        let mut actions = h_flex().gap_2().child(
+            div().flex_1().min_w_0().truncate().child(
+                [
+                    job.subscription
+                        .map(|s| e.subscriptions[s].name.clone())
+                        .unwrap_or_else(|| w.desktop.estate.entire_estate.clone()),
+                    job.group
+                        .map(|i| e.groups[i].name.clone())
+                        .unwrap_or_default(),
+                ]
+                .into_iter()
+                .filter(|v| !v.is_empty())
+                .collect::<Vec<_>>()
+                .join(" / "),
+            ),
+        );
         if e.path.is_none() {
-            right = right.child(
+            actions = actions.child(
                 primary("choose-source")
                     .label(w.desktop.shell.open_database.clone())
                     .on_click(|_, win, cx| win.dispatch_action(Box::new(OpenData), cx)),
             );
         } else {
-            right = right.child(
+            actions = actions.child(
                 primary("generate")
                     .label(azdocs::labels::fill(
                         &t.run_action,
@@ -670,38 +685,41 @@ impl Tools {
                     })),
             );
         }
+        footer = footer.child(actions);
         for (ix, path) in self.files.iter().enumerate() {
             let path = path.clone();
-            right = right.child(
+            footer = footer.child(
                 Button::new(("file", ix))
                     .ghost()
                     .label(path.display().to_string())
                     .on_click(move |_, _, cx| cx.reveal_path(&path)),
             );
         }
-        h_flex()
-            .items_stretch()
-            .flex_1()
-            .min_h_0()
-            .bg(p.panel)
-            .child(
-                rail("export-presets", 0.23, 228., left)
-                    .border_r_1()
-                    .border_color(p.line),
-            )
-            .child(
-                div()
-                    .id(("export-settings", job.preset))
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_y_scrollbar()
-                    .child(reveal(("preset-enter", job.preset), settings)),
-            )
-            .child(
-                rail("export-run", 0.245, 245., right)
-                    .border_l_1()
-                    .border_color(p.line),
-            )
+        v_flex().flex_1().min_h_0().items_center().child(
+            v_flex()
+                .w_full()
+                .max_w(px(940.))
+                .flex_1()
+                .min_h_0()
+                .bg(p.panel)
+                .border_x_1()
+                .border_color(p.line)
+                .child(
+                    div()
+                        .id(("export-settings", job.preset as usize))
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scrollbar()
+                        .child(settings),
+                )
+                .child(
+                    div()
+                        .max_h(relative(0.4))
+                        .id("export-footer")
+                        .overflow_y_scrollbar()
+                        .child(footer),
+                ),
+        )
     }
     fn load_sites(&mut self, win: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = self.estate.path.clone() else {
@@ -767,28 +785,49 @@ impl Tools {
         let t = &words(cx).common.websites;
         let mut view = v_flex().gap_3().child(t.detail.clone());
         if self.sites.is_empty() {
-            return view.child(t.empty.clone());
+            return if self.running() {
+                view
+            } else {
+                view.child(t.empty.clone())
+            };
         }
         view = view.child(
             h_flex()
                 .gap_3()
                 .child(
                     Button::new("all-sites")
+                        .disabled(self.running() || !self.sites.iter().any(|site| site.ready))
                         .label(t.capture_all.clone())
                         .on_click(cx.listener(|s, _, win, cx| s.capture(false, None, win, cx))),
                 )
                 .child(
                     Button::new("retry-sites")
+                        .disabled(self.running())
                         .label(t.retry_all.clone())
                         .on_click(cx.listener(|s, _, win, cx| s.capture(true, None, win, cx))),
                 ),
         );
         if let Some(image) = &self.preview {
             view = view.child(
-                img(image.clone())
-                    .w_full()
-                    .h(rems(19.))
-                    .object_fit(ObjectFit::Contain),
+                v_flex()
+                    .gap_1()
+                    .child(
+                        Button::new("close-preview")
+                            .self_end()
+                            .small()
+                            .ghost()
+                            .label(t.close.clone())
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.preview = None;
+                                cx.notify()
+                            })),
+                    )
+                    .child(
+                        img(image.clone())
+                            .w_full()
+                            .h(rems(19.))
+                            .object_fit(ObjectFit::Contain),
+                    ),
             );
         }
         for (ix, site) in self.sites.iter().enumerate() {
@@ -798,17 +837,27 @@ impl Tools {
             view = view.child(
                 h_flex()
                     .gap_2()
+                    .border_b_1()
+                    .border_color(palette(cx).line)
+                    .pb_2()
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
                             .child(div().truncate().child(site.url.clone()))
-                            .child(div().text_xs().child(site.status.clone())),
+                            .child(caption(&site.status, cx)),
                     )
                     .when(site.ready, |v| {
                         v.child(
                             Button::new(("capture", ix))
-                                .label(t.capture.clone())
+                                .small()
+                                .disabled(self.running())
+                                .tooltip(site.url.clone())
+                                .label(if site.saved {
+                                    t.refresh.clone()
+                                } else {
+                                    t.capture.clone()
+                                })
                                 .on_click(cx.listener(move |s, _, win, cx| {
                                     s.capture(false, Some(url.clone()), win, cx)
                                 })),
@@ -873,16 +922,18 @@ fn png(e: &Estate, url: &str, w: &Labels) -> anyhow::Result<Vec<u8>> {
         .context(msg.clone())
 }
 impl Render for Tools {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, win: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
-        let mut view = v_flex()
-            .flex_1()
-            .min_w_0()
-            .child(if self.route == Route::Exports {
-                self.exports(cx)
-            } else {
-                self.settings(cx)
-            });
+        let mut view =
+            v_flex()
+                .min_h_0()
+                .flex_1()
+                .min_w_0()
+                .child(if self.route == Route::Exports {
+                    self.exports(cx)
+                } else {
+                    self.settings(win, cx)
+                });
         if !self.feedback.is_empty() {
             view = view.child(
                 h_flex()
@@ -890,9 +941,13 @@ impl Render for Tools {
                     .border_t_1()
                     .border_color(p.border)
                     .bg(p.panel)
-                    .p_3()
+                    .px_3()
+                    .py_2()
+                    .max_h(rems(7.))
                     .child(
                         div()
+                            .id("settings-feedback")
+                            .overflow_y_scrollbar()
                             .flex_1()
                             .text_color(if self.error { p.danger } else { p.secondary })
                             .child(self.feedback.clone()),
@@ -900,5 +955,46 @@ impl Render for Tools {
             );
         }
         view
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::AppContext;
+    #[gpui_kit::test]
+    fn unit_export_uses_group_and_subscription_without_copying_list_search(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use gpui_kit::test::TestWindowExt;
+        let (window, shell) = crate::shell::tests::open(cx, 960.);
+        cx.update_window(window, |_, win, cx| {
+            win.render_frame(cx);
+            win.click("estate-inventory", cx);
+            let ws = shell.read(cx).workspace.as_ref().unwrap();
+            let (ix, group) = ws
+                .estate
+                .groups
+                .iter()
+                .enumerate()
+                .find(|(_, g)| g.name == "rg-app")
+                .unwrap();
+            let subscription = ws
+                .estate
+                .subscriptions
+                .iter()
+                .position(|s| s.id == group.subscription);
+            let tools = ws.tools.clone();
+            ws.explorer.clone().update(cx, |e, cx| e.group(ix, win, cx));
+            win.render_frame(cx);
+            win.click("local-search", cx);
+            win.input("storage", cx);
+            win.click("exports", cx);
+            assert_eq!(tools.read(cx).export.subscription, subscription);
+            assert_eq!(tools.read(cx).export.group, Some(ix));
+            assert!(win.find("folder").visible());
+            win.click("dismiss-sheet", cx);
+            assert_eq!(win.find("local-search").value(), Some("storage"));
+        })
+        .unwrap();
     }
 }

@@ -26,8 +26,31 @@ pub(crate) struct Source {
     pub snapshot: Option<String>,
 }
 
+pub(crate) fn startup_database(doc: Option<&azdocs::config::ConfigDocument>) -> Option<PathBuf> {
+    let path = if let Some(doc) = doc {
+        let path = &doc.values.storage.db_path;
+        doc.source
+            .as_deref()
+            .and_then(|p| p.parent())
+            .map_or_else(|| path.clone(), |base| base.join(path))
+    } else {
+        azdocs::config::default_db_path()
+    };
+    // A cancelled first collection can leave a valid but empty database behind.
+    if !path.is_file() {
+        return None;
+    }
+    if let Ok(snapshots) = Store::open_read_only(&path).and_then(|store| store.list_snapshots())
+        && !snapshots.iter().any(|s| s.snapshot.status.is_usable())
+    {
+        return None;
+    }
+    Some(path)
+}
+
 #[derive(Clone)]
 pub(crate) struct Snapshot {
+    pub name: String,
     pub id: String,
     pub tenant: String,
     pub date: String,
@@ -130,7 +153,7 @@ pub(crate) struct Row {
     pub group: usize,
     pub kind: String,
     pub location: String,
-    pub issues: Vec<Finding>,
+    pub issues: Vec<usize>,
     pub links: Vec<Link>,
     pub search: String,
 }
@@ -195,12 +218,22 @@ impl Estate {
         ) = if let Some(path) = &source.path {
             let store = Store::open_read_only(path)?;
             let entries = store.list_snapshots()?;
+            let document = azdocs::config::ConfigDocument::load(None).ok();
             let snapshots: Vec<_> = entries
                 .iter()
                 .map(|entry| entry.snapshot.clone())
                 .filter(|s| s.status.is_usable())
                 .map(|s| Snapshot {
                     id: s.id,
+                    name: document
+                        .as_ref()
+                        .and_then(|doc| {
+                            doc.values
+                                .tenants
+                                .values()
+                                .find(|p| p.tenant_id.eq_ignore_ascii_case(&s.tenant_id))
+                        })
+                        .map_or_else(|| s.tenant_id.clone(), |p| p.name.clone()),
                     tenant: s.tenant_id,
                     date: s.created_at.format("%d %b %Y · %H:%M UTC").to_string(),
                     status: s.status.as_str().into(),
@@ -249,9 +282,8 @@ impl Estate {
                     subscriptions: v.subscriptions,
                 })
                 .collect();
-            let required = azdocs::config::ConfigDocument::load(None)
-                .and_then(|doc| doc.for_snapshot(&snapshots[current].tenant))
-                .ok()
+            let required = document
+                .and_then(|doc| doc.for_snapshot(&snapshots[current].tenant).ok())
                 .map(|config| config.audit.required_tags);
             (
                 snapshots,
@@ -268,6 +300,7 @@ impl Estate {
             let sample: Sample = serde_json::from_str(include_str!("../assets/estate.json"))?;
             let snapshot = Snapshot {
                 id: sample.id,
+                name: sample.tenant.clone(),
                 tenant: sample.tenant,
                 date: sample.created_at,
                 status: sample.status,
@@ -407,6 +440,21 @@ impl Estate {
 
     pub fn snapshot(&self) -> &Snapshot {
         &self.snapshots[self.current]
+    }
+
+    pub(crate) fn subscription_scope(&self, id: &str) -> Option<&Branch> {
+        let id = id.trim_end_matches('/').strip_prefix("/subscriptions/")?;
+        self.subscriptions
+            .iter()
+            .find(|s| s.id.eq_ignore_ascii_case(id))
+    }
+
+    pub(crate) fn target_name<'a>(&'a self, id: &'a str) -> &'a str {
+        if let Some(row) = self.row_index(id) {
+            return &self.rows[row].resource.name;
+        }
+        self.subscription_scope(id)
+            .map_or_else(|| azdocs::model::short_name(id), |sub| &sub.name)
     }
 
     pub(crate) fn in_subscription(&self, id: &str, sub: usize) -> bool {
@@ -566,12 +614,9 @@ impl Inventory {
             });
         }
         let mut issues: HashMap<_, Vec<_>> = HashMap::new();
-        for issue in &self.findings {
+        for (index, issue) in self.findings.iter().enumerate() {
             if let Some(id) = &issue.resource_id {
-                issues
-                    .entry(normalize_arm_id(id))
-                    .or_default()
-                    .push(issue.clone());
+                issues.entry(normalize_arm_id(id)).or_default().push(index);
             }
         }
         let rows = std::mem::take(&mut self.resources)
@@ -627,6 +672,41 @@ mod tests {
     use super::*;
     use azdocs::model::SnapshotStatus;
     use serde_json::json;
+
+    #[test]
+    fn unit_startup_opens_only_existing_databases_with_usable_snapshots() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = azdocs::config::ConfigDocument::parse(
+            "[storage]\ndb_path = 'data.db'",
+            Some(dir.path().join("azdocs.toml")),
+        )
+        .unwrap();
+        let path = dir.path().join("data.db");
+        assert_eq!(startup_database(Some(&config)), None);
+        assert!(!path.exists());
+        let store = Store::open(&path).unwrap();
+        let snap = store.create_snapshot("fixture", None).unwrap();
+        assert_eq!(startup_database(Some(&config)), None);
+        store
+            .set_snapshot_status(&snap.id, SnapshotStatus::Warnings)
+            .unwrap();
+        assert_eq!(startup_database(Some(&config)), Some(path));
+    }
+
+    #[test]
+    fn unit_subscription_targets_are_distinct_from_resources_in_the_same_subscription() {
+        let estate = Estate::load(Source::default(), &Labels::builtin().unwrap()).unwrap();
+        let sub = &estate.subscriptions[0];
+        let id = format!("/subscriptions/{}/", sub.id.to_uppercase());
+        assert_eq!(estate.target_name(&id), sub.name);
+        assert!(
+            estate
+                .subscription_scope(&format!("{id}resourcegroups/example"))
+                .is_none()
+        );
+        let resource = &estate.rows[0].resource;
+        assert_eq!(estate.target_name(&resource.id), resource.name);
+    }
 
     #[test]
     fn unit_load_reads_usable_snapshot_and_query_rows_without_changing_database() {

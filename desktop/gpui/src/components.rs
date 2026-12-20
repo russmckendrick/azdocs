@@ -15,18 +15,26 @@ use gpui_kit::{
 };
 use std::sync::Arc;
 
+pub(crate) fn navigation_label(icon: IconName, title: &str) -> Div {
+    h_flex()
+        .w_full()
+        .gap_2()
+        .child(Icon::new(icon).small())
+        .child(div().flex_1().min_w_0().truncate().child(title.to_owned()))
+}
+
 pub(crate) fn frame_button(id: &'static str, active: bool, cx: &App) -> Button {
     let p = palette(cx);
     Button::new(id)
         .custom(
             ButtonCustomVariant::new(cx)
-                .color(if active { p.pressed } else { p.lift })
+                .color(if active { p.pressed } else { p.navy })
                 .foreground(p.ink)
-                .hover(p.pressed)
+                .hover(if active { p.pressed } else { p.lift })
                 .active(p.pressed)
                 .shadow(false),
         )
-        .bg(if active { p.pressed } else { p.lift })
+        .bg(if active { p.pressed } else { p.navy })
 }
 
 pub(crate) fn choice(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
@@ -43,6 +51,54 @@ pub(crate) fn choice(id: impl Into<ElementId>, selected: bool, cx: &App) -> Butt
         .bg(if selected { p.selected } else { p.panel })
 }
 
+/// The denominator is the matching set before selecting one of the signals.
+pub(crate) fn count_filter(
+    id: impl Into<ElementId>,
+    selected: bool,
+    name: &str,
+    n: usize,
+    total: usize,
+    color: Hsla,
+    cx: &App,
+) -> Button {
+    let description = format!("{name} · {n}");
+    choice(id, selected, cx)
+        .small()
+        .toggled(selected)
+        .flex_1()
+        .min_w_0()
+        .h_auto()
+        .px_2()
+        .py_1()
+        .accessibility_label(description.clone())
+        .tooltip(description)
+        .child(
+            v_flex()
+                .w_full()
+                .gap_1()
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .w_full()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(rems(0.8125))
+                                .child(name.to_owned()),
+                        )
+                        .child(
+                            div()
+                                .text_base()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(n.to_string()),
+                        ),
+                )
+                .child(meter(n as f32 / total.max(1) as f32, color, cx).h_1()),
+        )
+}
+
 pub(crate) fn search(id: &'static str, state: &Entity<InputState>, label: &str) -> Input {
     Input::new(state)
         .id(id)
@@ -54,9 +110,9 @@ pub(crate) fn search(id: &'static str, state: &Entity<InputState>, label: &str) 
 pub(crate) fn caption(text: &str, cx: &App) -> Div {
     div()
         .text_color(palette(cx).secondary)
-        .text_size(rems(0.7))
+        .text_xs()
         .font_weight(FontWeight::SEMIBOLD)
-        .child(text.to_uppercase())
+        .child(text.to_owned())
 }
 
 pub(crate) fn count(value: usize, cx: &App) -> Div {
@@ -246,84 +302,41 @@ pub(crate) fn chip(text: impl Into<SharedString>, color: Hsla) -> Div {
         .child(text.into())
 }
 
-pub(crate) fn ring(value: String, title: &str, parts: Vec<(usize, Hsla)>, cx: &App) -> Div {
-    let p = palette(cx);
-    let total = parts.iter().map(|v| v.0).sum::<usize>().max(1) as f32;
-    let segments = parts.clone();
-    let id = SharedString::from(format!(
-        "ring-{title}-{value}-{:?}",
-        parts.iter().map(|v| v.0).collect::<Vec<_>>()
-    ));
-    v_flex()
-        .items_center()
-        .justify_center()
-        .relative()
-        .size(px(132.))
-        .child(
-            div()
-                .absolute()
-                .size_full()
-                .with_animation(id, motion(180), move |v, t| {
-                    let parts = segments.clone();
-                    v.child(
-                        canvas(
-                            |_, _, _| (),
-                            move |b, _, win, _| {
-                                let mut from = 0.;
-                                for (n, color) in &parts {
-                                    if *n == 0 {
-                                        continue;
-                                    }
-                                    let span = t * std::f32::consts::TAU * (*n as f32 / total);
-                                    let mut path = PathBuilder::stroke(px(10.));
-                                    let steps = (span * 22.).ceil().max(1.) as usize;
-                                    let gap = if parts.len() > 1 {
-                                        0.016_f32.min(span * 0.1)
-                                    } else {
-                                        0.
-                                    };
-                                    for i in 0..=steps {
-                                        let a = from
-                                            + gap
-                                            + (span - 2. * gap) * i as f32 / steps as f32;
-                                        let at = b.center()
-                                            + point(px(59. * a.sin()), px(-59. * a.cos()));
-                                        if i == 0 {
-                                            path.move_to(at)
-                                        } else {
-                                            path.line_to(at)
-                                        }
-                                    }
-                                    if let Ok(path) = path.build() {
-                                        win.paint_path(path, *color)
-                                    }
-                                    from += span;
-                                }
-                            },
-                        )
-                        .size_full(),
-                    )
-                }),
-        )
-        .child(
-            div()
-                .text_2xl()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(value),
-        )
-        .child(
-            div()
-                .text_xs()
-                .text_color(p.secondary)
-                .child(title.to_owned()),
-        )
-}
 pub(crate) fn humanize(name: &str) -> String {
-    let s = name.replace(['_', '-'], " ");
-    let mut chars = s.chars();
-    chars.next().map_or_else(String::new, |c| {
-        c.to_uppercase().collect::<String>() + chars.as_str()
-    })
+    let mut out = String::with_capacity(name.len());
+    let mut prev = None;
+    let mut chars = name.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '_' || c == '-' || c.is_whitespace() {
+            prev = None;
+            continue;
+        }
+        let boundary = prev.is_none_or(|p: char| {
+            c.is_uppercase() && (p.is_lowercase() || chars.peek().is_some_and(|v| v.is_lowercase()))
+        });
+        if !out.is_empty() && boundary {
+            out.push(' ');
+        }
+        if out.is_empty() {
+            out.extend(c.to_uppercase());
+        } else if boundary && c.is_uppercase() && chars.peek().is_some_and(|v| v.is_lowercase()) {
+            out.extend(c.to_lowercase());
+        } else {
+            out.push(c);
+        }
+        prev = Some(c);
+    }
+    out
+}
+
+// Keep product names and abbreviations consistent in generated column and query labels.
+pub(crate) fn display_key(name: &str, cx: &App) -> String {
+    let terms = &words(cx).gpui.terms;
+    humanize(name)
+        .split_whitespace()
+        .map(|key| terms.get(&key.to_lowercase()).map_or(key, String::as_str))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(crate) fn subscription_art() -> Arc<Image> {

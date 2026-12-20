@@ -351,7 +351,9 @@ impl Maps {
             .when(globe, |v| v.child(layer(true)));
         let mut pins = vec![];
         for &(r, n) in self.regions.iter().rev() {
-            if !interactive && n == 0 {
+            if n == 0
+                && (!interactive || (!self.all_regions && self.region.as_deref() != Some(&r.name)))
+            {
                 continue;
             }
             let Some(pt) = proj.at(r.longitude as f32, r.latitude as f32) else {
@@ -521,10 +523,12 @@ impl Maps {
         let t = &words(cx).desktop.regions;
         let p = palette(cx);
         let q = self.search.read(cx).value().trim().to_lowercase();
-        let active = self.regions.iter().filter(|(_, n)| *n > 0).count();
         let mut entries = v_flex().gap_1().p_3();
         let mut any = false;
         for (used, title) in [(true, &t.active), (false, &t.other)] {
+            if !used && !self.all_regions {
+                continue;
+            }
             let subset = self
                 .regions
                 .iter()
@@ -565,7 +569,7 @@ impl Maps {
                     .py_2()
                     .cursor_pointer()
                     .bg(if selected {
-                        p.panel.blend(p.governance.opacity(0.12))
+                        p.selected
                     } else if self.hovered == Some(&r.name) {
                         p.hover
                     } else {
@@ -587,7 +591,7 @@ impl Maps {
                                             .flex_1()
                                             .truncate()
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .when(selected, |v| v.text_color(p.governance))
+                                            .when(selected, |v| v.text_color(p.accent))
                                             .child(r.display_name.clone()),
                                     )
                                     .when(used, |v| {
@@ -665,20 +669,33 @@ impl Maps {
             entries = entries.child(t.no_matches.clone());
         }
         v_flex()
-            .w(relative(0.216))
-            .min_w(rems(14.5))
-            .max_w(rems(20.))
-            .flex_none()
+            .w_full()
+            .when(self.selected_region().is_some(), |v| {
+                v.h(relative(0.42)).min_h(px(164.)).flex_none()
+            })
+            .when(self.selected_region().is_none(), |v| v.flex_1())
             .bg(p.panel)
-            .border_r_1()
+            .border_b_1()
             .border_color(p.border)
             .child(
                 section(cx)
+                    .py_3()
+                    .gap_2()
                     .child(search("region-search", &self.search, &t.search))
-                    .child(div().text_xs().text_color(p.secondary).child(label(
-                        &t.description,
-                        &[("active", &active), ("total", &self.regions.len())],
-                    ))),
+                    .child(
+                        choice("all-regions", self.all_regions, cx)
+                            .small()
+                            .label(words(cx).gpui.show_all_regions.clone())
+                            .icon(Icon::new(if self.all_regions {
+                                IconName::SquareCheck
+                            } else {
+                                IconName::Square
+                            }))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.all_regions ^= true;
+                                cx.notify()
+                            })),
+                    ),
             )
             .child(
                 div()
@@ -708,6 +725,7 @@ impl Maps {
                 ("ew", if r.longitude < 0. { &t.west } else { &t.east }),
             ],
         );
+        let mut pair_info = v_flex();
         let mut detail = section(cx)
             .child(caption(&t.inspect, cx))
             .child(pair(&t.programmatic_name, &r.name, cx))
@@ -725,7 +743,7 @@ impl Maps {
             if let Some(&(other, _)) = self.regions.iter().find(|(a, _)| {
                 a.display_name.eq_ignore_ascii_case(name) || a.name.eq_ignore_ascii_case(name)
             }) {
-                detail = detail.child(
+                pair_info = pair_info.child(
                     h_flex()
                         .justify_between()
                         .child(
@@ -750,7 +768,7 @@ impl Maps {
                         ),
                 );
             } else {
-                detail = detail.child(pair(&t.paired_region, name, cx))
+                pair_info = pair_info.child(pair(&t.paired_region, name, cx))
             }
         }
         if let Some(year) = r.year_opened {
@@ -801,11 +819,6 @@ impl Maps {
             v_flex()
                 .child(
                     section(cx)
-                        .bg(linear_gradient(
-                            135.,
-                            linear_color_stop(p.panel.blend(p.governance.opacity(0.09)), 0.),
-                            linear_color_stop(p.panel, 1.),
-                        ))
                         .child(
                             h_flex()
                                 .gap_2()
@@ -834,6 +847,7 @@ impl Maps {
                 )
                 .child(
                     section(cx)
+                        .child(pair_info)
                         .child(caption(&t.column_resources, cx))
                         .child(
                             h_flex()
@@ -864,21 +878,13 @@ impl Maps {
                 )
                 .child(detail)
                 .when(n > 0, |v| v.child(summary));
-        div()
-            .flex_none()
-            .w(relative(0.22))
-            .min_w(rems(15.))
-            .max_w(rems(22.))
-            .border_l_1()
-            .border_color(p.border)
-            .bg(p.panel)
-            .child(
-                div()
-                    .size_full()
-                    .id(SharedString::from(format!("inspector-{}", r.name)))
-                    .overflow_y_scrollbar()
-                    .child(reveal(SharedString::from(format!("fly-{}", r.name)), panel)),
-            )
+        div().flex_1().min_h_0().bg(p.panel).child(
+            div()
+                .size_full()
+                .id(SharedString::from(format!("inspector-{}", r.name)))
+                .overflow_y_scrollbar()
+                .child(reveal(SharedString::from(format!("fly-{}", r.name)), panel)),
+        )
     }
     pub(super) fn regions_view(&self, cx: &Context<Self>) -> Div {
         let p = palette(cx);
@@ -892,40 +898,28 @@ impl Maps {
                 .tooltip(name.to_owned())
                 .accessibility_label(name.to_owned())
         };
-        let toggle = h_flex()
-            .rounded_lg()
-            .gap_1()
-            .p_1()
-            .bg(p.panel)
-            .border_1()
-            .border_color(p.border)
-            .children(
-                [
-                    (true, &t.globe, IconName::Globe),
-                    (false, &t.map, IconName::Map),
-                ]
-                .map(|(globe, name, icon)| {
-                    choice(
-                        if globe { "globe" } else { "flat-map" },
-                        self.globe == globe,
-                        cx,
-                    )
-                    .small()
-                    .icon(Icon::new(icon))
-                    .label(name.clone())
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.globe = globe;
-                        s.recenter(true, cx)
-                    }))
-                }),
-            );
+        let toggle = h_flex().gap_1().children(
+            [
+                (true, &t.globe, IconName::Globe),
+                (false, &t.map, IconName::Map),
+            ]
+            .map(|(globe, name, icon)| {
+                choice(
+                    if globe { "globe" } else { "flat-map" },
+                    self.globe == globe,
+                    cx,
+                )
+                .small()
+                .icon(Icon::new(icon))
+                .label(name.clone())
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.globe = globe;
+                    s.recenter(true, cx)
+                }))
+            }),
+        );
         let toolbar = h_flex()
             .gap_2()
-            .rounded_lg()
-            .p_1()
-            .border_1()
-            .border_color(p.border)
-            .bg(p.panel)
             .child(
                 tools(
                     "locate",
@@ -938,12 +932,12 @@ impl Maps {
                 .on_click(cx.listener(|s, _, _, cx| s.recenter(false, cx))),
             )
             .child(
-                tools("region-more", IconName::ZoomIn, &t.zoom_in)
-                    .on_click(cx.listener(|s, _, _, cx| s.zoom_map(1.4, cx))),
+                tools("region-less", IconName::Minus, &t.zoom_out)
+                    .on_click(cx.listener(|s, _, _, cx| s.zoom_map(1. / 1.4, cx))),
             )
             .child(
-                tools("region-less", IconName::ZoomOut, &t.zoom_out)
-                    .on_click(cx.listener(|s, _, _, cx| s.zoom_map(1. / 1.4, cx))),
+                tools("region-more", IconName::Plus, &t.zoom_in)
+                    .on_click(cx.listener(|s, _, _, cx| s.zoom_map(1.4, cx))),
             )
             .child(
                 tools("region-reset", IconName::Maximize2, &t.zoom_reset)
@@ -953,35 +947,25 @@ impl Maps {
             .flex_1()
             .min_w_0()
             .bg(p.canvas)
-            .child(h_flex().h(rems(3.5)).justify_center().child(toggle))
+            .child(
+                h_flex()
+                    .flex_none()
+                    .flex_wrap()
+                    .gap_2()
+                    .px_3()
+                    .py_3()
+                    .justify_between()
+                    .bg(p.panel)
+                    .border_b_1()
+                    .border_color(p.line)
+                    .child(toggle)
+                    .child(toolbar),
+            )
             .child(self.world(true, cx).with_animation(
                 ("projection", usize::from(self.globe)),
                 motion(180),
                 |v, t| v.opacity(0.4 + 0.6 * t),
             ))
-            .child(
-                h_flex()
-                    .relative()
-                    .h(rems(3.5))
-                    .justify_center()
-                    .child(toolbar)
-                    .when(self.view.0 > 500., |v| {
-                        v.child(
-                            h_flex()
-                                .absolute()
-                                .left_4()
-                                .gap_2()
-                                .text_xs()
-                                .text_color(p.secondary)
-                                .child(Icon::new(IconName::Hand).small())
-                                .child(if self.globe {
-                                    t.roam.clone()
-                                } else {
-                                    t.pan.clone()
-                                }),
-                        )
-                    }),
-            )
             .child(
                 h_flex()
                     .flex_wrap()
@@ -995,7 +979,7 @@ impl Maps {
                     .text_color(p.secondary)
                     .child(dot(p.governance))
                     .child(t.legend_active.clone())
-                    .when(self.view.0 > 490., |v| {
+                    .when(self.all_regions && self.view.0 > 490., |v| {
                         v.child(dot(p.secondary)).child(t.legend_quiet.clone())
                     })
                     .child(div().flex_1())
@@ -1006,11 +990,19 @@ impl Maps {
             .flex_1()
             .min_w_0()
             .items_stretch()
-            .child(self.region_directory(total, cx))
             .child(stage)
-            .when_some(self.selected_region(), |v, (r, n)| {
-                v.child(self.region_details(r, n, total, cx))
-            })
+            .child(
+                v_flex()
+                    .w(relative(0.33))
+                    .min_w(px(330.))
+                    .max_w(px(490.))
+                    .border_l_1()
+                    .border_color(p.line)
+                    .child(self.region_directory(total, cx))
+                    .when_some(self.selected_region(), |v, (r, n)| {
+                        v.child(self.region_details(r, n, total, cx))
+                    }),
+            )
     }
 }
 
