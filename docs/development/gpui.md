@@ -30,18 +30,28 @@ open the same database and check both the tenant and the date.
 
 ## Navigate
 
-Open a snapshot to start on **Dashboard**. Select a total, severity or
-resource type to open the matching records. Select the query count to
-review collection coverage. **Findings** opens on the highest-severity
-occurrence. **Resources** contains List, Connections, Regions and
-Tags. **Changes** compares the open snapshot with an earlier snapshot of
-the same tenant. The number beside Changes counts changed, added and
-removed resources. Findings and relationships have separate lists.
+Open a snapshot to start on **Dashboard**. The shell uses a single 44 px
+dark-navy title bar paired with a collapsible dark-navy left sidebar
+(toggleable from the title bar and automatically tucked away on narrow
+windows). The sidebar groups every workspace in one place: **Dashboard** at
+the top, **Browse** (**Resources**, **Connections**, **Regions**,
+**Collected data**), **Review** (**Findings**, **Tags**, **Changes**) with
+live count pills, and **Open data** / **Collect snapshot** actions in the
+footer.
 
-Select the tenant in the title bar for **Dashboard**, **Collected
-data**, **Snapshot history**, websites, database selection and collection.
-Use the date to switch snapshots. **Export** and **Settings** are available
-from every workspace. Their return button restores your previous view.
+Select a total, severity or resource type on the Dashboard to open the
+matching records. Select the query count to review collection coverage.
+**Findings** opens on the highest-severity occurrence. **Changes** compares
+the open snapshot with an earlier snapshot of the same tenant. The number
+beside Changes counts changed, added and removed resources. Findings and
+relationships have separate lists.
+
+Select the tenant in the title bar to switch tenants, open a database, start
+a collection or jump to tenant and website settings. Use the date to switch
+snapshots. **Resource tree** (when in Resources or Connections),
+**Find**, **Export** and **Settings** live on the right of the title bar;
+sheet views (**Export** and **Settings**) and deep jumps show a return
+button beside them that restores your previous view.
 
 Use Command on macOS or Control on other platforms. **Settings → Keyboard
 shortcuts** lists the workspace keys.
@@ -59,49 +69,60 @@ shortcuts** lists the workspace keys.
 | 9 | Collected data |
 | Comma | Settings |
 
-The dashboard plots resource and finding counts for up to 24 complete
-snapshots of the same tenant, ending at or before the open snapshot.
-Each point represents a collection. Scope can vary between collections.
-With fewer than two complete snapshots the regional map takes that space.
-Without an earlier snapshot, the five most common resource types appear
-beside tag coverage and the three largest groups.
+The dashboard plots resource and finding counts in independently scaled
+series for up to 24 complete snapshots of the same tenant, ending at or
+before the open snapshot. Each point represents a collection. Scope can vary
+between collections. With fewer than two complete snapshots the regional map
+takes that space. Without an earlier snapshot, the five most common resource
+types appear beside tag coverage and the three largest groups.
 
 The search box on each list filters that list. The count bars in Findings,
 List, Tags and Changes update with the search and scope. Select a bar to
 narrow the list. The other bars keep their counts so you can switch
 directly between filters. A resource can be both connected and untagged.
 
-**Find** opens a temporary search. Escape cancels it without changing your selection or filters.
-Select a result to inspect it, or show all matches in the resource table.
+**Find** opens a floating command palette over the current workspace with
+Up/Down/Enter keyboard selection. Escape cancels it without changing your
+selection or filters. Select a result to inspect it, or show all matches in
+the resource table.
 
-In **Resources → List**, open **Filters** to narrow the register by type,
+In **Resources** (List), open **Filters** to narrow the register by type,
 location or tags. Closing the controls keeps the filters active.
 **Clear filters** keeps the current subscription or group. Use the right
-panel button to open the breakdown. **Resource tree** opens the hierarchy
-on demand. The list and map share the tree’s search, scroll position,
-expanded branches and selection.
+panel button to open the breakdown. **Resource tree** in the title bar opens
+the hierarchy on demand. The list and map share the tree’s search, scroll
+position, expanded branches and selection.
 
 Choose a subscription or resource group by name to select it. Use its
 chevron to expand or collapse the branch, or click the heading on the
-map. Several groups can stay open together. A cross-group link ends on
-the neighbouring group until you expand it, then follows the resource
-inside. **Connected only** hides groups without cross-group links and
-the isolated resources in the remaining groups.
+map. Several groups can stay open together. Expanded groups use a
+widescreen layout — subnets pack side by side inside virtual networks,
+standalone services flow across 2–5 columns, collapsed sibling groups stack
+beside expanded ones, and resource labels wrap up to two lines — while
+cross-group connectors route orthogonally around intervening group boxes
+instead of cutting across them. A cross-group link ends on the neighbouring
+group until you expand it, then follows the resource inside. **Connected
+only** hides groups without cross-group links and the isolated resources in
+the remaining groups.
 
 Select a resource to see details below the map. A folded disk or network
 interface highlights its host while the panel identifies the selected
 attachment. Follow a peer in the panel, use the branch button for a one-
-or two-hop neighbourhood, or choose **Inspect resource** for the full
-record in **List**. Switch to **Connections** to see its neighbours.
+or two-hop neighbourhood, toggle **Details** for an in-place slide-in
+resource inspector beside the map, or choose **Inspect resource** to open
+the full record in **List**. Switch to **Connections** to see its neighbours.
 Resource filters narrow the list while the map keeps the surrounding
-network visible.
+network visible. Canvas nodes show hover tooltips and severity-coloured
+finding badges; legend family filters narrow both the canvas and the
+**Connections** sidebar list.
 
 Select a connector or use **Connections** to trace it. Arrow keys move
 between nodes, Enter opens the record, R follows relationships and 0
 refits the core. Back restores the previous map and camera.
-Use **View options** for the minimap, path motion and shortcut help. The appearance pane
-offers reduced motion for the session. Theme choice is stored separately in
-`gpui-theme` beside the default azdocs configuration.
+Use **View options** (anchored at the top right) for the minimap, path
+motion and shortcut help. The appearance pane offers reduced motion for the
+session. Theme choice is stored separately in `gpui-theme` beside the
+default azdocs configuration.
 
 ## Follow an investigation
 
@@ -164,12 +185,14 @@ with the illustrative workspace.
 - Open **Dashboard**. Inspect a priority finding, select a severity
   or compare added, changed and removed resources. Snapshot details shows
   collection coverage. The three largest resource groups link to the list.
-- In **Resources → Connections**, expand two groups and follow a link
+- In **Connections**, expand two groups and follow a link
   between their resources. Verify Back restores scope and camera.
-- In **Regions**, select a location used by the snapshot. Follow its paired
-  region, change projection or open the matching resources. **All Azure
-  regions** includes unoccupied locations. Unmapped resources stay in the
-  directory.
+- In **Regions**, browse the 3-column layout: full-height directory on the
+  left (showing active regions, unmapped locations and all unused Azure
+  regions by default), interactive globe/map in the centre with hover
+  tooltips on every pin, and a full-height inspector on the right with
+  region findings, clickable resource types, paired region and Azure metadata.
+  Toggle **All Azure regions** to hide unoccupied locations.
 - In **Tags**, compare any-tag coverage with coverage of each key among
   tagged resources. Use Has and Missing to inspect complementary sets.
   Recorded gaps come from the audit at collection. Today's configured
@@ -252,12 +275,13 @@ in Regions. Compare the same machine, window size and build profile.
 
 The Rust group and topology builders, endpoint normalisation, governance
 analysis and map projection are shared. GPUI reads the desktop stylesheet
-tokens and embeds Inter, Azure artwork and the label pack. The Atlas and
-diagram layout functions run in an embedded QuickJS context with JSON arguments.
-No Vite server or internet connection is needed at runtime.
+tokens and embeds Inter, Azure artwork and the label pack. Diagram layout
+and orthogonal boundary-port routing run natively in Rust
+([`shell/maps/explore/layout.rs`](../../desktop/gpui/src/shell/maps/explore/layout.rs))
+with no embedded JavaScript runtime or internet connection needed at runtime.
 
-Regenerate the committed assets after changes to the preview fixture, Inter,
-Atlas model, topology layout or connector geometry.
+Regenerate the committed assets after changes to the preview fixture or
+bundled Inter fonts.
 
 ```sh
 cd desktop

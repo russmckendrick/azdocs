@@ -14,7 +14,8 @@ live collection, large-estate rendering and cross-platform validation. See
 | Estate table | Resize, reset, range and individual selection, spreadsheet copy and virtual rows. | Check keyboard and assistive technology with a large real inventory. |
 | Snapshot comparison | Open another usable snapshot in a separate window. The tenant and date appear in its title. | Compare snapshots from multiple tenants with similar resource names. |
 | Jobs | Cross-window write guard, close and quit protection, visible progress, cooperative collection and capture cancellation, opt-in notifications and result history. | Verify live Azure cancellation and macOS notification delivery on a clean machine. |
-| Evidence and performance | Shared operational summaries, row to resource navigation, collected evidence, indexed query search and a cached virtual Explore directory. | Measure end-to-end typing, memory and camera frame gaps on large real estates. |
+| Navigation shell | Single 44 px dark-navy title bar + collapsible dark-navy left sidebar (Dashboard, Browse, Review, footer data actions) with floating Cmd/Ctrl+K command palette. | Verify sidebar toggle and compact width behaviour at 960 × 590 across macOS, Linux and Windows. |
+| Evidence and performance | Shared operational summaries, inline query provenance disclosures, collapsible monospace ARM JSON, native Rust widescreen diagram layout & obstacle-avoiding orthogonal port routing (no JS VM), canvas connector hit-testing, viewport node culling, indexed query search and a cached virtual Explore directory. | Measure end-to-end typing, memory and camera frame gaps on large real estates. |
 
 The local Estate model probe measured median search times of 0.20 ms for
 1,000 synthetic resources and 2.03 ms for 10,000. Clearing took 0.08 and
@@ -33,12 +34,12 @@ the illustrative Contoso data.
 
 | Area | Interaction to verify |
 |---|---|
-| [Window](../../desktop/gpui/src/shell/navigation.rs) | Open a second window, cancel Find and use Back and Forward independently in each window. |
+| [Window](../../desktop/gpui/src/shell/navigation.rs) | Toggle the left sidebar, open a second window, cancel Find and use Back and Forward independently in each window. |
 | [Dashboard](../../desktop/gpui/src/shell/maps/overview.rs) | Check the map on a first snapshot and the trend after two complete snapshots. Select a severity or resource type and check the filtered count. Open a priority finding and verify its exact occurrence. |
 | [Findings](../../desktop/gpui/src/shell/review.rs) | Group by resource or check, drill into occurrences and verify the marked set stays separate from the preview. |
 | [Resource register](../../desktop/gpui/src/explorer/table.rs) | Resize columns, narrow a group, select a range and paste the TSV into a spreadsheet. |
-| [Connections](../../desktop/gpui/src/shell/maps/explore.rs) | Follow a linked resource to the map, trace an edge, change scope and use Back to restore the camera. |
-| [Regions](../../desktop/gpui/src/shell/maps/regions.rs) | Check a paired region, unoccupied locations, unmapped entries and location filtering. |
+| [Connections](../../desktop/gpui/src/shell/maps/explore.rs) | Follow a linked resource to the map, trace an edge via canvas click, inspect a resource in-place via the slide-in drawer, filter by legend family and use Back to restore the camera. |
+| [Regions](../../desktop/gpui/src/shell/maps/regions.rs) | Browse active, unmapped and unused Azure regions in the 3-column layout, hover pins in dense clusters, follow a paired region and drill into resource types. |
 | [Tags](../../desktop/gpui/src/shell/review/tags.rs) | Verify key presence, missing keys and recorded audit gaps separately on a snapshot taken before a change of configuration. |
 | [Changes](../../desktop/gpui/src/shell/review/history.rs) | Compare dated values, check removed fields and open the earlier snapshot in another window. |
 | [Collected data](../../desktop/gpui/src/queries.rs) | Search categories, review provenance and open resources only for rows with reliable joins. |
