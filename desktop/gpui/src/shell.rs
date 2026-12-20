@@ -125,8 +125,10 @@ pub(crate) struct Shell {
     cursor: Option<Route>,
     search: Entity<InputState>,
     open: bool,
+    sidebar_open: bool,
     finding: bool,
     finder: Entity<InputState>,
+    find_cursor: usize,
     find_scroll: UniformListScrollHandle,
     last_database: Option<Source>,
     route: Route,
@@ -210,6 +212,7 @@ impl Shell {
                 if s.finding {
                     match ev {
                         InputEvent::Change => {
+                            s.find_cursor = 0;
                             s.find_scroll.scroll_to_item(0, ScrollStrategy::Top);
                             cx.notify();
                         }
@@ -228,8 +231,10 @@ impl Shell {
             cursor: None,
             search,
             open: false,
+            sidebar_open: true,
             finding: false,
             finder,
+            find_cursor: 0,
             find_scroll: UniformListScrollHandle::new(),
             last_database: None,
             route: Route::Overview,
@@ -387,7 +392,9 @@ impl Shell {
                             ws.reviews[2].update(cx, |r, cx| r.activate(cx));
                         }
                     }
-                    Err(error) => this.error = Some(error.to_string()),
+                    Err(error) => {
+                        this.error = Some(format!("{}: {error}", words(cx).gpui.open_failed))
+                    }
                 }
                 cx.notify();
             });
@@ -782,15 +789,11 @@ impl Shell {
             ws.tools.update(cx, |v, cx| v.collection(win, cx));
         }
     }
-    fn body(&self, cx: &Context<Self>) -> Div {
+    fn body(&self, window: &Window, cx: &Context<Self>) -> Div {
         let w = words(cx);
-        let body = h_flex().min_h_0().flex_1().items_stretch();
-        if self.finding
-            && let Some(ws) = &self.workspace
-        {
-            return body.child(self.find_panel(ws, cx));
-        }
+        let body = h_flex().relative().min_h_0().flex_1().items_stretch();
         if let Some(ws) = &self.workspace {
+            let show_sidebar = self.sidebar_open && window.viewport_size().width >= px(820.);
             let surface = match self.route {
                 Route::Queries => ws.queries.clone().into_any_element(),
                 Route::Estate | Route::Overview | Route::Explore | Route::Regions => {
@@ -802,7 +805,9 @@ impl Shell {
                     .into_any_element(),
                 Route::Settings | Route::Exports => ws.tools.clone().into_any_element(),
             };
-            body.child(h_flex().flex_1().min_w_0().items_stretch().child(surface))
+            body.when(show_sidebar, |b| b.child(self.sidebar(ws, window, cx)))
+                .child(h_flex().flex_1().min_w_0().items_stretch().child(surface))
+                .when(self.finding, |b| b.child(self.find_panel(ws, cx)))
         } else if self.loading.is_some() {
             body.child(empty(
                 &w.desktop.shell.loading_title,
@@ -1007,13 +1012,17 @@ impl Render for Shell {
                         .px_4()
                         .py_2()
                         .gap_2()
+                        .items_center()
                         .bg(p.panel)
+                        .border_b_1()
+                        .border_color(p.line)
                         .text_color(p.danger)
-                        .child(words(cx).gpui.open_failed.clone())
+                        .child(Icon::new(IconName::TriangleAlert).small())
                         .child(div().flex_1().child(error.clone()))
                         .child(
                             Button::new("dismiss-error")
                                 .ghost()
+                                .small()
                                 .label(words(cx).desktop.shell.dismiss.clone())
                                 .on_click(cx.listener(|s, _, _, cx| {
                                     s.error = None;
@@ -1024,21 +1033,30 @@ impl Render for Shell {
             })
             .when_some(self.notice.as_ref(), |v, msg| {
                 v.child(
-                    h_flex().p_2().gap_3().child(msg.clone()).child(
-                        Button::new("close-notice")
-                            .ghost()
-                            .icon(Icon::new(IconName::X))
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.notice = None;
-                                cx.notify();
-                            })),
-                    ),
+                    h_flex()
+                        .px_4()
+                        .py_2()
+                        .gap_2()
+                        .items_center()
+                        .bg(p.panel)
+                        .border_b_1()
+                        .border_color(p.line)
+                        .text_color(p.secondary)
+                        .child(Icon::new(IconName::Info).small())
+                        .child(div().flex_1().child(msg.clone()))
+                        .child(
+                            Button::new("close-notice")
+                                .ghost()
+                                .small()
+                                .icon(Icon::new(IconName::X))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.notice = None;
+                                    cx.notify();
+                                })),
+                        ),
                 )
             })
-            .when_some(self.workspace.as_ref(), |v, ws| {
-                v.child(self.navigation(ws, window, cx))
-            })
-            .child(self.body(cx))
+            .child(self.body(window, cx))
             .child(self.activity.clone())
             .child(self.status(cx))
     }
