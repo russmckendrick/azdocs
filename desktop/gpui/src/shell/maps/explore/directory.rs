@@ -8,6 +8,7 @@ struct DirectoryKey {
     resources: bool,
     pending: bool,
     active: Option<usize>,
+    class: Option<String>,
 }
 
 enum Entry {
@@ -122,6 +123,7 @@ impl Directory {
         graph: &TopologyGraphDto,
         active: Option<usize>,
         needle: &str,
+        class: Option<&str>,
     ) {
         if let Some(ix) = active {
             self.items.push(Entry::Members(ix));
@@ -150,6 +152,11 @@ impl Directory {
             .map(|n| (n.id.as_str(), n.name.as_str()))
             .collect::<BTreeMap<_, _>>();
         for (ix, link) in graph.links.iter().enumerate() {
+            if let Some(family) = class
+                && link.kind_class != family
+            {
+                continue;
+            }
             let a = names
                 .get(link.source_id.as_str())
                 .copied()
@@ -218,6 +225,11 @@ impl Maps {
             query,
             pending: connections && self.pending.is_some(),
             active: if connections { self.active } else { None },
+            class: if connections {
+                self.browser.class.clone()
+            } else {
+                None
+            },
         };
         if self.browser.directory.key.as_ref() == Some(&key)
             && (key.pending || self.browser.directory.restore.is_none())
@@ -238,7 +250,13 @@ impl Maps {
         directory.items.clear();
         if connections {
             if let Some(scene) = &self.scene {
-                directory.links(&self.estate, &scene.graph, self.active, &needle);
+                directory.links(
+                    &self.estate,
+                    &scene.graph,
+                    self.active,
+                    &needle,
+                    self.browser.class.as_deref(),
+                );
             }
         } else if key.resources {
             let estate = &self.estate;

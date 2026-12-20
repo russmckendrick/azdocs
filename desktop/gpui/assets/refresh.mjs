@@ -99,33 +99,3 @@ for (const [source, target] of [
     here(target),
   );
 }
-// Geometry receives the resolved label pack as an argument. Keep the React
-// context and the browser's default label data out of the embedded runtime.
-const geometry = await build({
-  plugins: [
-    {
-      name: "geometry-only",
-      enforce: "pre",
-      load(id) {
-        if (id.endsWith("/src/labels.ts"))
-          return "export const DEFAULT_LABELS = {}; export const labels = () => DEFAULT_LABELS;";
-      },
-    },
-  ],
-  configFile: false,
-  build: {
-    rollupOptions: {
-      external: ["react"],
-      output: { globals: { react: "undefined" } },
-    },
-    lib: {
-      entry: fileURLToPath(here("layout.js")),
-      name: "AzLayout",
-      formats: ["iife"],
-    },
-    write: false,
-    target: "es2022",
-    minify: false,
-  },
-});
-await writeFile(here("layout.bundle.js"), geometry[0].output[0].code);

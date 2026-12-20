@@ -4,6 +4,7 @@ use azdocs::labels::fill as label;
 
 mod connectors;
 mod directory;
+pub(super) mod layout;
 pub(super) mod subscriptions;
 
 pub(super) struct Browser {
@@ -21,6 +22,8 @@ pub(super) struct Browser {
     animate_trace: bool,
     pub(super) hover: Option<usize>,
     pub(super) class: Option<String>,
+    pub(super) inspecting: bool,
+    inspect_tab: crate::record::Tab,
 }
 
 impl Browser {
@@ -49,6 +52,8 @@ impl Browser {
             animate_trace: true,
             hover: None,
             class: None,
+            inspecting: false,
+            inspect_tab: crate::record::Tab::Details,
         }
     }
 }
@@ -614,11 +619,222 @@ impl Maps {
                 })),
         )
     }
+    pub(super) fn hit_test_connector(&mut self, pos: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(scene) = &self.scene else { return };
+        let local = pos - self.origin;
+        let lx = f32::from(local.x);
+        let ly = f32::from(local.y);
+        let cam = self.cam;
+        let mut best: Option<(usize, f32)> = None;
+        for (i, pts) in scene.layout.lines.iter().enumerate() {
+            if let Some(class) = &self.browser.class
+                && scene.graph.links[i].kind_class != *class
+            {
+                continue;
+            }
+            let screen: Vec<Point<Pixels>> = pts.iter().map(|c| cam.point(c.x, c.y)).collect();
+            for seg in screen.windows(2) {
+                let (ax, ay) = (f32::from(seg[0].x), f32::from(seg[0].y));
+                let (bx, by) = (f32::from(seg[1].x), f32::from(seg[1].y));
+                let min_x = ax.min(bx);
+                let max_x = ax.max(bx);
+                let min_y = ay.min(by);
+                let max_y = ay.max(by);
+                let dx = if lx < min_x {
+                    min_x - lx
+                } else if lx > max_x {
+                    lx - max_x
+                } else {
+                    0.
+                };
+                let dy = if ly < min_y {
+                    min_y - ly
+                } else if ly > max_y {
+                    ly - max_y
+                } else {
+                    0.
+                };
+                let dist = dx.hypot(dy);
+                if dist <= 7. && best.is_none_or(|(_, d)| dist < d) {
+                    best = Some((i, dist));
+                }
+            }
+        }
+        if let Some((hit, _)) = best {
+            self.trace(hit, cx);
+        }
+    }
+
+    fn options_menu(&self, cx: &Context<Self>) -> Stateful<Div> {
+        let p = palette(cx);
+        let t = &words(cx).desktop.topology;
+        let motion = self.browser.animate_trace && !cx.reduce_motion();
+        let tool = |id: &'static str, icon, tip: &String| {
+            Button::new(id)
+                .small()
+                .ghost()
+                .w_full()
+                .justify_start()
+                .icon(Icon::new(icon))
+                .tooltip(tip.clone())
+                .accessibility_label(tip.clone())
+        };
+        let owner = self.owner.clone();
+        v_flex()
+            .id("view-options-popover")
+            .gap_1()
+            .absolute()
+            .right_3()
+            .top_2()
+            .bg(p.panel)
+            .border_1()
+            .border_color(p.border)
+            .shadow_md()
+            .p_2()
+            .rounded_lg()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(
+                tool(
+                    "mini",
+                    IconName::Map,
+                    if self.browser.overview {
+                        &t.tools.hide_map
+                    } else {
+                        &t.tools.show_map
+                    },
+                )
+                .label(if self.browser.overview {
+                    t.tools.hide_map.clone()
+                } else {
+                    t.tools.show_map.clone()
+                })
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.browser.overview ^= true;
+                    cx.notify()
+                })),
+            )
+            .child(
+                tool(
+                    "play-trace",
+                    if motion {
+                        IconName::Pause
+                    } else {
+                        IconName::Play
+                    },
+                    if cx.reduce_motion() {
+                        &t.tools.motion_reduced
+                    } else if motion {
+                        &t.tools.motion_pause
+                    } else {
+                        &t.tools.motion_play
+                    },
+                )
+                .label(if motion {
+                    t.tools.motion_pause.clone()
+                } else {
+                    t.tools.motion_play.clone()
+                })
+                .on_click(cx.listener(|s, _, _, cx| {
+                    if !cx.reduce_motion() {
+                        s.browser.animate_trace ^= true;
+                        cx.notify()
+                    }
+                })),
+            )
+            .child(
+                tool("map-help", IconName::CircleQuestionMark, &t.tools.help_body)
+                    .label(words(cx).desktop.settings.shortcuts.clone())
+                    .on_click(move |_, win, cx| {
+                        let _ = owner.update(cx, |s, cx| s.show(Route::Settings, win, cx));
+                    }),
+            )
+    }
+
+    fn inline_inspector(&self, ix: usize, cx: &Context<Self>) -> Div {
+        let p = palette(cx);
+        let e = &self.estate;
+        let row = &e.rows[ix];
+        let owner = self.owner.clone();
+        v_flex()
+            .w(rems(22.))
+            .min_w(px(280.))
+            .flex_none()
+            .bg(p.panel)
+            .border_l_1()
+            .border_color(p.border)
+            .child(
+                h_flex()
+                    .flex_none()
+                    .px_4()
+                    .h_12()
+                    .justify_between()
+                    .items_center()
+                    .gap_2()
+                    .border_b_1()
+                    .border_color(p.line)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_base()
+                            .child(row.resource.name.clone()),
+                    )
+                    .child(
+                        Button::new("close-map-inspector")
+                            .ghost()
+                            .small()
+                            .icon(Icon::new(IconName::X))
+                            .accessibility_label(words(cx).desktop.shell.dismiss.clone())
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.browser.inspecting = false;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .id(("map-inspector-body", ix))
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .child(
+                        v_flex()
+                            .p_4()
+                            .gap_3()
+                            .child(crate::record::identity(
+                                e,
+                                ix,
+                                &self.browser.icons[&row.resource.azure_type],
+                                cx,
+                            ))
+                            .child(crate::record::tabs(
+                                self.browser.inspect_tab,
+                                None,
+                                cx,
+                                cx.processor(|s, tab, _, cx| {
+                                    s.browser.inspect_tab = tab;
+                                    cx.notify();
+                                }),
+                            ))
+                            .child(crate::record::body(
+                                e,
+                                ix,
+                                self.browser.inspect_tab,
+                                cx,
+                                move |jump, win, cx| {
+                                    let _ = owner.update(cx, |s, cx| s.jump(jump, win, cx));
+                                },
+                            )),
+                    ),
+            )
+    }
+
     fn toolbar(&self, cx: &Context<Self>) -> Div {
         let t = &words(cx).desktop.topology;
         let p = palette(cx);
         let g = &words(cx).gpui;
-        let motion = self.browser.animate_trace && !cx.reduce_motion();
         let scene_is_overview =
             matches!(self.request.mode, TopologyMode::Estate { .. }) && self.linked.open.is_empty();
         let tool = |id: &'static str, icon, text: &String| {
@@ -629,7 +845,7 @@ impl Maps {
                 .accessibility_label(text.clone())
                 .tooltip(text.clone())
         };
-        let mut controls = h_flex()
+        h_flex()
             .absolute()
             .bottom_3()
             .left(px(((self.view.0
@@ -685,73 +901,7 @@ impl Maps {
             .child(
                 tool("zoom-in", IconName::Plus, &t.tools.zoom_in_tip)
                     .on_click(cx.listener(|s, _, _, cx| s.zoom(1.25, cx))),
-            );
-        if self.browser.options {
-            let options = v_flex()
-                .gap_1()
-                .absolute()
-                .right_2()
-                .bottom_12()
-                .bg(p.panel)
-                .border_1()
-                .border_color(p.border)
-                .p_2()
-                .rounded_lg()
-                .child(
-                    tool(
-                        "mini",
-                        IconName::Map,
-                        if self.browser.overview {
-                            &t.tools.hide_map
-                        } else {
-                            &t.tools.show_map
-                        },
-                    )
-                    .label(if self.browser.overview {
-                        t.tools.hide_map.clone()
-                    } else {
-                        t.tools.show_map.clone()
-                    })
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.browser.overview ^= true;
-                        cx.notify()
-                    })),
-                )
-                .child(
-                    tool(
-                        "play-trace",
-                        if motion {
-                            IconName::Pause
-                        } else {
-                            IconName::Play
-                        },
-                        if cx.reduce_motion() {
-                            &t.tools.motion_reduced
-                        } else if motion {
-                            &t.tools.motion_pause
-                        } else {
-                            &t.tools.motion_play
-                        },
-                    )
-                    .label(if motion {
-                        t.tools.motion_pause.clone()
-                    } else {
-                        t.tools.motion_play.clone()
-                    })
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        if !cx.reduce_motion() {
-                            s.browser.animate_trace ^= true;
-                            cx.notify()
-                        }
-                    })),
-                )
-                .child(
-                    tool("map-help", IconName::CircleQuestionMark, &t.tools.help_body)
-                        .label(words(cx).desktop.settings.shortcuts.clone()),
-                );
-            controls = controls.child(options);
-        }
-        controls
+            )
     }
     fn overview_map(&self, scene: &Scene, cam: Camera, cx: &Context<Self>) -> Stateful<Div> {
         let p = palette(cx);
@@ -832,9 +982,6 @@ impl Maps {
     }
     pub(in crate::shell) fn tree_open(&self) -> bool {
         !self.browser.hidden
-    }
-    pub(in crate::shell) fn has_matches(&self) -> bool {
-        self.linked.filtered.is_some()
     }
     pub(in crate::shell) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.browser.hidden ^= true;
@@ -1042,27 +1189,10 @@ impl Maps {
             } else {
                 0.83
             });
-            let points = pts.map(|p| cam.point(p.x, p.y));
+            let points: Vec<Point<Pixels>> = pts.iter().map(|p| cam.point(p.x, p.y)).collect();
             lines.push(connectors::Connector { points, color, hot });
-            for (j, seg) in points.windows(2).enumerate() {
-                let (a, b) = (seg[0], seg[1]);
-                if a == b {
-                    continue;
-                }
-                stage = stage.child(
-                    div()
-                        .id(("segment", i * 3 + j))
-                        .absolute()
-                        .left(a.x.min(b.x) - px(5.))
-                        .top(a.y.min(b.y) - px(5.))
-                        .w((a.x - b.x).abs() + px(10.))
-                        .h((a.y - b.y).abs() + px(10.))
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |s, _, _, cx| s.trace(i, cx))),
-                );
-            }
             if hot && self.browser.animate_trace && !cx.reduce_motion() && !cfg!(test) {
-                let path = *pts;
+                let path = pts.clone();
                 labels.push(
                     div()
                         .absolute()
@@ -1073,11 +1203,12 @@ impl Maps {
                             ("trace-motion", i),
                             Animation::new(std::time::Duration::from_millis(1750)).repeat(),
                             move |v, t| {
-                                let lengths = path
+                                let lengths: Vec<f32> = path
                                     .windows(2)
-                                    .map(|l| (l[1].x - l[0].x).abs() + (l[1].y - l[0].y).abs());
-                                let mut at = t * lengths.clone().sum::<f32>();
-                                for (seg, length) in path.windows(2).zip(lengths) {
+                                    .map(|l| (l[1].x - l[0].x).abs() + (l[1].y - l[0].y).abs())
+                                    .collect();
+                                let mut at = t * lengths.iter().sum::<f32>();
+                                for (seg, &length) in path.windows(2).zip(&lengths) {
                                     if at <= length && length > 0. {
                                         let u = at / length;
                                         let pt = cam.point(
@@ -1094,15 +1225,21 @@ impl Maps {
                         .into_any_element(),
                 );
             }
-            if hot {
+            if hot && pts.len() >= 2 {
                 // At overview scale a plate can cover both endpoints. Keep
                 // the trace readable beside the camera controls instead.
-                let span = (pts[0].x - pts[3].x).abs() * cam.z;
+                let first = pts[0];
+                let last = *pts.last().expect("pts has >= 2");
+                let span = (first.x - last.x).abs() * cam.z;
                 if span < 140. || cam.z < 0.7 {
                     short_labels.insert(&l.label, color);
                     continue;
                 }
-                let at = cam.point((pts[1].x + pts[2].x) / 2., (pts[1].y + pts[2].y) / 2.);
+                let mid = pts.len() / 2;
+                let at = cam.point(
+                    (pts[mid - 1].x + pts[mid].x) / 2.,
+                    (pts[mid - 1].y + pts[mid].y) / 2.,
+                );
                 labels.push(
                     div()
                         .absolute()
@@ -1144,8 +1281,20 @@ impl Maps {
                 continue;
             };
             let pt = cam.point(tile.x, tile.y);
+            let w_px = tile.w * cam.z;
+            let h_px = tile.h * cam.z;
             let current = active == Some(i);
             let near = peers.contains(n.id.as_str());
+            let margin = 120.;
+            if !current
+                && !near
+                && (f32::from(pt.x) + w_px < -margin
+                    || f32::from(pt.y) + h_px < -margin
+                    || f32::from(pt.x) > self.view.0 + margin
+                    || f32::from(pt.y) > self.view.1 + margin)
+            {
+                continue;
+            }
             let service = matches!(n.kind.as_str(), "resource" | "external");
             let border = if current || near {
                 p.accent
@@ -1155,16 +1304,33 @@ impl Maps {
                 p.node_border
             };
             let links = attached.get(n.id.as_str()).copied().unwrap_or_default();
+            let node_tip = {
+                let mut parts = vec![n.name.clone()];
+                if !n.subtitle.is_empty() {
+                    parts.push(n.subtitle.clone());
+                }
+                if n.finding_count > 0 {
+                    parts.push(format!(
+                        "{} {}",
+                        n.finding_count,
+                        words(cx).common.plurals.finding.pick(n.finding_count)
+                    ));
+                }
+                parts.join(" · ")
+            };
             let block = v_flex()
                 .id(("node", i))
                 .test_support()
                 .role(Role::Button)
                 .aria_label(n.name.clone())
+                .tooltip(move |win, cx| {
+                    gpui_kit::component::tooltip::Tooltip::new(node_tip.clone()).build(win, cx)
+                })
                 .absolute()
                 .left(pt.x)
                 .top(pt.y)
-                .w(px(tile.w * cam.z))
-                .h(px(tile.h * cam.z))
+                .w(px(w_px))
+                .h(px(h_px))
                 .items_center()
                 .cursor_pointer()
                 .when(!service, |v| {
@@ -1245,8 +1411,12 @@ impl Maps {
                         div()
                             .w_full()
                             .mt_1()
+                            .px_1()
                             .text_center()
-                            .truncate()
+                            .whitespace_normal()
+                            .line_height(rems(0.95))
+                            .max_h(rems(2.))
+                            .overflow_hidden()
                             .text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(n.name.clone()),
@@ -1273,13 +1443,47 @@ impl Maps {
                 }))
                 .on_click(cx.listener(move |s, _, w, cx| s.node(i, true, w, cx)));
             stage = stage.child(block);
+            if n.finding_count > 0 && service && cam.z > 0.55 {
+                let sev_color = n
+                    .resource_id
+                    .as_deref()
+                    .and_then(|id| self.estate.row_index(id))
+                    .and_then(|rix| {
+                        self.estate.rows[rix]
+                            .issues
+                            .iter()
+                            .map(|&fi| self.estate.findings[fi].severity)
+                            .min()
+                    })
+                    .map(|s| severity_color(s.as_str(), cx))
+                    .unwrap_or(p.warning);
+                labels.push(
+                    h_flex()
+                        .id(("finding-badge", i))
+                        .absolute()
+                        .left(pt.x + px((tile.w / 2. - 54.) * cam.z))
+                        .top(pt.y - px(6.))
+                        .px_1()
+                        .gap_0p5()
+                        .rounded_md()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(sev_color)
+                        .border_1()
+                        .border_color(sev_color.opacity(0.4))
+                        .bg(p.node)
+                        .child(Icon::new(IconName::TriangleAlert).small())
+                        .child(n.finding_count.to_string())
+                        .into_any_element(),
+                );
+            }
             if links > 0 && service && cam.z > 0.7 && n.resource_id.is_some() {
                 labels.push(
                     h_flex()
                         .id(("reach", i))
                         .absolute()
-                        .left(pt.x + px((tile.w / 2. + 19.) * cam.z))
-                        .top(pt.y - px(5.))
+                        .left(pt.x + px((tile.w / 2. + 24.) * cam.z))
+                        .top(pt.y - px(6.))
                         .px_1()
                         .gap_1()
                         .rounded_md()
@@ -1324,6 +1528,7 @@ impl Maps {
             .when(self.browser.overview, |v| {
                 v.child(self.overview_map(scene, cam, cx))
             })
+            .when(self.browser.options, |v| v.child(self.options_menu(cx)))
             .child(self.toolbar(cx));
         let c = &g.counts;
         // Singleton group tiles show their own name and open directly.
@@ -1339,17 +1544,26 @@ impl Maps {
             .map(|l| l.group_count)
             .sum();
         let tiles = c.aggregated.saturating_sub(collapsed + named);
-        let mut rail = h_flex()
-            .flex_wrap()
-            .px_3()
-            .py_1()
-            .gap_2()
-            .bg(p.panel)
-            .border_t_1()
-            .border_color(p.border)
-            .text_xs()
-            .text_color(p.secondary)
-            .child(label(
+        let mut details_parts = vec![format!(
+            "{} {}",
+            g.links.len(),
+            t.connector.pick(g.links.len())
+        )];
+        for (key, n) in [
+            ("folded", c.folded),
+            ("collapsed", collapsed),
+            ("tiles", tiles),
+            ("external", c.external),
+            ("hidden", c.hidden_by_filter),
+        ] {
+            if n > 0 {
+                details_parts.push(format!("{n} {}", t.counts[key]));
+            }
+        }
+        let breakdown_tip = details_parts.join(" · ");
+        let summary_text = format!(
+            "{} · {} {}",
+            label(
                 &t.drawn_caption,
                 &[
                     ("drawn", &(c.drawn + named)),
@@ -1363,39 +1577,43 @@ impl Maps {
                         },
                     ),
                 ],
-            ));
-        for (key, n) in [
-            ("folded", c.folded),
-            ("collapsed", collapsed),
-            ("tiles", tiles),
-            ("external", c.external),
-            ("hidden", c.hidden_by_filter),
-        ] {
-            if n > 0 {
-                rail = rail.child(format!("· {n} {}", t.counts[key]))
-            }
-        }
-        rail = rail
-            .child(format!(
-                "· {} {} · {} {}",
-                c.total_links,
-                t.relationship.pick(c.total_links),
-                g.links.len(),
-                t.connector.pick(g.links.len())
-            ))
+            ),
+            c.total_links,
+            t.relationship.pick(c.total_links),
+        );
+        let mut rail = h_flex()
+            .flex_wrap()
+            .px_3()
+            .py_1()
+            .gap_2()
+            .items_center()
+            .bg(p.panel)
+            .border_t_1()
+            .border_color(p.border)
+            .text_xs()
+            .text_color(p.secondary)
+            .child(
+                div()
+                    .id("map-accounting-summary")
+                    .tooltip(move |win, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(breakdown_tip.clone())
+                            .build(win, cx)
+                    })
+                    .child(summary_text),
+            )
             .child(div().flex_1());
         for (i, family) in g.kind_classes.iter().enumerate() {
             let key = family.class.clone();
+            let active_class = self.browser.class.as_ref() == Some(&key);
             rail = rail.child(
                 h_flex()
                     .id(("family", i))
                     .cursor_pointer()
                     .gap_1()
-                    .p_1()
+                    .px_1p5()
+                    .py_0p5()
                     .rounded_md()
-                    .when(self.browser.class.as_ref() == Some(&key), |v| {
-                        v.bg(p.selected)
-                    })
+                    .when(active_class, |v| v.bg(p.selected).text_color(p.accent))
                     .child(div().w_3().h(px(2.)).bg(kind_color(p, &key)))
                     .child(format!("{} {}", t.kind_classes[&key], family.count))
                     .on_click(cx.listener(move |s, _, _, cx| {
@@ -1405,6 +1623,19 @@ impl Maps {
                             s.browser.class = Some(key.clone())
                         }
                         cx.notify()
+                    })),
+            );
+        }
+        if self.browser.class.is_some() {
+            rail = rail.child(
+                Button::new("clear-family")
+                    .ghost()
+                    .xsmall()
+                    .icon(Icon::new(IconName::X))
+                    .accessibility_label(words(cx).gpui.clear_filters.clone())
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.browser.class = None;
+                        cx.notify();
                     })),
             );
         }
@@ -1430,11 +1661,24 @@ impl Maps {
                     t.relationship.pick(c.total_links)
                 ));
         }
-        main.child(stage)
+        let body = main
+            .child(stage)
             .child(rail)
             .when(self.linked.row.is_some(), |v| {
                 v.child(self.selection_panel(self.view.0, cx))
-            })
+            });
+        if self.browser.inspecting
+            && let Some(ix) = self.linked.row
+        {
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .items_stretch()
+                .child(body)
+                .child(self.inline_inspector(ix, cx))
+        } else {
+            body
+        }
     }
 }
 

@@ -245,13 +245,12 @@ impl Maps {
         } else {
             0
         };
-        for (i, (peer, link)) in row
+        let peers: Vec<_> = row
             .links
             .iter()
             .filter_map(|l| self.estate.row_index(&l.peer).map(|j| (j, l)))
-            .take(limit)
-            .enumerate()
-        {
+            .collect();
+        for (i, &(peer, link)) in peers.iter().take(limit).enumerate() {
             let r = &self.estate.rows[peer];
             let edge = azdocs::labels::edge_label(link.kind, w);
             dock = dock.child(
@@ -270,6 +269,12 @@ impl Maps {
                     .on_click(cx.listener(move |s, _, _, cx| s.select_linked(peer, cx))),
             );
         }
+        if peers.len() > limit {
+            dock = dock.child(caption(
+                &azdocs::labels::fill(&w.gpui.tag_overflow, &[("count", &(peers.len() - limit))]),
+                cx,
+            ));
+        }
         let owner = self.owner.clone();
         dock.child(
             Button::new("linked-focus")
@@ -280,8 +285,20 @@ impl Maps {
                 })),
         )
         .child(
+            choice("linked-drawer", self.browser.inspecting, cx)
+                .small()
+                .toggled(self.browser.inspecting)
+                .icon(Icon::new(IconName::PanelRight))
+                .when(width > 980., |v| v.label(names.review_details.clone()))
+                .tooltip(names.review_details.clone())
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.browser.inspecting ^= true;
+                    cx.notify();
+                })),
+        )
+        .child(
             Button::new("linked-inspect")
-                .icon(Icon::new(IconName::PanelRightOpen))
+                .icon(Icon::new(IconName::ArrowUpRight))
                 .when(width > 920., |v| v.label(names.estate_inspect.clone()))
                 .tooltip(names.estate_inspect.clone())
                 .on_click(move |_, win, cx| {

@@ -260,29 +260,34 @@ impl Maps {
             .gap_3()
             .child(tenant)
             .child(self.metrics(b, cx))
-            .child(
-                row()
-                    .child(trend.unwrap_or_else(map))
-                    .child(self.severity(b, wide, cx)),
-            )
             .when(!self.estate.findings.is_empty(), |v| {
                 v.child(self.priority(b, wide, cx))
             })
             .child(
                 row()
-                    .child(if has_baseline {
-                        self.deltas(cx)
-                    } else {
-                        self.composition(b, cx)
-                    })
-                    .child(self.coverage(b, cx))
-                    .child(self.group_summary(b, cx)),
+                    .child(trend.unwrap_or_else(map))
+                    .child(self.severity(b, wide, cx)),
+            )
+            .child(
+                row()
+                    .flex_wrap()
+                    .child(
+                        if has_baseline {
+                            self.deltas(cx)
+                        } else {
+                            self.composition(b, cx)
+                        }
+                        .min_w(rems(20.)),
+                    )
+                    .child(self.coverage(b, cx).min_w(rems(20.)))
+                    .child(self.group_summary(b, cx).min_w(rems(20.))),
             )
             .when(has_baseline, |v| {
                 v.child(
                     row()
-                        .child(self.composition(b, cx))
-                        .when(has_trend, |v| v.child(map())),
+                        .flex_wrap()
+                        .child(self.composition(b, cx).min_w(rems(22.)))
+                        .when(has_trend, |v| v.child(map().min_w(rems(22.)))),
                 )
             });
         v_flex().flex_1().min_w_0().min_h_0().bg(p.canvas).child(
@@ -316,7 +321,18 @@ impl Maps {
             .w(relative(if wide { 0.29 } else { 0.25 }))
             .min_w_0()
             .gap_1()
-            .child(caption(&w.gpui.priority_review, cx))
+            .child(
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .gap_2()
+                    .child(caption(&w.gpui.priority_review, cx))
+                    .child(
+                        link("priority-review-all", cx)
+                            .label(o.review_all.clone())
+                            .on_click(self.finding_action(None)),
+                    ),
+            )
             .child(
                 div()
                     .text_sm()
@@ -325,7 +341,27 @@ impl Maps {
             )
             .child(quiet(summary, p));
         let mut features = h_flex().flex_1().min_w_0().gap_2();
-        for (ix, f) in e.findings.iter().take(2).enumerate() {
+        let mut seen_checks = std::collections::HashSet::new();
+        let mut picked: Vec<(usize, &azdocs::model::Finding)> = Vec::new();
+        for (ix, f) in e.findings.iter().enumerate() {
+            if seen_checks.insert(f.query_name.as_str()) {
+                picked.push((ix, f));
+                if picked.len() == 2 {
+                    break;
+                }
+            }
+        }
+        if picked.len() < 2 {
+            for (ix, f) in e.findings.iter().enumerate() {
+                if !picked.iter().any(|(p_ix, _)| *p_ix == ix) {
+                    picked.push((ix, f));
+                    if picked.len() == 2 {
+                        break;
+                    }
+                }
+            }
+        }
+        for (ix, f) in picked {
             let row = resource(e, f).map(|i| &e.rows[i]);
             let meta = row.map_or_else(
                 || {
@@ -793,10 +829,7 @@ impl Maps {
         let mut col = panel(p).child(heading(
             &o.resource_groups,
             link("brief-groups", cx)
-                .label(fill(
-                    &words(cx).gpui.brief_groups,
-                    &[("count", &e.groups.len())],
-                ))
+                .label(words(cx).gpui.connections.clone())
                 .tooltip(words(cx).desktop.topology.map_view.clone())
                 .on_click(self.relationships_action()),
         ));

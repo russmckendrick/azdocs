@@ -44,27 +44,25 @@ impl Maps {
         let oldest = &history[*oldest];
         let latest = &history[*latest];
         // A date can repeat, including the minute. Use the snapshot id as the scale key.
-        let data = points.iter().rev().map(|&ix| {
-            let o = &history[ix];
-            (
-                SharedString::from(o.id.clone()),
-                o.resources,
-                o.findings,
-                SharedString::from(o.date.clone()),
-            )
-        });
-        let maximum = points
+        let data: Vec<_> = points
             .iter()
+            .rev()
             .map(|&ix| {
                 let o = &history[ix];
-                o.resources.max(o.findings)
+                (
+                    SharedString::from(o.id.clone()),
+                    o.resources,
+                    o.findings,
+                    SharedString::from(o.date.clone()),
+                )
             })
-            .max()
-            .unwrap_or_default();
-        // Keep the axis on whole counts, including a history consisting entirely of zeros.
-        let step = maximum / 3 + 1;
-        let graph = AreaChart::new(data)
-            .id("snapshot-series")
+            .collect();
+        let max_resources = data.iter().map(|o| o.1).max().unwrap_or_default();
+        let res_step = max_resources / 3 + 1;
+        let max_findings = data.iter().map(|o| o.2).max().unwrap_or_default();
+        let find_step = max_findings / 2 + 1;
+        let resources_graph = AreaChart::new(data.clone())
+            .id("snapshot-series-resources")
             .x(|o| o.0.clone())
             .x_axis(false)
             .tooltip_title(|o| o.3.clone())
@@ -72,16 +70,27 @@ impl Maps {
             .linear()
             .name(d.overview.resources.clone())
             .stroke(p.accent)
-            .fill(p.accent.opacity(0.13))
+            .fill(p.accent.opacity(0.14))
+            .y_axis(true)
+            .y_domain(0., res_step as f64 * 3.)
+            .y_padding(0., 0.)
+            .y_tick_count(4)
+            .y_tick_format(|v| format!("{v:.0}"))
+            .appear(!cx.reduce_motion());
+        let findings_graph = AreaChart::new(data)
+            .id("snapshot-series-findings")
+            .x(|o| o.0.clone())
+            .x_axis(false)
+            .tooltip_title(|o| o.3.clone())
             .y(|o| o.2 as f64)
             .linear()
             .name(d.nav.findings.clone())
             .stroke(p.governance)
-            .fill(p.governance.opacity(0.12))
+            .fill(p.governance.opacity(0.14))
             .y_axis(true)
-            .y_domain(0., step as f64 * 3.)
+            .y_domain(0., find_step as f64 * 2.)
             .y_padding(0., 0.)
-            .y_tick_count(4)
+            .y_tick_count(3)
             .y_tick_format(|v| format!("{v:.0}"))
             .appear(!cx.reduce_motion());
         let series = |name: &str, color, n: u64| {
@@ -101,14 +110,29 @@ impl Maps {
                 h_flex()
                     .gap_3()
                     .child(series(&d.overview.resources, p.accent, latest.resources))
-                    .child(series(&d.nav.findings, p.governance, latest.findings))
                     .child(div().flex_1())
                     .child(quiet(
                         fill(&w.gpui.recent_trend, &[("count", &points.len())]),
                         p,
                     )),
             )
-            .child(div().id("dashboard-trend").h(rems(7.)).child(graph))
+            .child(
+                div()
+                    .id("dashboard-trend")
+                    .h(rems(3.75))
+                    .child(resources_graph),
+            )
+            .child(
+                h_flex()
+                    .gap_3()
+                    .child(series(&d.nav.findings, p.governance, latest.findings)),
+            )
+            .child(
+                div()
+                    .id("dashboard-trend-findings")
+                    .h(rems(2.))
+                    .child(findings_graph),
+            )
             .child(
                 h_flex()
                     .justify_between()
@@ -200,6 +224,7 @@ impl Maps {
         let mut types = panel(p).gap_1().child(heading(
             &w.gpui.common_types,
             link("browse-types", cx)
+                .label(w.desktop.overview.dashboard.all_types.clone())
                 .tooltip(w.desktop.overview.dashboard.all_types.clone())
                 .accessibility_label(w.desktop.overview.dashboard.all_types.clone())
                 .on_click(move |_, win, cx| {
