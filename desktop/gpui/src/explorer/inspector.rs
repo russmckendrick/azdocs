@@ -153,7 +153,46 @@ impl Explorer {
         if total == 0 {
             return empty(&w.desktop.estate.empty_title, "", cx);
         }
+        let scope_portal = match self.model.filters.scope {
+            Scope::All => None,
+            Scope::Subscription(ix) => self.model.estate.subscriptions.get(ix).and_then(|sub| {
+                record::azure_portal_url(
+                    &self.model.estate.snapshot().tenant,
+                    &format!("/subscriptions/{}", sub.id),
+                )
+            }),
+            Scope::Group(ix) => self.model.estate.groups.get(ix).and_then(|group| {
+                if group.name == w.common.subscription_scope {
+                    record::azure_portal_url(
+                        &self.model.estate.snapshot().tenant,
+                        &format!("/subscriptions/{}", group.subscription),
+                    )
+                } else {
+                    record::azure_portal_url(
+                        &self.model.estate.snapshot().tenant,
+                        &format!(
+                            "/subscriptions/{}/resourceGroups/{}",
+                            group.subscription, group.name
+                        ),
+                    )
+                }
+            }),
+        };
+        let portal_label = w.gpui.open_in_portal.clone();
         v_flex()
+            .when_some(scope_portal, |v, url| {
+                v.child(
+                    div().px_4().pt_3().child(
+                        Button::new("open-scope-portal")
+                            .ghost()
+                            .small()
+                            .icon(Icon::new(IconName::ExternalLink))
+                            .label(portal_label.clone())
+                            .tooltip(format!("{portal_label} · {url}"))
+                            .on_click(move |_, _, cx| cx.open_url(&url)),
+                    ),
+                )
+            })
             .child(
                 v_flex()
                     .p_4()

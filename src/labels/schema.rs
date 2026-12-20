@@ -47,6 +47,7 @@ pub struct GpuiLabels {
     pub reference_name: String,
     pub inactive_credential: String,
     pub open_latest: String,
+    pub open_in_portal: String,
     pub operations: String,
 
     pub export_extensions: std::collections::BTreeMap<String, String>,

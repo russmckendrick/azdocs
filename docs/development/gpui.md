@@ -129,7 +129,10 @@ default azdocs configuration.
 Select a finding to read its structured evidence. **Raw JSON** expands
 the original detail. Switch to **Connections** and choose **Show on map**.
 Back returns to the same finding, filters and inspector tab. Select
-**Details** to review the resource, copy fields or follow another finding.
+**Details** to review the resource, copy fields, open the resource directly
+in the Azure Portal (tenant-scoped `#@<tenant>/resource<arm-id>` link, also
+available for scoped subscriptions and resource groups in the breakdown
+inspector) or follow another finding.
 
 Group by check to see repeated checks and the number of distinct affected
 resources. Group by resource to review its occurrences together. Choose
