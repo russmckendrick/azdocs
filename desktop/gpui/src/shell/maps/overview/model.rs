@@ -1,6 +1,7 @@
 //! Snapshot-wide review. Keep the comparison off the UI thread.
 use super::*;
 use azdocs::{labels::Labels, model::Finding, store::Store};
+use std::collections::HashSet;
 
 #[derive(Default)]
 pub(in crate::shell::maps) struct State {
@@ -86,13 +87,36 @@ impl Comparison {
     }
 }
 
-// Bound chart work per frame even when the store contains years of snapshots.
-const HISTORY_LIMIT: usize = 24;
+/// How many rows a list on the Overview shows before it leaves the rest to the
+/// view it links to.
+pub(super) const TOP: usize = 3;
+
+pub(super) struct Check {
+    /// Its first finding, for the severity and the name.
+    pub(super) finding: usize,
+    pub(super) count: usize,
+}
+
+pub(super) struct Share {
+    pub(super) subscription: usize,
+    pub(super) resources: usize,
+    pub(super) findings: usize,
+    pub(super) tagged: usize,
+}
 
 pub(super) struct Summary {
+    /// Up to two findings to look at first, of different checks if it can be.
+    pub(super) priority: Vec<usize>,
+    /// Every failing check, worst and then most frequent first.
+    pub(super) checks: Vec<Check>,
+    /// Resources and how many relationships each has.
+    pub(super) busiest: Vec<(usize, usize)>,
+    /// Empty when there is only one, which the totals already describe.
+    pub(super) shares: Vec<Share>,
     pub(super) has_baseline: bool,
-    pub(super) trend: Vec<usize>,
+    /// The most common types, and how many there are in all.
     pub(super) types: Vec<(usize, usize)>,
+    pub(super) kinds: usize,
     pub(super) successful: usize,
     pub(super) note: String,
     pub(super) severity: [usize; 4],
@@ -108,6 +132,70 @@ pub(super) struct Summary {
 
 pub(super) fn resource(e: &Estate, f: &Finding) -> Option<usize> {
     e.row_index(f.resource_id.as_deref()?)
+}
+
+fn checks(e: &Estate) -> Vec<Check> {
+    let mut found = BTreeMap::new();
+    for (ix, f) in e.findings.iter().enumerate() {
+        let check = found.entry(f.query_name.as_str()).or_insert(Check {
+            finding: ix,
+            count: 0,
+        });
+        check.count += 1;
+        if f.severity < e.findings[check.finding].severity {
+            check.finding = ix
+        }
+    }
+    let mut checks: Vec<_> = found.into_values().collect();
+    checks.sort_by_key(|c| (e.findings[c.finding].severity, std::cmp::Reverse(c.count)));
+    checks
+}
+
+fn priority(e: &Estate) -> Vec<usize> {
+    let mut seen = HashSet::new();
+    let (mut first, repeats): (Vec<_>, Vec<_>) =
+        (0..e.findings.len()).partition(|&ix| seen.insert(e.findings[ix].query_name.as_str()));
+    first.extend(repeats);
+    first.truncate(2);
+    first
+}
+
+fn shares(e: &Estate) -> Vec<Share> {
+    if e.subscriptions.len() < 2 {
+        return vec![];
+    }
+    let mut shares: Vec<_> = (0..e.subscriptions.len())
+        .map(|subscription| {
+            let id = &e.subscriptions[subscription].id;
+            let mut share = Share {
+                subscription,
+                resources: 0,
+                findings: 0,
+                tagged: 0,
+            };
+            for r in e
+                .rows
+                .iter()
+                .filter(|r| e.groups[r.group].subscription == *id)
+            {
+                share.resources += 1;
+                share.tagged += usize::from(r.tagged());
+            }
+            share.findings = e
+                .findings
+                .iter()
+                .filter_map(|f| f.resource_id.as_deref())
+                .filter(|id| e.in_subscription(id, subscription))
+                .count();
+            share
+        })
+        .collect();
+    shares.sort_by_key(|s| {
+        let sub = &e.subscriptions[s.subscription];
+        (std::cmp::Reverse(s.resources), &sub.name, &sub.id)
+    });
+    shares.truncate(TOP);
+    shares
 }
 
 fn headline(e: &Estate, w: &Labels, counts: [usize; 4]) -> (String, String) {
@@ -154,16 +242,7 @@ impl Summary {
             let g = &e.groups[ix];
             (std::cmp::Reverse(g.members.len()), &g.name, &g.id)
         });
-        groups.truncate(3);
-        let trend = e
-            .history
-            .iter()
-            .enumerate()
-            .skip_while(|(_, o)| o.id != e.snapshot().id)
-            .filter(|(_, o)| o.status == "complete")
-            .take(HISTORY_LIMIT)
-            .map(|(ix, _)| ix)
-            .collect::<Vec<_>>();
+        groups.truncate(TOP);
         let mut kinds = BTreeMap::new();
         let mut gaps = Vec::new();
         let mut partial_gaps = false;
@@ -185,7 +264,20 @@ impl Summary {
         }
         let mut types: Vec<_> = kinds.into_values().collect();
         types.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
+        let kinds = types.len();
         types.truncate(5);
+        let mut busiest: Vec<_> = e
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| !r.links.is_empty())
+            .map(|(ix, r)| (ix, r.links.len()))
+            .collect();
+        busiest.sort_by_key(|&(ix, n)| {
+            let r = &e.rows[ix].resource;
+            (std::cmp::Reverse(n), &r.name, &r.id)
+        });
+        busiest.truncate(TOP);
         let note = e
             .history
             .iter()
@@ -193,10 +285,14 @@ impl Summary {
             .and_then(|v| v.notes.clone())
             .unwrap_or_default();
         Self {
+            priority: priority(e),
+            checks: checks(e),
+            busiest,
+            shares: shares(e),
             note,
             has_baseline: Comparison::baseline(e).is_some(),
-            trend,
             types,
+            kinds,
             successful: e.runs.iter().filter(|r| r.error.is_none()).count(),
             severity,
             affected,

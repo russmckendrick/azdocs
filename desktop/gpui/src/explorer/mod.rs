@@ -283,17 +283,16 @@ impl Explorer {
         .filter(|v| *v)
         .count();
         let buttons = [
-            (Signal::All, &w.all, p.accent),
+            (Signal::All, &w.all, p.resources),
             (Signal::Issues, &w.with_findings, p.warning),
-            (Signal::Linked, &w.linked, p.governance),
-            (Signal::Untagged, &w.untagged, p.secondary),
+            (Signal::Linked, &w.linked, p.findings),
+            (Signal::Untagged, &w.untagged, p.neutral),
         ];
         v_flex()
             .flex_none()
-            .gap_2()
+            .gap_2p5()
             .px_4()
             .py_3()
-            .bg(p.panel)
             .child(
                 h_flex()
                     .gap_3()
@@ -363,6 +362,7 @@ impl Explorer {
                                 "local-search",
                                 &self.local,
                                 &words(cx).gpui.filter_rows,
+                                cx,
                             )),
                     )
                     .when(!m.selection.rows.is_empty(), |row| {
@@ -437,7 +437,6 @@ impl Explorer {
                     }))
                     .child(
                         choice("filters", self.filters_open || active > 0, cx)
-                            .small()
                             .icon(Icon::new(IconName::Funnel))
                             .toggled(self.filters_open)
                             .tooltip(words(cx).gpui.filters.clone())
@@ -450,7 +449,7 @@ impl Explorer {
                                 } else {
                                     IconName::ChevronDown
                                 })
-                                .small(),
+                                .size(px(12.)),
                             )
                             .on_click(cx.listener(|s, _, _, cx| {
                                 s.filters_open = !s.filters_open;
@@ -507,10 +506,8 @@ impl Explorer {
             }
         }
         let button = |id: &'static str, label: &String, icon: IconName, help: &String| {
-            Button::new(id)
-                .small()
-                .h_8()
-                .icon(Icon::new(icon))
+            plain(id)
+                .icon(Icon::new(icon).small())
                 .label(label.clone())
                 .tooltip(help.clone())
                 .accessibility_label(format!("{help} · {label}"))
@@ -621,7 +618,7 @@ impl Render for Explorer {
                     self.inspector(narrow, cx),
                 ))
             })
-            .bg(p.canvas)
+            .bg(p.sheet)
     }
 }
 

@@ -29,7 +29,11 @@ pub(super) fn open(cx: &mut TestAppContext, width: f32) -> (AnyWindowHandle, Ent
     open_at(cx, width, 750.)
 }
 
-fn open_at(cx: &mut TestAppContext, width: f32, height: f32) -> (AnyWindowHandle, Entity<Shell>) {
+pub(super) fn open_at(
+    cx: &mut TestAppContext,
+    width: f32,
+    height: f32,
+) -> (AnyWindowHandle, Entity<Shell>) {
     let window = cx.update(|cx| {
         crate::init(cx, Arc::new(Labels::builtin().unwrap()));
         gpui_kit::open_window(
@@ -222,16 +226,23 @@ fn unit_group_scope_and_keyboard_search_work_at_minimum_width(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-fn unit_light_mode_keeps_the_frame_navy(cx: &mut TestAppContext) {
+fn unit_frame_and_content_follow_the_mode_together(cx: &mut TestAppContext) {
     let (window, _) = open(cx, 1250.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
-        let dark = crate::theme::palette(cx);
-        Appearance::Light.apply(win, cx);
-        win.render_frame(cx);
-        let light = crate::theme::palette(cx);
-        assert_eq!(dark.navy, light.navy);
-        assert_ne!(light.panel, dark.panel);
+        let mut read = |appearance: Appearance| {
+            appearance.apply(win, cx);
+            win.render_frame(cx);
+            crate::theme::palette(cx)
+        };
+        let (light, dark) = (read(Appearance::Light), read(Appearance::Dark));
+        for (light, dark) in [
+            (light.sidebar_plain, dark.sidebar_plain),
+            (light.canvas, dark.canvas),
+            (light.panel, dark.panel),
+        ] {
+            assert!(light.l > 0.8 && dark.l < 0.35);
+        }
     })
     .unwrap();
 }
@@ -287,6 +298,35 @@ fn unit_every_view_renders_and_marks_its_tab(cx: &mut TestAppContext) {
                 Route::Collect => assert!(win.find("setup-tenant").visible()),
                 Route::Websites => assert!(win.try_find("load-config").is_none()),
                 _ => {}
+            }
+        })
+        .unwrap();
+    }
+}
+
+#[gpui_kit::test]
+fn unit_toolbar_keeps_title_views_and_find_apart_at_minimum_size(cx: &mut TestAppContext) {
+    let (window, shell) = open_at(cx, 960., 590.);
+    for place in super::Place::ALL {
+        let views = place.views();
+        cx.update_window(window, |_, win, cx| {
+            win.render_frame(cx);
+            go(&shell, views[0], win, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(window, |_, win, cx| {
+            win.render_frame(cx);
+            let title = win.find("snapshot").bounds();
+            let find = win.find("find").bounds();
+            // The test platform's font is wider than any the app uses.
+            assert!(title.size.width > px(32.), "{views:?} hide the title");
+            assert!(find.right() <= px(960.));
+            if views.len() > 1 {
+                let first = win.find(views[0].id()).bounds();
+                let last = win.find(views[views.len() - 1].id()).bounds();
+                assert!(title.right() <= first.left(), "{views:?} cover the title");
+                assert!(last.right() <= find.left(), "{views:?} cover find");
             }
         })
         .unwrap();
@@ -761,4 +801,52 @@ fn unit_opening_all_search_matches_keeps_workspace_shortcuts_active(cx: &mut Tes
         assert_eq!(shell.read(cx).route, Route::Findings);
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn unit_glass_opacity_reaches_every_window_and_returns_to_standard(cx: &mut TestAppContext) {
+    use crate::theme::{GlassOpacity, material};
+    use gpui_kit::WindowBackgroundAppearance;
+    let (first, shell) = open(cx, 960.);
+    let (second, other) = open(cx, 960.);
+    let glass = |shell: &Entity<Shell>, cx: &gpui_kit::App| {
+        let tools = &shell.read(cx).workspace.as_ref().unwrap().tools;
+        tools.read(cx).glass.clone()
+    };
+    let standard = cx.update(|cx| GlassOpacity::percent(cx));
+    cx.update_window(first, |_, win, cx| {
+        win.render_frame(cx);
+        win.click("settings", cx);
+        assert!(win.try_find("glass-reset").is_none());
+        glass(&shell, cx).update(cx, |v, cx| v.step_thumb(false, -5., win, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(first, |_, win, cx| {
+        win.render_frame(cx);
+        let seen = material() != WindowBackgroundAppearance::Opaque;
+        assert_eq!(win.try_find("glass-reset").is_some(), seen);
+    })
+    .unwrap();
+    cx.update(|cx| {
+        let level = GlassOpacity::get(cx).0.map(f32::from);
+        assert_eq!(level, Some(glass(&shell, cx).read(cx).value().end()));
+    });
+    if cx.update(|_| material()) == WindowBackgroundAppearance::Opaque {
+        return;
+    }
+    cx.update(|cx| {
+        assert_eq!(glass(&other, cx).read(cx).value().end(), standard - 5.);
+    });
+    cx.update_window(second, |_, win, cx| {
+        win.render_frame(cx);
+        win.click("settings", cx);
+        win.click("glass-reset", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| {
+        assert_eq!(GlassOpacity::get(cx), GlassOpacity::default());
+        assert_eq!(glass(&shell, cx).read(cx).value().end(), standard);
+    });
 }

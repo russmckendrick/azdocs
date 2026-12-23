@@ -20,23 +20,13 @@ impl Explorer {
         let start = self.pages[key].min(items.len().saturating_sub(1) / PAGE) * PAGE;
         let end = (start + PAGE).min(items.len());
         let page = &words(cx).desktop.overview.atlas;
-        v_flex()
-            .gap_1()
-            .border_t_1()
-            .border_color(p.line)
-            .p_4()
-            .child(
-                h_flex()
-                    .mb_2()
-                    .justify_between()
-                    .child(caption(title, cx))
-                    .child(count(items.len(), cx)),
-            )
+        let panel = group(cx)
+            .px_1p5()
+            .py_1p5()
+            .gap_0p5()
             .when(items.len() > PAGE, |v| {
                 v.child(
                     h_flex()
-                        .rounded_md()
-                        .bg(p.canvas)
                         .justify_between()
                         .child(
                             Button::new(("prev-facet", key))
@@ -44,7 +34,7 @@ impl Explorer {
                                 .ghost()
                                 .disabled(start == 0)
                                 .tooltip(page.previous.clone())
-                                .icon(Icon::new(IconName::ArrowLeft))
+                                .icon(Icon::new(IconName::ChevronLeft))
                                 .on_click(cx.listener(move |s, _, _, cx| {
                                     s.pages[key] = start.saturating_sub(PAGE) / PAGE;
                                     cx.notify()
@@ -64,7 +54,7 @@ impl Explorer {
                                 .ghost()
                                 .disabled(end == items.len())
                                 .tooltip(page.next.clone())
-                                .icon(Icon::new(IconName::ArrowRight))
+                                .icon(Icon::new(IconName::ChevronRight))
                                 .on_click(cx.listener(move |s, _, _, cx| {
                                     s.pages[key] = start / PAGE + 1;
                                     cx.notify()
@@ -95,15 +85,13 @@ impl Explorer {
                         v_flex()
                             .gap_1()
                             .child(
-                                choice(
+                                row(
                                     SharedString::from(format!("facet-{key}-{name}")),
                                     selected,
                                     cx,
                                 )
-                                .small()
-                                .h_8()
                                 .w_full()
-                                .px_1()
+                                .px_1p5()
                                 .accessibility_label(name.clone())
                                 .tooltip(name.clone())
                                 .child(
@@ -115,7 +103,7 @@ impl Explorer {
                                             row.child(
                                                 Icon::new(IconName::MapPin)
                                                     .small()
-                                                    .text_color(p.secondary),
+                                                    .text_color(on_row(selected, p.secondary, cx)),
                                             )
                                         })
                                         .child(div().flex_1().truncate().child(name.clone()))
@@ -133,15 +121,20 @@ impl Explorer {
                                 )),
                             )
                             .when(!types, |v| {
-                                v.child(bar(
-                                    SharedString::from(format!("facet-bar-{name}")),
-                                    ratio,
-                                    p.accent,
-                                    cx,
-                                ))
+                                v.child(
+                                    bar(
+                                        SharedString::from(format!("facet-bar-{name}")),
+                                        ratio,
+                                        p.resources,
+                                        cx,
+                                    )
+                                    .mx_1p5()
+                                    .mb_1(),
+                                )
                             })
                     }),
-            )
+            );
+        titled(title, Some(items.len()), panel, cx)
     }
 
     fn breakdown(&self, cx: &Context<Self>) -> Div {
@@ -179,58 +172,48 @@ impl Explorer {
             }),
         };
         let portal_label = w.gpui.open_in_portal.clone();
+        let shares = [
+            (&w.desktop.estate.tagged, result.tagged),
+            (&w.desktop.estate.untagged, total - result.tagged),
+        ]
+        .map(|(label, n)| div().py_1().child(pair(label, n, cx)).into_any_element());
         v_flex()
+            .px_3()
+            .pb_4()
+            .gap_4()
             .when_some(scope_portal, |v, url| {
                 v.child(
-                    div().px_4().pt_3().child(
-                        Button::new("open-scope-portal")
-                            .ghost()
-                            .small()
-                            .icon(Icon::new(IconName::ExternalLink))
-                            .label(portal_label.clone())
-                            .tooltip(format!("{portal_label} · {url}"))
-                            .on_click(move |_, _, cx| cx.open_url(&url)),
-                    ),
+                    plain("open-scope-portal")
+                        .self_center()
+                        .icon(Icon::new(IconName::ExternalLink).small())
+                        .label(portal_label.clone())
+                        .tooltip(format!("{portal_label} · {url}"))
+                        .on_click(move |_, _, cx| cx.open_url(&url)),
                 )
             })
-            .child(
-                v_flex()
-                    .p_4()
-                    .gap_4()
-                    .child(caption(&w.common.columns.tag_coverage, cx))
-                    .child(
-                        h_flex()
-                            .gap_4()
-                            .child(
-                                ProgressCircle::new("coverage")
-                                    .size_20()
-                                    .color(p.success)
-                                    .value(percent)
-                                    .accessibility_label(w.common.columns.tag_coverage.clone())
-                                    .child(
-                                        div()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_base()
-                                            .child(format!("{percent}%")),
-                                    ),
-                            )
-                            .child(
-                                v_flex().flex_1().gap_2().children(
-                                    [
-                                        (&w.desktop.estate.tagged, result.tagged),
-                                        (&w.desktop.estate.untagged, total - result.tagged),
-                                    ]
-                                    .map(|(label, n)| {
-                                        h_flex()
-                                            .justify_between()
-                                            .text_xs()
-                                            .child(label.clone())
-                                            .child(n.to_string())
-                                    }),
+            .child(titled(
+                &w.common.columns.tag_coverage,
+                None,
+                group(cx).child(
+                    h_flex()
+                        .py_2()
+                        .gap_4()
+                        .child(
+                            ProgressCircle::new("coverage")
+                                .size_16()
+                                .color(p.success)
+                                .value(percent)
+                                .accessibility_label(w.common.columns.tag_coverage.clone())
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(format!("{percent}%")),
                                 ),
-                            ),
-                    ),
-            )
+                        )
+                        .child(rows(shares, (0., 0.), cx).flex_1()),
+                ),
+                cx,
+            ))
             .child(self.breakdown_list(&w.desktop.estate.types, &result.types, true, cx))
             .child(self.breakdown_list(&w.desktop.estate.locations, &result.locations, false, cx))
     }
@@ -238,8 +221,9 @@ impl Explorer {
     fn detail(&self, ix: usize, cx: &Context<Self>) -> Div {
         let e = &self.model.estate;
         v_flex()
-            .p_4()
-            .gap_3()
+            .px_3()
+            .pb_4()
+            .gap_3p5()
             .child(record::identity(
                 e,
                 ix,
@@ -256,10 +240,8 @@ impl Explorer {
                 }),
             ))
             .child(
-                Button::new("resource-changes")
-                    .small()
-                    .ghost()
-                    .self_start()
+                plain("resource-changes")
+                    .self_center()
                     .label(words(cx).gpui.recorded_changes.clone())
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(Jump::Changes(ix)))),
             )
@@ -285,34 +267,32 @@ impl Explorer {
         } else {
             ("summary".into(), &w.estate.breakdown, self.breakdown(cx))
         };
+        let resource = selected.is_some();
         v_flex()
-            .w(if selected.is_some() {
-                if narrow { rems(20.5) } else { rems(24.) }
-            } else if narrow {
-                rems(15.)
-            } else {
-                rems(17.)
-            })
+            .w(px(match (resource, narrow) {
+                (true, false) => 332.,
+                (true, true) => 300.,
+                (false, false) => 264.,
+                (false, true) => 236.,
+            }))
             .flex_none()
-            .bg(p.panel)
-            .border_l_1()
-            .border_color(p.border)
+            .bg(p.canvas)
+            .border_l(HAIR)
+            .border_color(p.line)
             .child(
                 h_flex()
                     .flex_none()
-                    .px_4()
-                    .h_12()
-                    .justify_between()
-                    .border_b_1()
-                    .border_color(p.line)
+                    .pl_6()
+                    .pr_2()
+                    .h_10()
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_base()
-                            .child(title.clone()),
+                            // A resource is named under its picture.
+                            .when(!resource, |v| v.child(title.clone())),
                     )
                     .child(
                         Button::new("close-inspector")

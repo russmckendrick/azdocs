@@ -15,6 +15,8 @@ are cut from the Unreleased section at tag time; see
 - `azdocs mcp` lets AI assistants search stored snapshots, follow connections,
   list findings, compare snapshots and write exports. It cannot reach Azure or
   read credentials.
+- **Settings › Appearance › Glass opacity** sets how much of the desktop shows
+  through the sidebar.
 - Infrastructure as Code: starter Bicep, Terraform and Azure CLI files from a
   snapshot, with `azdocs iac` and in the desktop app.
 
@@ -26,6 +28,15 @@ are cut from the Unreleased section at tag time; see
   Snapshots, configuration and stored secrets carry over.
 - The desktop app has five places, Overview, Estate, Review, Publish and Snapshots,
   each with its views in one bar.
+- The desktop app has a new, native look: a see-through sidebar, one toolbar in
+  place of the title bar, view bar and status bar, the system typeface, and light
+  and dark modes that apply to the whole window. The sidebar is Liquid Glass on
+  macOS 26 and later.
+- The tenant menu is at the foot of the sidebar, with the open database under it.
+  The snapshot menu is under the title.
+- The Overview shows each figure once. It adds resources, findings and tag coverage
+  by subscription, the most connected resources, and the other failing checks. The
+  snapshot trend is only in Timeline now.
 - **Find anything** searches views and resources together and replaces the
   workspace menu.
 - Collecting and website screenshots have moved from Settings to Snapshots.

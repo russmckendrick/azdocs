@@ -591,6 +591,22 @@ impl Review {
         self.filter = filter;
         self.apply(cx);
     }
+    /// How many findings or other records the list holds now.
+    #[cfg(test)]
+    pub(super) fn shown(&self) -> usize {
+        self.visible.len()
+    }
+    pub(super) fn show_check(
+        &mut self,
+        check: Option<&str>,
+        win: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_badge(None, None, win, cx);
+        self.drill.grouping = Some(Grouping::Check);
+        self.drill.group = check.map(str::to_owned);
+        self.apply(cx);
+    }
     fn in_subscription(&self, entry: &Entry) -> bool {
         self.subscription.is_none_or(|ix| {
             entry
@@ -714,7 +730,8 @@ impl Review {
             if let Some(key) = &self.drill.group {
                 if let Some(i) = self.groups.iter().position(|(k, _)| k == key) {
                     self.visible.clone_from(&self.groups[i].1);
-                } else {
+                } else if !self.entries.is_empty() {
+                    // Until the list has loaded, the group may still turn up.
                     self.drill.group = None;
                 }
             }
@@ -849,9 +866,11 @@ impl Review {
         let all = !self.visible.is_empty() && self.marked.len() == self.visible.len();
         let off = self.marked.is_empty();
         h_flex()
-            .p_2()
+            .px_4()
+            .py_2()
             .gap_2()
-            .bg(p.node)
+            .border_t(HAIR)
+            .border_color(p.line)
             .child(
                 Button::new("select-all")
                     .ghost()
@@ -881,7 +900,7 @@ impl Review {
             .when(!off, |v| {
                 v.child(div().flex_1())
                     .child(
-                        Button::new("copy-ids")
+                        plain("copy-ids")
                             .small()
                             .icon(Icon::new(IconName::Copy))
                             .accessibility_label(d.copy_ids.clone())
@@ -900,7 +919,7 @@ impl Review {
                             })),
                     )
                     .child(
-                        Button::new("csv")
+                        plain("csv")
                             .small()
                             .icon(Icon::new(IconName::Download))
                             .accessibility_label(d.export_csv.clone())
@@ -911,22 +930,22 @@ impl Review {
             })
     }
 }
-fn lines(title: &str, subtitle: &str, cx: &App) -> Div {
+fn lines(title: &str, subtitle: &str, selected: bool, cx: &App) -> Div {
     v_flex()
         .flex_1()
         .min_w_0()
-        .gap_1()
+        .gap_0p5()
         .child(
             div()
                 .truncate()
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_weight(FontWeight::MEDIUM)
                 .child(title.to_owned()),
         )
         .child(
             div()
                 .truncate()
                 .text_xs()
-                .text_color(palette(cx).secondary)
+                .text_color(on_row(selected, palette(cx).secondary, cx))
                 .child(subtitle.to_owned()),
         )
 }
@@ -939,6 +958,7 @@ impl Review {
         let governance = self.route == Route::Governance;
         let selected = self.selected == Some(ix);
         let row = self.row(ix);
+        let quiet = on_row(selected, p.secondary, cx);
         let mut item = h_flex()
             .id((
                 if self.route == Route::Changes {
@@ -953,12 +973,11 @@ impl Review {
             .aria_label(format!("{} · {} · {}", r.badge, r.title, r.subtitle))
             .aria_selected(selected)
             .w_full()
-            .h(rems(if governance { 3.75 } else { 4.25 }))
-            .px_3()
+            .h(px(if governance { 50. } else { 54. }))
+            .px(px(14.))
             .gap_2()
-            .border_b_1()
-            .border_color(p.line)
-            .bg(if selected { p.selected } else { p.panel })
+            .rounded(px(9.))
+            .when(selected, |v| v.bg(p.selection).text_color(p.on_fill))
             .cursor_pointer()
             .when(!selected, |v| v.hover(|v| v.bg(p.hover)))
             .on_click(cx.listener(move |s, _, win, cx| {
@@ -980,7 +999,7 @@ impl Review {
             let missing_chip = r.details.first().map(|(_, missing)| {
                 chip(
                     format!("{}: {missing}", w.desktop.governance.gaps),
-                    p.danger,
+                    on_row(selected, p.danger_text, cx),
                 )
             });
             item = item
@@ -989,9 +1008,13 @@ impl Review {
                         .gap_2()
                         .w(relative(0.32))
                         .children(icon)
-                        .child(lines(&r.title, &r.category, cx)),
+                        .child(lines(&r.title, &r.category, selected, cx)),
                 )
-                .child(div().w(relative(0.24)).child(lines(&g.name, sub, cx)))
+                .child(
+                    div()
+                        .w(relative(0.24))
+                        .child(lines(&g.name, sub, selected, cx)),
+                )
                 .child(
                     h_flex()
                         .flex_1()
@@ -1003,7 +1026,7 @@ impl Review {
                             v.child(
                                 div()
                                     .text_xs()
-                                    .text_color(p.secondary)
+                                    .text_color(quiet)
                                     .child(w.desktop.estate.untagged.clone()),
                             )
                         })
@@ -1012,7 +1035,7 @@ impl Review {
                                 .flat_map(|v| v.iter())
                                 .take(2)
                                 .map(|(k, v)| {
-                                    chip(format!("{k}  {}", cell_to_string(Some(v))), p.secondary)
+                                    chip(format!("{k}  {}", cell_to_string(Some(v))), quiet)
                                         .min_w_0()
                                         .truncate()
                                 }),
@@ -1020,6 +1043,7 @@ impl Review {
                         .when_some(tags.map(|map| map.len()).filter(|&n| n > 2), |v, n| {
                             v.child(
                                 caption(&label(&w.gpui.tag_overflow, &[("count", &(n - 2))]), cx)
+                                    .text_color(quiet)
                                     .flex_none(),
                             )
                         }),
@@ -1077,9 +1101,13 @@ impl Review {
                 .child(
                     h_flex()
                         .gap_2()
-                        .w(rems(if self.route == Route::Changes { 8. } else { 5. }))
+                        .w(px(if self.route == Route::Changes {
+                            128.
+                        } else {
+                            76.
+                        }))
                         .flex_none()
-                        .child(dot(self.color(&r.badge, cx)))
+                        .child(dot(on_row(selected, self.color(&r.badge, cx), cx)))
                         .child(
                             div()
                                 .text_xs()
@@ -1087,7 +1115,7 @@ impl Review {
                                 .child(r.badge.clone()),
                         ),
                 )
-                .child(lines(&r.title, &subtitle, cx));
+                .child(lines(&r.title, &subtitle, selected, cx));
         }
         item
     }
@@ -1123,21 +1151,21 @@ impl Review {
             .min()
             .map(|s| severity_color(s.as_str(), cx))
             .unwrap_or_else(|| self.color(&r.badge, cx));
+        let here = self.drill.position == pos;
         h_flex()
             .id(("grouped", pos))
             .test_support()
             .role(Role::Button)
             .aria_label(name.clone())
-            .aria_selected(self.drill.position == pos)
-            .when(self.drill.position == pos, |v| v.bg(p.selected))
-            .h_16()
-            .px_4()
+            .aria_selected(here)
+            .when(here, |v| v.bg(p.selection).text_color(p.on_fill))
+            .when(!here, |v| v.hover(|v| v.bg(p.hover)))
+            .h(px(54.))
+            .px(px(14.))
             .gap_3()
+            .rounded(px(9.))
             .cursor_pointer()
-            .border_b_1()
-            .border_color(p.line)
-            .hover(|v| v.bg(p.hover))
-            .child(dot(max_color))
+            .child(dot(on_row(here, max_color, cx)))
             .child(lines(
                 &if self.grouping() == Grouping::Check {
                     display_key(name, cx)
@@ -1145,12 +1173,17 @@ impl Review {
                     name.clone()
                 },
                 &context,
+                here,
                 cx,
             ))
             .when(self.grouping() == Grouping::Resource, |v| {
-                v.child(count(items.len(), cx))
+                v.child(tally(items.len(), here, cx))
             })
-            .child(Icon::new(IconName::ChevronRight).small())
+            .child(
+                Icon::new(IconName::ChevronRight)
+                    .size(px(13.))
+                    .text_color(on_row(here, p.secondary, cx)),
+            )
             .on_click(cx.listener(move |s, _, win, cx| {
                 s.drill.position = pos;
                 s.drill.group = Some(s.groups[pos].0.clone());
@@ -1159,7 +1192,6 @@ impl Review {
             }))
     }
     fn list(&self, cx: &Context<Self>) -> Stateful<Div> {
-        let p = palette(cx);
         let list = uniform_list(
             "review",
             if self.grouped() {
@@ -1228,8 +1260,8 @@ impl Review {
             }))
             .child(list)
             .vertical_scrollbar(&self.scroll)
-            .border_t_1()
-            .border_color(p.border)
+            .px(px(10.))
+            .pb_2()
     }
     pub(super) fn focus_results(&self, win: &mut Window, cx: &mut App) {
         if !self.visible.is_empty() {
@@ -1254,14 +1286,14 @@ impl Render for Review {
         let w = words(cx);
         let d = &w.desktop;
         let c = &w.common.columns;
-        let mut page = v_flex().flex_1().min_w_0().min_h_0().bg(p.panel);
+        let mut page = v_flex().flex_1().min_w_0().min_h_0().bg(p.sheet);
         if self.route == Route::Timeline {
             return page.child(self.history(cx));
         }
         let changes = self.route == Route::Changes;
         let gov = self.route == Route::Governance;
         if changes {
-            page = page.child(self.dates(cx).border_b_1().border_color(p.line));
+            page = page.child(self.dates(cx).border_b(HAIR).border_color(p.line));
             if let Some(error) = &self.error {
                 return page.child(empty(&d.history.base, error, cx));
             }
@@ -1306,10 +1338,12 @@ impl Render for Review {
         if gov {
             middle = middle.child(
                 h_flex()
-                    .bg(p.node)
-                    .h_10()
-                    .px_3()
+                    .h_7()
+                    .mb_1()
+                    .px(px(24.))
                     .gap_2()
+                    .border_b(HAIR)
+                    .border_color(p.line)
                     .child(caption(&c.resource, cx).w(relative(0.32)))
                     .child(caption(&c.resource_group, cx).w(relative(0.24)))
                     .child(caption(&c.tags, cx)),
@@ -1351,7 +1385,8 @@ impl Render for Review {
                             detail,
                         )
                         .max_w(px(if changes { 620. } else { 490. }))
-                        .border_l_1()
+                        .bg(p.canvas)
+                        .border_l(HAIR)
                         .border_color(p.line),
                     )
                 }),

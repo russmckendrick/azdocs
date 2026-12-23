@@ -1,4 +1,5 @@
-//! The title bar: what is open on the left, find on the right.
+//! The toolbar: where you are on the left, the views of the place in the middle,
+//! find on the right. The tenant menu is here too, at the foot of the sidebar.
 use super::*;
 
 #[derive(Clone)]
@@ -20,63 +21,94 @@ impl Shell {
     pub(super) fn header(&self, window: &Window, cx: &Context<Self>) -> Div {
         let g = &words(cx).gpui;
         let p = palette(cx);
-        let wide = window.viewport_size().width >= window.rem_size() * 74.;
+        let compact = self.compact(window);
+        let width = window.viewport_size().width - Self::side(compact);
+        // Centred while there is room. When there is not, the title needs the
+        // free space more than the views need the middle.
+        let tight = width < px(800.);
+        let drag = || {
+            div()
+                .flex_1()
+                .h_full()
+                .window_control_area(WindowControlArea::Drag)
+        };
         let row = h_flex()
             .flex_none()
-            .h_11()
-            .px_3()
-            .gap_1p5()
-            .bg(p.navy)
-            .text_color(p.ink)
-            .border_b_1()
-            .border_color(p.lift)
-            .when(cfg!(target_os = "macos"), |h| h.pl(px(84.)))
-            .child(azdocs_mark())
-            .child(div().h_4().w_px().mx_1().bg(p.lift))
-            .child(self.history_buttons(cx))
-            .when_some(self.workspace.as_ref(), |row, ws| {
-                row.child(self.source_menu(ws, wide, cx))
-                    .child(self.snapshot_menu(ws, cx))
-            })
+            .h(Self::BAR)
+            .px(px(if tight { 10. } else { 14. }))
+            .gap(px(if tight { 6. } else { 12. }))
+            .bg(p.sheet)
+            .border_b(HAIR)
+            .border_color(p.line)
             .child(
-                div()
+                h_flex()
                     .flex_1()
+                    .min_w_0()
                     .h_full()
-                    .window_control_area(WindowControlArea::Drag),
+                    .gap(px(if tight { 4. } else { 8. }))
+                    .when(compact, |v| v.child(self.fold_button(cx)))
+                    .child(self.history_buttons(cx))
+                    .when_some(self.workspace.as_ref(), |v, ws| {
+                        v.child(div().min_w_0().child(self.snapshot_menu(ws, cx)))
+                    })
+                    // An empty strip needs no gap before it.
+                    .child(drag().ml(px(-8.))),
             );
         let Some(ws) = &self.workspace else {
             return row;
         };
-        row.when(ws.estate.snapshot().status != "complete", |row| {
-            row.child(
-                frame_button("coverage-warning", false, cx)
-                    .small()
-                    .tooltip(g.overview_note.clone())
-                    .accessibility_label(g.overview_note.clone())
-                    .icon(
-                        Icon::new(IconName::TriangleAlert)
-                            .small()
-                            .text_color(p.warning),
+        row.children(self.views(ws, tight, cx)).child(
+            h_flex()
+                .when(!tight || self.route.place().views().len() == 1, |v| {
+                    v.flex_1().min_w_0()
+                })
+                .h_full()
+                .gap(px(if tight { 4. } else { 8. }))
+                .child(drag())
+                .when(ws.estate.snapshot().status != "complete", |v| {
+                    v.child(
+                        bar_button("coverage-warning", IconName::TriangleAlert)
+                            .text_color(p.warning_text)
+                            .tooltip(g.overview_note.clone())
+                            .accessibility_label(g.overview_note.clone())
+                            .on_click(cx.listener(|s, _, win, cx| s.show_health(win, cx))),
                     )
-                    .on_click(cx.listener(|s, _, win, cx| s.show_health(win, cx))),
-            )
-        })
-        .child(
-            frame_button("find", self.finding, cx)
-                .small()
-                .icon(Icon::new(IconName::Search))
-                .accessibility_label(g.find_anything.clone())
-                .when(wide, |b| b.label(g.find_anything.clone()))
-                .tooltip(format!(
-                    "{} · {}",
-                    g.find_anything,
-                    window.keystroke_text_for(&SearchResources, cx)
-                ))
-                .on_click(cx.listener(|s, _, win, cx| s.start_find(win, cx))),
+                })
+                .children(self.tree_button(ws, cx))
+                .child(self.find_button(width >= px(1000.), window, cx)),
         )
     }
 
-    fn source_menu(&self, ws: &Workspace, wide: bool, cx: &Context<Self>) -> impl IntoElement {
+    fn find_button(&self, wide: bool, window: &Window, cx: &Context<Self>) -> Button {
+        let g = &words(cx).gpui;
+        let p = palette(cx);
+        let keys = window.keystroke_text_for(&SearchResources, cx);
+        plain("find")
+            .h(px(30.))
+            .px(px(11.))
+            .accessibility_label(g.find_anything.clone())
+            .tooltip(format!("{} · {keys}", g.find_anything))
+            .child(
+                h_flex()
+                    .gap(px(7.))
+                    .text_color(p.secondary)
+                    .child(Icon::new(IconName::Search).small())
+                    .when(wide, |v| {
+                        v.w(px(196.))
+                            .child(div().flex_1().truncate().child(g.find_anything.clone()))
+                            .child(div().text_xs().child(keys))
+                    }),
+            )
+            .on_click(cx.listener(|s, _, win, cx| s.start_find(win, cx)))
+    }
+
+    /// What is open: the tenant, and the database it was read from.
+    pub(super) fn source_menu(
+        &self,
+        ws: &Workspace,
+        compact: bool,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
         let w = words(cx);
         let g = &w.gpui;
         let e = &ws.estate;
@@ -103,7 +135,12 @@ impl Shell {
                 }
             }
         }
-        let mut menu = vec![];
+        // The full path, or what to do next while there is none.
+        let origin = match &e.path {
+            Some(path) => path.display().to_string(),
+            None => g.setup_source.clone(),
+        };
+        let mut menu = vec![MenuEntry::Section(origin.clone()), MenuEntry::Separator];
         if !tenants.is_empty() {
             menu.push(MenuEntry::Section(g.tenant_menu.clone()));
             menu.extend(tenants);
@@ -122,18 +159,67 @@ impl Shell {
         } else {
             &g.sample_label
         };
-        grouped_picker(
-            frame_button("source-actions", false, cx)
-                .small()
-                .tooltip(g.tenant_menu.clone())
+        let p = palette(cx);
+        let read_only = !self.route.writes();
+        let kind = match &e.path {
+            Some(path) => path
+                .file_name()
+                .map_or_else(|| origin.clone(), |v| v.to_string_lossy().into_owned()),
+            None => w.desktop.shell.preview_badge.clone(),
+        };
+        let detail = if e.path.is_some() && read_only {
+            format!("{} · {kind}", g.read_only)
+        } else {
+            kind
+        };
+        let mark = azdocs_mark(cx).size(px(24.));
+        grouped_picker_at(
+            Anchor::BottomLeft,
+            plain("source-actions")
+                .bg(transparent_black())
+                .w_full()
+                .h(px(46.))
+                .rounded(px(9.))
+                .px(if compact { px(0.) } else { px(9.) })
+                .tooltip(format!("{name} · {detail} · {origin}"))
                 .accessibility_label(format!("{} · {name}", g.tenant_menu))
-                .child(
-                    div()
-                        .max_w(if wide { rems(15.) } else { rems(7.5) })
-                        .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(name.clone()),
-                ),
+                .map(|b| {
+                    if compact {
+                        return b.child(mark);
+                    }
+                    b.child(
+                        h_flex()
+                            .w_full()
+                            .gap(px(9.))
+                            .child(mark)
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .items_start()
+                                    .child(
+                                        div()
+                                            .w_full()
+                                            .truncate()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(name.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .w_full()
+                                            .truncate()
+                                            .text_xs()
+                                            .text_color(p.sidebar_muted)
+                                            .child(detail),
+                                    ),
+                            )
+                            .child(
+                                Icon::new(IconName::ChevronsUpDown)
+                                    .size(px(13.))
+                                    .text_color(p.sidebar_muted),
+                            ),
+                    )
+                }),
             menu,
             cx.processor(|s, action, win, cx| match action {
                 SourceAction::Demo => s.load(Source::default(), win, cx),
@@ -158,7 +244,16 @@ impl Shell {
         for entry in &e.snapshots {
             *dates.entry((&entry.name, &entry.date)).or_insert(0usize) += 1;
         }
-        let mut menu = vec![MenuEntry::Section(g.snapshot_menu.clone())];
+        let complete = snap.status == "complete";
+        let status = azdocs::labels::fill(
+            &w.desktop.shell.status_snapshot,
+            &[("status", &snap.status)],
+        );
+        let mut menu = vec![
+            MenuEntry::Section(status.clone()),
+            MenuEntry::Separator,
+            MenuEntry::Section(g.snapshot_menu.clone()),
+        ];
         for entry in e.snapshots.iter().filter(|s| s.tenant == snap.tenant) {
             let mut label = entry.date.clone();
             if dates[&(&entry.name, &entry.date)] > 1 {
@@ -182,13 +277,52 @@ impl Shell {
                 selected: false,
             });
         }
+        let p = palette(cx);
         let path = e.path.clone();
         let open = snap.id.clone();
-        grouped_picker(
-            frame_button("snapshot", false, cx)
-                .small()
-                .tooltip(g.snapshot_menu.clone())
-                .label(snap.date.clone()),
+        grouped_picker_at(
+            Anchor::TopLeft,
+            Button::new("snapshot")
+                .ghost()
+                .h(px(40.))
+                .min_w_0()
+                .flex_shrink_1()
+                .rounded(px(10.))
+                .px_2()
+                .accessibility_label(format!("{} · {}", g.snapshot_menu, snap.date))
+                .tooltip(format!("{} · {status}", g.snapshot_menu))
+                .child(
+                    v_flex()
+                        .min_w_0()
+                        .items_start()
+                        .child(
+                            div()
+                                .w_full()
+                                .truncate()
+                                .text_base()
+                                .line_height(relative(1.2))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(self.route.place().item(cx).0.to_owned()),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .text_xs()
+                                .text_color(p.secondary)
+                                .when(e.path.is_some(), |v| {
+                                    v.child(
+                                        dot(if complete { p.success } else { p.warning })
+                                            .size(px(6.)),
+                                    )
+                                })
+                                .child(div().truncate().child(if self.loading.is_some() {
+                                    w.desktop.shell.loading_title.clone()
+                                } else {
+                                    snap.date.clone()
+                                }))
+                                .child(Icon::new(IconName::ChevronDown).size(px(10.))),
+                        ),
+                ),
             menu,
             cx.processor(move |s, action, win, cx| match action {
                 SnapshotAction::Open(id) if id == open => {}

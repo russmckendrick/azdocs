@@ -416,7 +416,7 @@ impl Maps {
                             .size(px(size))
                             .rounded_full()
                             .border_1()
-                            .border_color(if n > 0 { p.navy } else { p.secondary })
+                            .border_color(if n > 0 { p.panel } else { p.secondary })
                             .bg(if n > 0 { color } else { p.canvas }),
                     ),
             );
@@ -498,12 +498,13 @@ impl Maps {
                         .left(rect.left())
                         .top(rect.top())
                         .w(rect.size.width)
-                        .h_8()
+                        .h(px(30.))
                         .gap_1()
-                        .px_2()
-                        .rounded_lg()
-                        .bg(p.panel)
-                        .border_1()
+                        .pl_2p5()
+                        .pr_1p5()
+                        .rounded_full()
+                        .bg(p.popover)
+                        .border(HAIR)
                         .border_color(if active { color } else { p.border })
                         .cursor_pointer()
                         .hover(|v| v.bg(p.hover))
@@ -513,7 +514,7 @@ impl Maps {
                         .when(n > 0, |v| {
                             v.child(
                                 count(n, cx)
-                                    .when(active, |b| b.bg(p.governance).text_color(p.panel)),
+                                    .when(active, |b| b.bg(p.governance).text_color(p.popover)),
                             )
                         })
                         .on_click(cx.listener(move |s, _, _, cx| s.choose_region(r, cx))),
@@ -546,7 +547,7 @@ impl Maps {
         let active_total = self.regions.iter().filter(|(_, n)| *n > 0).count();
         let unused_total = self.regions.len().saturating_sub(active_total);
         let show_unused = self.all_regions || !q.is_empty();
-        let mut entries = v_flex().gap_1().p_3();
+        let mut entries = v_flex().gap_0p5().px_2p5().pb_3();
         let mut any = false;
 
         let filter_regions = |used: bool| {
@@ -566,94 +567,89 @@ impl Maps {
         let render_row = |r: &'static Region, n: usize, used: bool| {
             let selected = self.region.as_deref() == Some(&r.name);
             let value = label(&t.share, &[("percent", &share(n, total))]);
-            let color = if used { p.governance } else { p.secondary };
-            let mut row =
-                h_flex()
-                    .id(SharedString::from(format!("region-{}", r.name)))
-                    .test_support()
-                    .role(Role::Button)
-                    .aria_label(r.display_name.clone())
-                    .aria_selected(selected)
-                    .rounded_lg()
-                    .gap_2()
-                    .px_2()
-                    .py_1p5()
-                    .cursor_pointer()
-                    .bg(if selected {
-                        p.selected
-                    } else if self.hovered == Some(&r.name) {
-                        p.hover
-                    } else {
-                        p.panel
-                    })
-                    .child(dot(color).when(!used, |v| {
-                        v.bg(p.panel).border_1().border_color(p.secondary)
-                    }))
-                    .child(
-                        v_flex()
-                            .gap_0p5()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .items_center()
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .truncate()
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .when(selected, |v| v.text_color(p.accent))
-                                            .child(r.display_name.clone()),
-                                    )
-                                    .when(used, |v| {
-                                        v.child(
-                                            div()
-                                                .text_xs()
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(color)
-                                                .child(n.to_string()),
-                                        )
-                                    })
-                                    .when(!used && !r.open, |v| {
-                                        v.child(chip(t.status_announced.clone(), p.secondary))
-                                    })
-                                    .when(!used && r.open && r.availability_zones, |v| {
-                                        v.child(div().text_xs().text_color(p.secondary).child("AZ"))
-                                    }),
-                            )
-                            .child(
-                                h_flex()
-                                    .text_xs()
-                                    .gap_1()
-                                    .text_color(p.secondary)
-                                    .child(div().flex_1().truncate().child(format!(
+            let color = on_row(selected, if used { p.governance } else { p.neutral }, cx);
+            let quiet = on_row(selected, p.secondary, cx);
+            let mut row = h_flex()
+                .id(SharedString::from(format!("region-{}", r.name)))
+                .test_support()
+                .role(Role::Button)
+                .aria_label(r.display_name.clone())
+                .aria_selected(selected)
+                .rounded(px(8.))
+                .gap_2()
+                .px_2()
+                .py_1p5()
+                .cursor_pointer()
+                .when(selected, |v| v.bg(p.selection).text_color(p.on_fill))
+                .when(!selected && self.hovered == Some(&r.name), |v| {
+                    v.bg(p.hover)
+                })
+                .child(dot(color).when(!used, |v| {
+                    v.bg(transparent_black()).border_1().border_color(quiet)
+                }))
+                .child(
+                    v_flex()
+                        .gap_0p5()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .truncate()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(r.display_name.clone()),
+                                )
+                                .when(used, |v| {
+                                    v.child(div().text_xs().text_color(quiet).child(n.to_string()))
+                                })
+                                .when(!used && !r.open, |v| {
+                                    v.child(chip(t.status_announced.clone(), quiet))
+                                })
+                                .when(!used && r.open && r.availability_zones, |v| {
+                                    v.child(div().text_xs().text_color(quiet).child("AZ"))
+                                }),
+                        )
+                        .child(
+                            h_flex()
+                                .text_xs()
+                                .gap_1()
+                                .text_color(quiet)
+                                .child(
+                                    div().flex_1().truncate().child(format!(
                                         "{} · {}",
                                         r.physical_location, r.geography
-                                    )))
-                                    .when(used, |v| v.child(value)),
-                            )
-                            .when(used, |v| {
-                                v.child(bar(
-                                    SharedString::from(format!("share-{}", r.name)),
-                                    n as f32 / total.max(1) as f32,
-                                    color,
-                                    cx,
-                                ))
-                            }),
-                    )
-                    .on_hover(cx.listener(move |s, h: &bool, _, cx| {
-                        s.hovered = h.then_some(&r.name);
-                        cx.notify()
-                    }))
-                    .on_click(cx.listener(move |s, _, _, cx| s.choose_region(r, cx)));
+                                    )),
+                                )
+                                .when(used, |v| v.child(value)),
+                        )
+                        .when(used, |v| {
+                            v.child(bar(
+                                SharedString::from(format!("share-{}", r.name)),
+                                n as f32 / total.max(1) as f32,
+                                color,
+                                cx,
+                            ))
+                        }),
+                )
+                .on_hover(cx.listener(move |s, h: &bool, _, cx| {
+                    s.hovered = h.then_some(&r.name);
+                    cx.notify()
+                }))
+                .on_click(cx.listener(move |s, _, _, cx| s.choose_region(r, cx)));
             if used {
                 row = row.child(
                     Button::new(SharedString::from(format!("go-{}", r.name)))
                         .ghost()
                         .xsmall()
-                        .icon(Icon::new(IconName::ArrowUpRight))
+                        .icon(Icon::new(IconName::ArrowUpRight).text_color(on_row(
+                            selected,
+                            p.secondary,
+                            cx,
+                        )))
                         .tooltip(label(&t.open_region, &[("name", &r.display_name)]))
                         .on_click(cx.listener(move |s, _, win, cx| {
                             cx.stop_propagation();
@@ -706,11 +702,9 @@ impl Maps {
             );
             for (i, (location, n)) in unplaced.into_iter().enumerate() {
                 entries = entries.child(
-                    Button::new(("unplaced", i))
-                        .ghost()
-                        .small()
+                    row(("unplaced", i), false, cx)
                         .w_full()
-                        .justify_between()
+                        .px_2()
                         .child(
                             h_flex()
                                 .flex_1()
@@ -718,12 +712,12 @@ impl Maps {
                                 .justify_between()
                                 .items_center()
                                 .gap_2()
-                                .child(div().truncate().text_xs().child(location.clone()))
+                                .child(div().truncate().child(location.clone()))
                                 .child(
                                     h_flex()
                                         .gap_1()
                                         .items_center()
-                                        .child(count(n, cx))
+                                        .child(tally(n, false, cx))
                                         .child(Icon::new(IconName::ArrowUpRight).small()),
                                 ),
                         )
@@ -769,17 +763,17 @@ impl Maps {
         }
 
         v_flex()
-            .w(rems(17.5))
+            .w(px(264.))
             .min_w(px(240.))
             .flex_none()
-            .bg(p.panel)
-            .border_r_1()
+            .bg(p.sheet)
+            .border_r(HAIR)
             .border_color(p.line)
             .child(
-                section(cx)
+                v_flex()
                     .p_3()
                     .gap_2()
-                    .child(search("region-search", &self.search, &t.search))
+                    .child(search("region-search", &self.search, &t.search, cx))
                     .child(
                         h_flex()
                             .justify_between()
@@ -800,10 +794,16 @@ impl Maps {
                                         cx.notify()
                                     })),
                             )
-                            .child(div().text_xs().text_color(p.secondary).child(format!(
-                                "{active_total} / {}",
-                                active_total + unused_total
-                            ))),
+                            .child(
+                                div()
+                                    .pr_1()
+                                    .text_xs()
+                                    .text_color(p.secondary)
+                                    .child(format!(
+                                        "{active_total} / {}",
+                                        active_total + unused_total
+                                    )),
+                            ),
                     ),
             )
             .child(
@@ -835,8 +835,9 @@ impl Maps {
             ],
         );
         let mut pair_info = v_flex();
-        let mut detail = section(cx)
-            .child(caption(&t.inspect, cx))
+        let mut detail = group(cx)
+            .py_2p5()
+            .gap_2p5()
             .child(pair(&t.programmatic_name, &r.name, cx))
             .child(pair(&t.coordinates, coords, cx))
             .child(pair(
@@ -854,7 +855,7 @@ impl Maps {
             }) {
                 pair_info = pair_info.child(
                     h_flex()
-                        .justify_between()
+                        .gap_1()
                         .child(
                             div()
                                 .text_xs()
@@ -913,123 +914,130 @@ impl Maps {
             .iter()
             .map(|&i| self.estate.findings[i].severity)
             .min();
-        let mut summary = section(cx).child(
-            h_flex()
-                .justify_between()
-                .items_center()
-                .child(caption(&d.estate.types, cx))
-                .child(count(types.len(), cx)),
-        );
+        let mut summary = Vec::with_capacity(types.len());
         for (i, ((kind, azure), qty)) in types.iter().enumerate() {
             let loc = region_display.clone();
-            summary = summary.child(
-                Button::new(("region-type", i))
-                    .ghost()
-                    .small()
+            summary.push(
+                row(("region-type", i), false, cx)
                     .w_full()
+                    .px_2()
                     .child(
                         h_flex()
                             .w_full()
                             .gap_2()
                             .items_center()
-                            .text_xs()
                             .child(art(&self.browser.icons[azure]))
                             .child(div().truncate().flex_1().text_left().child(kind.clone()))
-                            .child(count(*qty, cx)),
+                            .child(tally(*qty, false, cx)),
                     )
                     .on_click(cx.listener(move |s, _, win, cx| {
                         s.open_location(loc.clone(), win, cx);
-                    })),
+                    }))
+                    .into_any_element(),
             );
         }
-        let panel =
-            v_flex()
-                .child(
-                    section(cx)
-                        .child(
+        let status = if r.open {
+            (p.success, &t.status_open)
+        } else {
+            (p.neutral, &t.status_announced)
+        };
+        let resources = group(cx)
+            .py_3()
+            .gap_3()
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_baseline()
+                    .child(
+                        div()
+                            .text_2xl()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(n.to_string()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_xs()
+                            .text_color(p.secondary)
+                            .child(label(&t.regional_share, &[("percent", &share(n, total))])),
+                    )
+                    .when(!region_issues.is_empty(), |row| {
+                        let ink = max_sev
+                            .map(|s| severity_ink(s.as_str(), cx))
+                            .unwrap_or(p.warning_text);
+                        row.child(
                             h_flex()
-                                .gap_2()
-                                .text_xs()
-                                .child(dot(if r.open { p.governance } else { p.secondary }))
-                                .child(if r.open {
-                                    t.status_open.clone()
-                                } else {
-                                    t.status_announced.clone()
-                                }),
-                        )
-                        .child(
-                            div()
-                                .text_2xl()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(r.display_name.clone()),
-                        )
-                        .child(
-                            h_flex()
+                                .flex_none()
                                 .gap_1()
+                                .rounded_full()
+                                .px_2()
+                                .py_0p5()
+                                .bg(ink.opacity(0.1))
                                 .text_xs()
-                                .text_color(p.secondary)
-                                .child(Icon::new(IconName::MapPin).small().text_color(p.governance))
-                                .child(format!("{} · {}", r.physical_location, r.geography)),
+                                .text_color(ink)
+                                .child(Icon::new(IconName::TriangleAlert).size(px(12.)))
+                                .child(region_issues.len().to_string()),
                         )
-                        .child(pair_info),
+                    }),
+            )
+            .when(n > 0, |v| {
+                v.child(
+                    primary("region-resources")
+                        .w_full()
+                        .label(t.open_resources.clone())
+                        .on_click(cx.listener(move |s, _, win, cx| {
+                            s.open_location(
+                                azdocs::model::azure_values::display_location(&r.name).into_owned(),
+                                win,
+                                cx,
+                            )
+                        })),
+                )
+            });
+        let panel = v_flex()
+            .px_3()
+            .pt_4()
+            .pb_4()
+            .gap_4()
+            .child(
+                masthead(
+                    h_flex()
+                        .size(px(48.))
+                        .justify_center()
+                        .rounded(px(12.))
+                        .bg(p.track)
+                        .child(
+                            Icon::new(IconName::MapPin)
+                                .size(px(24.))
+                                .text_color(p.governance),
+                        ),
+                    &r.display_name,
+                    &format!("{} · {}", r.physical_location, r.geography),
+                    cx,
                 )
                 .child(
-                    section(cx)
-                        .child(caption(&t.column_resources, cx))
-                        .child(
-                            h_flex()
-                                .gap_2()
-                                .items_baseline()
-                                .child(
-                                    div()
-                                        .text_2xl()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(n.to_string()),
-                                )
-                                .child(div().text_xs().text_color(p.secondary).child(label(
-                                    &t.regional_share,
-                                    &[("percent", &share(n, total))],
-                                )))
-                                .when(!region_issues.is_empty(), |row| {
-                                    let sev_col = max_sev
-                                        .map(|s| severity_color(s.as_str(), cx))
-                                        .unwrap_or(p.warning);
-                                    row.child(div().flex_1()).child(
-                                        h_flex()
-                                            .gap_1()
-                                            .items_center()
-                                            .rounded_md()
-                                            .px_1p5()
-                                            .py_0p5()
-                                            .bg(sev_col.opacity(0.12))
-                                            .text_xs()
-                                            .text_color(sev_col)
-                                            .child(Icon::new(IconName::TriangleAlert).small())
-                                            .child(region_issues.len().to_string()),
-                                    )
-                                }),
-                        )
-                        .when(n > 0, |v| {
-                            v.child(
-                                primary("region-resources")
-                                    .w_full()
-                                    .label(t.open_resources.clone())
-                                    .child(div().flex_1())
-                                    .child(Icon::new(IconName::ArrowRight))
-                                    .on_click(cx.listener(move |s, _, win, cx| {
-                                        s.open_location(
-                                            azdocs::model::azure_values::display_location(&r.name)
-                                                .into_owned(),
-                                            win,
-                                            cx,
-                                        )
-                                    })),
-                            )
-                        }),
+                    h_flex()
+                        .gap_1p5()
+                        .text_xs()
+                        .text_color(p.secondary)
+                        .child(dot(status.0))
+                        .child(status.1.clone()),
                 )
-                .when(n > 0, |v| v.child(summary))
-                .child(detail);
-        div().flex_1().min_h_0().bg(p.panel).child(
+                .child(pair_info),
+            )
+            .child(titled(&t.column_resources, None, resources, cx))
+            .when(n > 0, |v| {
+                v.child(titled(
+                    &d.estate.types,
+                    Some(types.len()),
+                    group(cx).px_1().child(rows(summary, (36., 8.), cx)),
+                    cx,
+                ))
+            })
+            .child(titled(&t.inspect, None, detail, cx));
+        div().flex_1().min_h_0().bg(p.canvas).child(
             div()
                 .size_full()
                 .id(SharedString::from(format!("inspector-{}", r.name)))
@@ -1037,7 +1045,9 @@ impl Maps {
                 .child(reveal(SharedString::from(format!("fly-{}", r.name)), panel)),
         )
     }
-    pub(super) fn regions_view(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn regions_view(&self, win: &Window, cx: &Context<Self>) -> Div {
+        // The globe keeps the middle of a small window; the panels give way.
+        let narrow = win.viewport_size().width < px(1100.);
         let p = palette(cx);
         let t = &words(cx).desktop.regions;
         let total = self.regions.iter().map(|(_, n)| *n).sum::<usize>();
@@ -1049,19 +1059,18 @@ impl Maps {
                 .tooltip(name.to_owned())
                 .accessibility_label(name.to_owned())
         };
-        let toggle = h_flex().gap_1().children(
+        let toggle = segments(cx).children(
             [
                 (true, &t.globe, IconName::Globe),
                 (false, &t.map, IconName::Map),
             ]
             .map(|(globe, name, icon)| {
-                choice(
+                segment(
                     if globe { "globe" } else { "flat-map" },
                     self.globe == globe,
                     cx,
                 )
-                .small()
-                .icon(Icon::new(icon))
+                .icon(Icon::new(icon).small())
                 .label(name.clone())
                 .on_click(cx.listener(move |s, _, _, cx| {
                     s.globe = globe;
@@ -1069,8 +1078,7 @@ impl Maps {
                 }))
             }),
         );
-        let toolbar = h_flex()
-            .gap_2()
+        let toolbar = segments(cx)
             .child(
                 tools(
                     "locate",
@@ -1115,10 +1123,10 @@ impl Maps {
                     .flex_wrap()
                     .gap_2()
                     .px_3()
-                    .py_2p5()
+                    .min_h(px(44.))
+                    .py_1p5()
                     .justify_between()
-                    .bg(p.panel)
-                    .border_b_1()
+                    .border_b(HAIR)
                     .border_color(p.line)
                     .child(toggle)
                     .child(toolbar),
@@ -1132,19 +1140,22 @@ impl Maps {
                 h_flex()
                     .flex_wrap()
                     .px_4()
-                    .py_2p5()
+                    .py_1p5()
                     .gap_2()
                     .text_xs()
-                    .bg(p.panel)
-                    .border_t_1()
-                    .border_color(p.border)
+                    .border_t(HAIR)
+                    .border_color(p.line)
                     .text_color(p.secondary)
-                    .child(dot(p.governance))
-                    .child(format!("{} ({active_count})", t.legend_active))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(dot(p.governance))
+                            .child(format!("{} ({active_count})", t.legend_active)),
+                    )
                     .when(self.all_regions && self.view.0 > 460., |v| {
                         v.child(
                             dot(p.secondary)
-                                .bg(p.panel)
+                                .bg(transparent_black())
                                 .border_1()
                                 .border_color(p.secondary),
                         )
@@ -1163,16 +1174,17 @@ impl Maps {
             .flex_1()
             .min_w_0()
             .items_stretch()
-            .child(self.region_directory(total, cx))
+            .child(
+                self.region_directory(total, cx)
+                    .when(narrow, |v| v.w(px(216.))),
+            )
             .child(stage)
             .when_some(self.selected_region(), |v, (r, n)| {
                 v.child(
                     v_flex()
-                        .w(rems(20.))
-                        .min_w(px(270.))
-                        .max_w(px(360.))
+                        .w(px(if narrow { 252. } else { 300. }))
                         .flex_none()
-                        .border_l_1()
+                        .border_l(HAIR)
                         .border_color(p.line)
                         .child(self.region_details(r, n, total, cx)),
                 )

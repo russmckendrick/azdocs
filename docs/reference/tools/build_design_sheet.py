@@ -31,41 +31,45 @@ TARGET = ROOT / "docs" / "reference" / "design.html"
 
 # (css custom property, name shown on the sheet, light role, dark role)
 PALETTE = [
-    ("az-canvas", "canvas", "workspace ground, never pure white", "near-black navy ground"),
-    ("az-surface-1", "surface-1", "cards, panels, command bar", "cards, panels, command bar"),
-    ("az-surface-2", "surface-2", "raised controls, footers", "raised controls, footers"),
-    ("az-surface-3", "surface-3", "evidence blocks, tracks, chips", "evidence blocks, tracks, chips"),
-    ("az-hover", "hover", "table and list rows under the pointer", "rows under the pointer"),
-    ("az-selected", "selected", "the selected row, tab or control", "the selected row, tab or control"),
+    ("az-canvas", "canvas", "ground for cards, panels and maps", "the darkest ground"),
+    ("az-sheet", "sheet", "ground for the toolbar and lists", "ground for the toolbar and lists"),
+    ("az-surface-1", "surface-1", "cards and grouped panels", "cards and grouped panels"),
+    ("az-popover", "popover", "menus, dialogs, Find anything", "menus, dialogs, Find anything"),
+    ("az-surface-3", "surface-3", "quiet buttons, fields, tracks, code", "quiet buttons, fields, tracks, code"),
+    ("az-hover", "hover", "rows under the pointer", "rows under the pointer"),
+    ("az-selected", "selected", "the open place, pressed buttons", "the open place, pressed buttons"),
+    ("az-segment", "segment", "the chosen segment", "the chosen segment"),
     ("az-text-primary", "text-primary", "headings, values, running text", "headings, values, running text"),
     ("az-text-secondary", "text-secondary", "supporting copy, icons, captions", "supporting copy, icons, captions"),
-    ("az-text-muted", "text-muted", "placeholders, micro metadata", "placeholders, micro metadata"),
-    ("az-border", "border", "card and control boundaries", "boundaries carry the depth"),
+    ("az-edge", "edge", "the ring round a card", "the ring round a card"),
+    ("az-border", "border", "controls that take text", "controls that take text"),
     ("az-border-subtle", "border-subtle", "row separators", "row separators"),
-    ("az-border-strong", "border-strong", "hover and focus boundaries", "hover and focus boundaries"),
-    ("az-primary", "primary", "links, selected navigation, series", "brighter so it does not sink"),
-    ("az-primary-hover", "primary-hover", "interactive hover", "interactive hover"),
-    ("az-primary-soft", "primary-soft", "soft blue tint", "soft blue tint"),
+    ("az-primary", "primary", "links and icons that act", "brighter so it does not sink"),
+    ("az-primary-hover", "primary-hover", "a link under the pointer", "a link under the pointer"),
+    ("az-selection", "selection", "the selected row, with white text", "the selected row, with white text"),
     ("az-success", "success", "healthy, complete", "healthy, complete"),
-    ("az-warning", "warning", "medium severity, partial", "medium severity, partial"),
+    ("az-warning", "warning", "medium severity, partial, a gap", "medium severity, partial, a gap"),
     ("az-danger", "danger", "high severity, failed", "high severity, failed"),
     ("az-info", "info", "low severity, informational", "low severity, informational"),
     ("az-neutral", "neutral", "info severity, quiet signals", "info severity, quiet signals"),
+    ("az-success-text", "success-text", "success as a word", "success as a word"),
+    ("az-warning-text", "warning-text", "warning as a word", "warning as a word"),
+    ("az-danger-text", "danger-text", "danger as a word", "danger as a word"),
 ]
 
-# The navigation frame is navy in both modes; these draw on top of it.
+# The sidebar follows the mode. The first two are tints over the desktop.
 SIDEBAR = [
-    ("az-sidebar", "sidebar"),
-    ("az-sidebar-elevated", "elevated"),
-    ("az-sidebar-hover", "hover"),
-    ("az-sidebar-selected", "selected"),
+    ("az-sidebar-glass", "tint over Liquid Glass"),
+    ("az-sidebar", "tint over a blur or Mica"),
+    ("az-sidebar-plain", "where there is no blur"),
 ]
 
-# Supporting accents: each stands for one thing everywhere in the app.
+# Series and accents that carry no signal. Orange is never one of them.
 ACCENTS = [
-    ("az-primary-fill", "action", "primary buttons, both modes"),
-    ("az-resource", "resource", "resource counts and KPI"),
-    ("az-governance", "governance", "tags and coverage"),
+    ("az-primary-fill", "action", "the one filled button, filters that are on"),
+    ("az-resource", "resource", "resource counts and shares"),
+    ("az-findings", "findings", "finding counts over time"),
+    ("az-governance", "governance", "regions in use"),
     ("az-relationship", "relationship", "stored connections"),
 ]
 
@@ -102,14 +106,13 @@ SEVERITIES = [
 
 # (size, weight, sample, caption, extra sample style)
 TYPE_SCALE = [
-    (24, 650, "Page title 24", "Inter 650 · one per route, letter-spacing −0.02em", " letter-spacing: -0.02em;"),
-    (26, 650, "32,768", "KPI value 26 · Inter 650, tabular numerals", " letter-spacing: -0.02em; font-variant-numeric: tabular-nums;"),
-    (16, 650, "Section heading 16", "Inter 650", " letter-spacing: -0.01em;"),
-    (14, 600, "Card heading 14", "Inter 600 · panel and card titles", ""),
-    (13, 400, "Body 13 — descriptions and supporting copy read at this size.", "Inter 400 · line-height 1.4", ""),
-    (12, 500, "UI control 12 — buttons, selects, navigation, table cells", "Inter 500 · the dense working size", ""),
-    (11, 400, "Secondary 11 — table heads, captions, secondary lines", "Inter 400/600 · the floor", ""),
-    (11, 600, "LABEL 11 · TRACKED CAPS", "Inter 600 · letter-spacing 0.08em, metadata only", " letter-spacing: 0.08em; text-transform: uppercase;"),
+    (48, 700, "32,768", "Overview figure 36 to 48", " font-variant-numeric: tabular-nums;"),
+    (20, 700, "Pane or record title 20", "one on each pane", ""),
+    (15, 600, "Card heading 15", "toolbar title and card headings", ""),
+    (13, 600, "Selected segment 13", "chosen segments and names", ""),
+    (13, 400, "Body 13 — running text, buttons, rows and fields.", "the working size", ""),
+    (11, 600, "Group heading 11", "above a grouped panel, table heads", ""),
+    (11, 400, "Secondary 11 — captions and second lines", "the floor", ""),
 ]
 
 
@@ -193,7 +196,7 @@ def resolve(tokens: dict[str, str], name: str) -> str:
 def check_tokens(tokens: dict[str, str], mode: str) -> None:
     wanted = [name for name, *_ in PALETTE + SIDEBAR + ACCENTS + SEVERITIES]
     if mode == "light":
-        wanted += [name for name, _ in CATEGORIES] + ["az-on-primary", "az-sidebar-text", "az-sidebar-text-strong", "az-sidebar-muted"]
+        wanted += [name for name, _ in CATEGORIES] + ["az-on-primary", "az-sidebar-muted"]
     missing = [name for name in wanted if name not in tokens]
     if missing:
         raise SystemExit(
@@ -218,12 +221,14 @@ def swatch_rows(values: dict[str, str], mode: str) -> str:
 
 
 def sidebar_tiles(values: dict[str, str]) -> str:
-    text = resolve(values, "az-sidebar-text-strong")
+    text = resolve(values, "az-text-primary")
+    muted = resolve(values, "az-sidebar-muted")
     return "\n".join(
-        f'<div style="min-height: 46px; padding: 8px 10px; border-radius: 7px; background: {resolve(values, token)}; '
+        f'<div style="min-height: 46px; padding: 8px 10px; border-radius: 9px; background: {resolve(values, token)}; '
+        f'border: 1px solid {resolve(values, "az-edge")}; '
         f'color: {text}; display: flex; flex-direction: column; justify-content: end; gap: 2px">'
         f'<span style="font-size: 11px; font-weight: 600">{label}</span>'
-        f'<span class="mono" style="font-size: 10.5px; opacity: .7">{resolve(values, token)}</span></div>'
+        f'<span class="mono" style="font-size: 11px; color: {muted}">{resolve(values, token)}</span></div>'
         for token, label in SIDEBAR
     )
 
@@ -243,14 +248,14 @@ def render() -> str:
     light, dark_only = load_tokens()
     check_tokens(light, "light")
     # Dark only re-tunes what changes; aliases and mode-independent values
-    # (the primary fill, the navy frame's text) fall through from light.
+    # fall through from light.
     dark = {**light, **dark_only}
     check_tokens(dark, "dark")
     marks = load_marks()
 
     fields = {
         "canvas": (resolve(light, "az-canvas"), resolve(light, "az-border")),
-        "sidebar": (resolve(light, "az-sidebar"), resolve(light, "az-sidebar")),
+        "sidebar": (resolve(light, "az-sidebar-plain"), resolve(light, "az-edge")),
         "surface": (resolve(light, "az-surface-3"), resolve(light, "az-border")),
         # The reversed artwork is for dark surfaces, so show it on dark mode's.
         "dark": (resolve(dark, "az-canvas"), resolve(dark, "az-canvas")),
@@ -312,15 +317,17 @@ def render() -> str:
     D = lambda name: resolve(dark, name)  # noqa: E731
 
     def components(v, mode: str) -> str:
-        surface = resolve(v, "az-surface-1")
-        return f"""        <div style="padding: 14px 16px; background: {resolve(v, 'az-canvas')}; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: {resolve(v, 'az-text-primary')}">
-          <span style="display: inline-flex; align-items: center; height: 32px; font-size: 12px; font-weight: 600; color: {resolve(v, 'az-on-primary')}; background: {resolve(v, 'az-primary-fill')}; padding: 0 14px; border-radius: 7px">Collect snapshot</span>
-          <span style="display: inline-flex; align-items: center; height: 32px; font-size: 12px; font-weight: 500; border: 1px solid {resolve(v, 'az-border')}; background: {surface}; padding: 0 12px; border-radius: 7px">Open data</span>
-          <span style="font-size: 12px; font-weight: 500; color: {resolve(v, 'az-primary')}">View inventory →</span>
-          <span style="display: inline-flex; align-items: center; height: 32px; font-size: 12px; border: 1px solid {resolve(v, 'az-border')}; background: {surface}; padding: 0 10px; border-radius: 7px; gap: 8px; color: {resolve(v, 'az-text-secondary')}">Search resources, types, groups, tags… <span style="font-size: 11px; color: {resolve(v, 'az-text-muted')}; border: 1px solid {resolve(v, 'az-border')}; border-radius: 5px; padding: 1px 6px; background: {resolve(v, 'az-surface-2')}">⌘K</span></span>
-          <span style="display: inline-flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 7px; background: {resolve(v, 'az-selected')}; font-size: 12px"><span style="width: 16px; height: 16px; border-radius: 4px; background: {resolve(v, 'az-resource')}"></span>selected row</span>
-          <span class="mono" style="font-size: 11px; background: {resolve(v, 'az-surface-3')}; border: 1px solid {resolve(v, 'az-border-subtle')}; padding: 3px 8px; border-radius: 5px">environment=prod</span>
-          <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: {resolve(v, 'severity-high')}"><span style="width: 8px; height: 8px; border-radius: 2px; background: {resolve(v, 'severity-high')}"></span>High · 93</span>
+        fill = resolve(v, "az-surface-3")
+        pill = "display: inline-flex; align-items: center; height: 28px; font-size: 13px; padding: 0 12px; border-radius: 99px"
+        return f"""        <div style="padding: 14px 16px; background: {resolve(v, 'az-sheet')}; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: {resolve(v, 'az-text-primary')}">
+          <span style="{pill}; font-weight: 500; color: {resolve(v, 'az-on-primary')}; background: {resolve(v, 'az-primary-fill')}">Collect snapshot</span>
+          <span style="{pill}; font-weight: 500; background: {fill}">Open data</span>
+          <span style="font-size: 13px; font-weight: 500; color: {resolve(v, 'az-primary')}">Review all findings</span>
+          <span style="{pill}; background: {fill}; gap: 24px; color: {resolve(v, 'az-text-secondary')}">Find anything <span style="font-size: 11px">⌘K</span></span>
+          <span style="display: inline-flex; padding: 2px; border-radius: 99px; background: {fill}; font-size: 13px"><span style="padding: 3px 12px; border-radius: 99px; font-weight: 600; background: {resolve(v, 'az-segment')}">List</span><span style="padding: 3px 12px">Map</span><span style="padding: 3px 12px">Regions</span></span>
+          <span style="display: inline-flex; align-items: center; padding: 8px 12px; border-radius: 9px; background: {resolve(v, 'az-selection')}; color: {resolve(v, 'az-on-primary')}; font-size: 13px">selected row</span>
+          <span class="mono" style="font-size: 11px; background: {fill}; padding: 4px 10px; border-radius: 99px">environment=prod</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: {resolve(v, 'az-danger-text')}"><span style="width: 8px; height: 8px; border-radius: 99px; background: {resolve(v, 'severity-high')}"></span>High · 93</span>
         </div>"""
 
     return f"""<!doctype html>
@@ -332,9 +339,8 @@ def render() -> str:
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>azdocs · Design language</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&amp;display=swap">
   <style>
-    body {{ margin: 0; font-family: Inter, "SF Pro Text", "Segoe UI", system-ui, sans-serif; color: {L('az-text-primary')}; background: {L('az-canvas')}; }}
+    body {{ margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif; color: {L('az-text-primary')}; background: {L('az-canvas')}; }}
     .page {{ max-width: 1440px; margin: 0 auto; padding: 28px 56px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; }}
     a {{ color: {L('az-primary')}; }} a:hover {{ color: {L('az-primary-hover')}; }}
     .mono {{ font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace; }}
@@ -343,7 +349,7 @@ def render() -> str:
     .swatch-row {{ display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px solid {L('az-border-subtle')}; }}
     .swatch {{ width: 30px; height: 20px; border-radius: 5px; border: 1px solid {L('az-border')}; flex-shrink: 0; }}
     .sw-name {{ font-size: 12px; font-weight: 600; width: 112px; }}
-    .sw-hex {{ font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; color: {L('az-text-secondary')}; width: 66px; }}
+    .sw-hex {{ font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; color: {L('az-text-secondary')}; width: 78px; }}
     .sw-role {{ font-size: 11.5px; color: {L('az-text-secondary')}; flex: 1; }}
     .dk .swatch-row {{ border-bottom: 1px solid {D('az-border-subtle')}; }}
     .dk .swatch {{ border: 1px solid {D('az-border')}; }}
@@ -351,8 +357,8 @@ def render() -> str:
     .dk .sw-hex {{ color: {D('az-text-secondary')}; }}
     .dk .sw-role {{ color: {D('az-text-secondary')}; }}
     .anno {{ font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 10.5px; color: {L('az-text-secondary')}; }}
-    .comp-label {{ font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {L('az-text-muted')}; }}
-    .card {{ border: 1px solid {L('az-border')}; border-radius: 10px; background: {L('az-surface-1')}; box-shadow: 0 1px 2px rgb(19 44 69 / 4%), 0 6px 18px rgb(19 44 69 / 3.5%); overflow: hidden; }}
+    .comp-label {{ font-size: 11px; font-weight: 600; color: {L('az-text-secondary')}; }}
+    .card {{ border: 1px solid {L('az-edge')}; border-radius: 12px; background: {L('az-surface-1')}; box-shadow: {L('az-shadow-card')}; overflow: hidden; }}
     .columns {{ display: grid; grid-template-columns: 1.1fr 1fr; gap: 44px; }}
     @media (max-width: 1100px) {{ .columns {{ grid-template-columns: 1fr; }} }}
   </style>
@@ -363,7 +369,7 @@ def render() -> str:
   <header style="display: flex; align-items: baseline; gap: 18px; border-bottom: 1px solid {L('az-border')}; padding-bottom: 14px; flex-wrap: wrap">
     <span style="font-size: 26px; font-weight: 650; letter-spacing: -0.02em">azdocs · Design language</span>
     <span style="flex: 1"></span>
-    <span style="font-size: 12.5px; color: {L('az-text-secondary')}">Dark navy application frame + cool neutral workspace + restrained Azure blue + Inter + subtle depth + highly structured technical data. Tokens: <span class="mono" style="font-size: 11px">desktop/gpui/assets/tokens.css</span> · prose: <a href="design.md">design.md</a></span>
+    <span style="font-size: 12.5px; color: {L('az-text-secondary')}">See-through sidebar, one toolbar, the system typeface, neutral greys, grouped panels and solid selection. Colour is for actions, selection and data. Tokens: <span class="mono" style="font-size: 11px">desktop/gpui/assets/tokens.css</span> · prose: <a href="design.md">design.md</a></span>
   </header>
 
   <div class="columns">
@@ -377,18 +383,18 @@ def render() -> str:
 {swatch_rows(light, "light")}
         </div>
         <div class="dk" style="padding: 14px 18px; background: {D('az-canvas')}">
-          <div class="comp-label" style="margin-bottom: 8px; color: {D('az-text-muted')}">Dark · matte, layered, quiet</div>
+          <div class="comp-label" style="margin-bottom: 8px; color: {D('az-text-secondary')}">Dark · matte, layered, quiet</div>
 {swatch_rows(dark, "dark")}
         </div>
       </div>
 
       <div>
-        <div class="comp-label" style="margin-bottom: 8px">Navigation frame · navy in both modes</div>
+        <div class="comp-label" style="margin-bottom: 8px">Sidebar · follows the mode, and lets the desktop through on macOS and Windows 11</div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px">
-          <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; padding: 8px; border-radius: 10px; background: {L('az-sidebar')}">
+          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; padding: 8px; border-radius: 10px; background: linear-gradient(120deg, #9db4c8, #e8d9c5)">
 {sidebar_tiles(light)}
           </div>
-          <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; padding: 8px; border-radius: 10px; background: {D('az-sidebar')}">
+          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; padding: 8px; border-radius: 10px; background: linear-gradient(120deg, #22384a, #5a4a38)">
 {sidebar_tiles(dark)}
           </div>
         </div>
@@ -396,18 +402,18 @@ def render() -> str:
 
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px">
         <div>
-          <div class="comp-label" style="margin-bottom: 8px">Semantic accents · one meaning each</div>
+          <div class="comp-label" style="margin-bottom: 8px">Accents and series · one meaning each</div>
           <div style="display: flex; flex-direction: column; gap: 6px">
 {accent_tiles(light)}
           </div>
-          <div class="sec-note" style="margin-top: 8px">KPI icons sit in 32px containers tinted with their accent at 14% in light and as a low-opacity wash in dark. Purple never becomes a navigation colour on another screen.</div>
+          <div class="sec-note" style="margin-top: 8px">None of these is orange, which always means medium severity, a warning or a gap.</div>
         </div>
         <div>
-          <div class="comp-label" style="margin-bottom: 8px">Severity · icon + colour + word, never colour alone</div>
+          <div class="comp-label" style="margin-bottom: 8px">Severity · always with its word</div>
           <div style="display: flex; flex-direction: column; gap: 5px">
 {severity_rows}
           </div>
-          <div class="sec-note" style="margin-top: 8px">Counts always exist in text beside a chart. Rows referenced by open findings carry a dagger (<span style="color: {L('az-danger')}; font-weight: 600">†</span>) in every table.</div>
+          <div class="sec-note" style="margin-top: 8px">Counts always exist in text beside a chart. These colours are for dots, meters and rings; words take the <span class="mono" style="font-size: 11px">-text</span> tones, which meet AA on every surface.</div>
         </div>
       </div>
 
@@ -434,24 +440,24 @@ def render() -> str:
 
     <!-- RIGHT: type + structure -->
     <div style="display: flex; flex-direction: column; gap: 14px; border-left: 1px solid {L('az-border')}; padding-left: 44px">
-      <div style="display: flex; align-items: baseline; gap: 12px"><h2 class="sec-title">Type</h2><span class="sec-note">Inter Variable, bundled — one face for the whole interface</span></div>
+      <div style="display: flex; align-items: baseline; gap: 12px"><h2 class="sec-title">Type</h2><span class="sec-note">the system typeface; Inter on Linux</span></div>
       <div style="display: flex; flex-direction: column">
 {scale}
       </div>
-      <div class="sec-note">Nothing below 11px at the default text scale, off a 12px rem base the reader can step with ⌘/Ctrl +, − and 0. Hierarchy comes from size and weight first, then the three text levels. Uppercase is reserved for compact metadata labels (TENANT, SNAPSHOT), never navigation.</div>
+      <div class="sec-note">Nothing below 11px. Hierarchy comes from size and weight first, then the two text levels.</div>
 
-      <div style="display: flex; align-items: baseline; gap: 12px; margin-top: 4px"><h2 class="sec-title">Structure</h2><span class="sec-note">layers over rules, borders over shadows in dark</span></div>
+      <div style="display: flex; align-items: baseline; gap: 12px; margin-top: 4px"><h2 class="sec-title">Structure</h2><span class="sec-note">panels over rules, no shadow in dark</span></div>
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; font-size: 12px; color: {L('az-text-primary')}">
         <div>
-          <div style="border-top: 1px solid {L('az-border')}; padding-top: 5px; margin-bottom: 8px">1px border — cards, controls, shell boundaries</div>
-          <div style="border-top: 1px solid {L('az-border-subtle')}; padding-top: 5px; margin-bottom: 8px">1px subtle border — table rows, list separators</div>
-          <div class="card" style="padding: 10px 12px; margin-top: 10px">Card — surface-1, 1px border, 10px radius, a whisper of shadow in light and none in dark</div>
+          <div style="border-top: 1px solid {L('az-border')}; padding-top: 5px; margin-bottom: 8px">border — controls that take text</div>
+          <div style="border-top: 1px solid {L('az-border-subtle')}; padding-top: 5px; margin-bottom: 8px">subtle border — between the rows of a panel</div>
+          <div class="card" style="padding: 10px 12px; margin-top: 10px">Card — surface-1, hairline edge, 12px radius, a very soft shadow in light and none in dark</div>
         </div>
         <div>
-          <div style="margin-bottom: 6px">Spacing: <span class="mono">4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48</span> (a 4px base, written in rem so the text-size step scales it)</div>
-          <div style="margin-bottom: 6px">Radii: <span class="mono">5px</span> badges &amp; chips · <span class="mono">7px</span> controls · <span class="mono">8px</span> menus · <span class="mono">10px</span> cards · <span class="mono">12px</span> large panels · <span class="mono">14px</span> dialogs. Pills only for true statuses, filters and tags.</div>
-          <div style="margin-bottom: 6px">Frame: sidebar <span class="mono">208px</span> (rail <span class="mono">64px</span>, <span class="mono">80px</span> under the macOS overlay title bar) · command bar <span class="mono">56px</span> · workspace padding <span class="mono">24 × 20</span> · content stops stretching past <span class="mono">~1840px</span>.</div>
-          <div>Controls are <span class="mono">32px</span> tall (28 compact, 36 prominent). Motion <span class="mono">120–180ms</span>, <span class="mono">cubic-bezier(.2,.8,.2,1)</span>; never animate KPI values or charts on page entry.</div>
+          <div style="margin-bottom: 6px">Spacing: <span class="mono">4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48</span> (a 4px base)</div>
+          <div style="margin-bottom: 6px">Radii: <span class="mono">8–9px</span> rows · <span class="mono">10px</span> grouped panels · <span class="mono">12px</span> cards · <span class="mono">16px</span> floating panels. Buttons, filters, segments, search fields and chips are pills.</div>
+          <div style="margin-bottom: 6px">Frame: sidebar <span class="mono">212px</span>, folded <span class="mono">64px</span>, or <span class="mono">99px</span> on macOS to hold the window buttons · toolbar <span class="mono">52px</span> · smallest window <span class="mono">960 × 590</span>.</div>
+          <div>Motion <span class="mono">120–180ms</span>, <span class="mono">cubic-bezier(.2,.8,.2,1)</span>; none with reduced motion.</div>
         </div>
       </div>
 
@@ -460,7 +466,7 @@ def render() -> str:
 {components(light, "light")}
 {components(dark, "dark")}
       </div>
-      <div class="sec-note">Three button levels — primary (blue fill, white label; one per surface), secondary (bordered neutral), tertiary (text). Selection anywhere is the quiet <span class="mono" style="font-size: 11px">--az-selected</span> fill; the sidebar's selected row is a soft blue emphasis, never a thick coloured bar. Theme is a tri-state in Settings — <span style="font-weight: 600">System</span> (default) · Light · Dark — and every chart, SVG and the topology canvas reads the same tokens.</div>
+      <div class="sec-note">One filled button on each surface; the rest are quiet pills or links. A selected row is the solid <span class="mono" style="font-size: 11px">--az-selection</span> fill with white text, never a coloured bar. The open place in the sidebar is a neutral fill. Theme is a tri-state in Settings — <span style="font-weight: 600">System</span> (default) · Light · Dark — and every chart, SVG and the topology canvas reads the same tokens.</div>
     </div>
   </div>
 

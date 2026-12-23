@@ -200,31 +200,18 @@ Chrome decays with nesting depth; fonts and leaf sizes never do.
 
 ## Desktop design
 
-The desktop app is a premium desktop data application: a dark navy
-navigation frame in both modes, a cool neutral workspace, restrained Azure
-blue, Inter throughout, and colour reserved for data and signals.
-`desktop/gpui/assets/tokens.css` is the **only** place a colour value is written
-down (light canonical; dark re-tunes the same `--az-*` roles in two blocks that
-must agree). `theme.rs` parses it at start-up; tri-state theme — System/Light/Dark.
+[docs/reference/design.md](docs/reference/design.md) is the only description of how the
+desktop app looks. Read it before changing anything visible, and do not restate its
+rules here or in another file: copies are how they drift.
 
-- [docs/reference/design.md](docs/reference/design.md) — the authoritative sheet.
-- [docs/reference/design.html](docs/reference/design.html) — swatches, type
-  scale and marks, **generated** from `tokens.css` and `docs/marks/manifest.json`
-  by `docs/reference/tools/build_design_sheet.py`. Never edit it; re-run the
-  script, which also fails if the two dark blocks in `tokens.css` disagree.
-- [DESIGN.md](DESIGN.md) — a pointer to the above, plus the rules most often
-  broken. It used to restate the whole palette; three copies is how they drift.
-
-Navigation is five places (Overview, Estate, Review, Publish, Snapshots) plus Settings,
-in `shell/places.rs`; each place lists its views in one bar. A new view joins a
-place: no new sidebar row, title bar button or menu. `shell/find.rs` finds it by name.
-
-Hard rules: no numbering chrome, selection is a quiet `--az-selected` fill
-(never a coloured bar), blue only for actions/selection/links/series and
-otherwise colour only for data (category set), signals (severity set) and the
-three named accents, type never below 11px, cards only on Overview, Azure
-artwork in the workspace and Lucide outline icons in navigation. Maps
-read the `--graph-*`/`--kind-*` tokens — never hardcode a canvas colour.
+- `desktop/gpui/assets/tokens.css` is the **only** place a colour value is written
+  down. `theme.rs` parses it at start-up.
+- `docs/reference/design.html` is **generated** from `tokens.css` and
+  `docs/marks/manifest.json` by `docs/reference/tools/build_design_sheet.py`. Re-run
+  the script after changing a token. It fails if the two dark blocks disagree.
+- Shared parts are in `components.rs`; the glass behind the sidebar is in `glass.rs`.
+- `shell/places.rs` holds the five places and their views, and `shell/find.rs` finds
+  them by name. A new view joins a place.
 
 ## One program, several modes
 

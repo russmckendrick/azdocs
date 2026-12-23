@@ -1,5 +1,6 @@
 //! One palette for everything: go to a view, or open a resource.
 use super::*;
+use gpui_kit::component::input::Input;
 
 #[derive(Clone, Copy)]
 pub(super) enum Hit {
@@ -158,32 +159,37 @@ impl Shell {
                                 )
                             }
                         };
-                        choice(id, active, cx)
+                        row(id, active, cx)
                             .w_full()
-                            .h_9()
-                            .px_2()
+                            .h(px(34.))
+                            .px(px(10.))
                             .accessibility_label(name.clone())
                             .child(
                                 h_flex()
                                     .w_full()
                                     .gap_3()
                                     .when_some(icon, |v, icon| {
-                                        v.child(Icon::new(icon).small().text_color(p.secondary))
+                                        v.child(
+                                            Icon::new(icon)
+                                                .size(px(17.))
+                                                .text_color(on_row(active, p.accent, cx)),
+                                        )
                                     })
                                     .child(
                                         div()
                                             .flex_1()
                                             .min_w_0()
                                             .truncate()
-                                            .font_weight(if active {
-                                                FontWeight::SEMIBOLD
-                                            } else {
-                                                FontWeight::NORMAL
-                                            })
+                                            .font_weight(FontWeight::MEDIUM)
                                             .child(name),
                                     )
                                     .children(detail.iter().map(|text| {
-                                        caption(text, cx).max_w(relative(0.3)).truncate()
+                                        div()
+                                            .max_w(relative(0.3))
+                                            .truncate()
+                                            .text_xs()
+                                            .text_color(on_row(active, p.secondary, cx))
+                                            .child(text.clone())
                                     })),
                             )
                             .on_click(cx.listener(move |s, _, win, cx| s.open_hit(hit, win, cx)))
@@ -198,11 +204,11 @@ impl Shell {
             .id("find-scrim")
             .absolute()
             .inset_0()
-            .bg(p.navy.opacity(0.45))
+            .bg(black().opacity(0.12))
             .flex()
             .justify_center()
             .items_start()
-            .pt(rems(3.))
+            .pt(px(104.))
             .px_4()
             .on_mouse_down(
                 MouseButton::Left,
@@ -211,16 +217,16 @@ impl Shell {
             .child(
                 v_flex()
                     .id("find-palette")
+                    .occlude()
                     .w_full()
-                    .max_w(rems(44.))
-                    .max_h(rems(32.))
-                    .rounded_xl()
-                    .bg(p.panel)
-                    .border_1()
+                    .max_w(px(600.))
+                    .rounded(px(18.))
+                    .bg(p.popover)
+                    .border(HAIR)
                     .border_color(p.border)
-                    .shadow_lg()
-                    .p_4()
-                    .gap_3()
+                    .shadow(vec![
+                        BoxShadow::new(px(0.), px(24.), black().opacity(0.3)).blur_radius(px(32.)),
+                    ])
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .capture_key_down(cx.listener(|s, event: &KeyDownEvent, _, cx| {
                         match event.keystroke.key.as_str() {
@@ -237,13 +243,27 @@ impl Shell {
                     }))
                     .child(
                         h_flex()
+                            .flex_none()
+                            .h(px(54.))
+                            .px(px(18.))
                             .gap_2()
-                            .items_center()
-                            .child(div().flex_1().child(search(
-                                "global-search",
-                                &self.finder,
-                                &g.find_anything,
-                            )))
+                            .border_b(HAIR)
+                            .border_color(p.line)
+                            .child(
+                                Icon::new(IconName::Search)
+                                    .size(px(20.))
+                                    .text_color(p.secondary),
+                            )
+                            .child(
+                                Input::new(&self.finder)
+                                    .id("global-search")
+                                    .aria_label(g.find_anything.clone())
+                                    .appearance(false)
+                                    .cleanable(true)
+                                    .large()
+                                    .flex_1()
+                                    .text_size(px(18.)),
+                            )
                             .child(
                                 Button::new("cancel-find")
                                     .ghost()
@@ -253,26 +273,41 @@ impl Shell {
                                     .on_click(cx.listener(|s, _, win, cx| s.cancel_find(win, cx))),
                             ),
                     )
-                    .child(div().w_full().h(rems(20.)).min_h_0().map(|v| {
-                        if total == 0 {
-                            v.flex()
-                                .items_center()
-                                .justify_center()
-                                .child(caption(&g.no_match_find, cx))
-                        } else {
-                            v.child(items).vertical_scrollbar(&self.find_scroll)
-                        }
-                    }))
+                    .child(
+                        div()
+                            .w_full()
+                            .h(rems(20.))
+                            .max_h(relative(0.6))
+                            .p_2()
+                            .map(|v| {
+                                if total == 0 {
+                                    v.flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(caption(&g.no_match_find, cx))
+                                } else {
+                                    v.child(items).vertical_scrollbar(&self.find_scroll)
+                                }
+                            }),
+                    )
                     .when(resources > 0, |v| {
                         v.child(
-                            Button::new("all-matches")
-                                .small()
-                                .self_start()
-                                .label(azdocs::labels::fill(
-                                    &g.match_count,
-                                    &[("count", &resources)],
-                                ))
-                                .on_click(cx.listener(|s, _, win, cx| s.list_found(win, cx))),
+                            h_flex()
+                                .flex_none()
+                                .px_3()
+                                .py_2()
+                                .border_t(HAIR)
+                                .border_color(p.line)
+                                .child(
+                                    plain("all-matches")
+                                        .label(azdocs::labels::fill(
+                                            &g.match_count,
+                                            &[("count", &resources)],
+                                        ))
+                                        .on_click(
+                                            cx.listener(|s, _, win, cx| s.list_found(win, cx)),
+                                        ),
+                                ),
                         )
                     }),
             )

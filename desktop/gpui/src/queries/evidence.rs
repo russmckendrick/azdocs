@@ -128,38 +128,30 @@ impl Evidence {
         } else {
             table.title.clone()
         };
-        let mut block = v_flex()
-            .id(("dataset", i))
-            .p_3()
-            .gap_2()
-            .border_b_1()
-            .border_color(p.line)
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(title),
-                    )
-                    .when(total > 0, |v| v.child(count(total, cx))),
-            );
-        if !resource {
-            block = block
-                .child(div().text_sm().child(table.status.clone()))
+        let mut block = group(cx).id(("dataset", i)).py_2p5().gap_2().child(
+            h_flex()
+                .justify_between()
                 .child(
                     div()
-                        .text_xs()
-                        .text_color(p.secondary)
-                        .child(table.note.clone()),
-                );
+                        .min_w_0()
+                        .flex_1()
+                        .when(resource, |v| v.text_xs())
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title),
+                )
+                .when(total > 0, |v| v.child(count(total, cx))),
+        );
+        if !resource {
+            block = block.child(div().child(table.status.clone())).child(
+                div()
+                    .text_xs()
+                    .text_color(p.secondary)
+                    .child(table.note.clone()),
+            );
         } else {
             let run = self.estate.runs.iter().find(|r| r.query_name == table.key);
             if let Some(err) = run.and_then(|r| r.error.as_ref()) {
-                block = block.child(div().text_color(p.danger).text_xs().child(err.clone()));
+                block = block.child(div().text_color(p.danger_text).text_xs().child(err.clone()));
             }
             let open = self.sources.contains(&i);
             block = block.child(
@@ -209,7 +201,7 @@ impl Evidence {
                             .ghost()
                             .disabled(start == 0)
                             .tooltip(page.previous.clone())
-                            .icon(Icon::new(IconName::ArrowLeft))
+                            .icon(Icon::new(IconName::ChevronLeft))
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 s.pages[i] = s.pages[i].saturating_sub(1);
                                 cx.notify();
@@ -225,7 +217,7 @@ impl Evidence {
                             .ghost()
                             .disabled(end == total)
                             .tooltip(page.next.clone())
-                            .icon(Icon::new(IconName::ArrowRight))
+                            .icon(Icon::new(IconName::ChevronRight))
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 if end < total {
                                     s.pages[i] += 1;
@@ -249,7 +241,7 @@ impl Evidence {
                         v_flex()
                             .gap_1()
                             .py_1p5()
-                            .when(offset > 0, |v| v.border_t_1().border_color(p.line))
+                            .when(offset > 0, |v| v.border_t(HAIR).border_color(p.line))
                             .children(pairs),
                     );
                 }
@@ -276,14 +268,15 @@ impl Evidence {
                     .overflow_x_scrollbar()
                     .child(
                         row(&table.columns)
-                            .bg(p.track)
+                            .border_b(HAIR)
+                            .border_color(p.line)
                             .text_color(p.secondary)
                             .font_weight(FontWeight::SEMIBOLD),
                     )
                     .children(
                         table.rows[start..end]
                             .iter()
-                            .map(|values| row(values).border_b_1().border_color(p.line)),
+                            .map(|values| row(values).border_b(HAIR).border_color(p.line)),
                     ),
             );
         }
@@ -296,7 +289,7 @@ impl Render for Evidence {
         let w = &words(cx).desktop;
         let p = palette(cx);
         let resource = self.ix.is_some();
-        let mut root = v_flex().w_full().bg(p.panel).text_xs();
+        let mut root = v_flex().w_full().gap_2().text_xs();
         if resource {
             let table_count = self
                 .tables
@@ -322,7 +315,12 @@ impl Render for Evidence {
                 return root;
             }
         } else {
-            root = root.child(section(cx).child(caption(&w.inventory.summaries, cx)));
+            root = root
+                .max_w(px(960.))
+                .mx_auto()
+                .px_4()
+                .py_4()
+                .child(caption(&w.inventory.summaries, cx).px_3());
         }
         match &self.tables {
             None => root.child(div().p_3().text_color(p.secondary).child(if resource {
@@ -330,9 +328,12 @@ impl Render for Evidence {
             } else {
                 w.inventory.reading.clone()
             })),
-            Some(Err(error)) => {
-                root.child(div().p_3().text_color(p.danger).child(error.to_string()))
-            }
+            Some(Err(error)) => root.child(
+                div()
+                    .p_3()
+                    .text_color(p.danger_text)
+                    .child(error.to_string()),
+            ),
             Some(Ok(tables)) if tables.is_empty() => root.child(
                 div()
                     .p_3()

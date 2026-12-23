@@ -253,13 +253,11 @@ impl Render for Queries {
         let mut side = h_flex()
             .px_4()
             .py_2()
-            .gap_3()
-            .bg(p.panel)
-            .border_b_1()
+            .gap_2()
+            .border_b(HAIR)
             .border_color(p.line)
             .child(
                 choice("summaries", self.summaries, cx)
-                    .small()
                     .label(t.summaries.clone())
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.directory = false;
@@ -302,13 +300,12 @@ impl Render for Queries {
         side = side
             .child(
                 choice("query-directory", self.directory, cx)
-                    .small()
                     .label(if self.summaries {
                         w.estate.query_categories.clone()
                     } else {
                         display_key(category, cx)
                     })
-                    .icon(Icon::new(IconName::ChevronDown))
+                    .icon(Icon::new(IconName::ChevronDown).small())
                     .on_click(cx.listener(|s, _, win, cx| {
                         s.directory ^= true;
                         if s.directory {
@@ -333,7 +330,13 @@ impl Render for Queries {
             ));
         if self.directory {
             let q = self.catalog.read(cx).value().trim().to_lowercase();
-            let mut cats = v_flex().gap_3().p_4();
+            let mut cats = v_flex()
+                .w_full()
+                .max_w(px(760.))
+                .mx_auto()
+                .gap_4()
+                .px_4()
+                .pb_4();
             let mut found = false;
             for (i, (key, values)) in estate.inventory.iter().enumerate() {
                 let names = values
@@ -347,52 +350,76 @@ impl Render for Queries {
                 let Some(first) = names.first() else { continue };
                 found = true;
                 let first = (*first).clone();
-                cats = cats
-                    .child(
-                        choice(("query-category", i), category == key, cx)
-                            .self_start()
-                            .label(display_key(key, cx))
-                            .child(count(names.len(), cx))
-                            .on_click(cx.listener(move |s, _, _, cx| s.fetch(first.clone(), cx))),
-                    )
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .flex_wrap()
-                            .children(names.into_iter().map(|name| {
-                                let id = name.clone();
-                                let run = estate.runs.iter().find(|r| r.query_name == *name);
-                                let failed = run.is_some_and(|r| r.error.is_some());
-                                let rows = run.and_then(|r| r.row_count);
-                                choice(
-                                    SharedString::from(format!("query-{name}")),
-                                    name == current,
-                                    cx,
+                let total = names.len();
+                let entries = names.into_iter().map(|name| {
+                    let id = name.clone();
+                    let run = estate.runs.iter().find(|r| r.query_name == *name);
+                    let failed = run.is_some_and(|r| r.error.is_some());
+                    let rows = run.and_then(|r| r.row_count);
+                    let here = name == current;
+                    row(SharedString::from(format!("query-{name}")), here, cx)
+                        .w_full()
+                        .px_2()
+                        .accessibility_label(display_key(name, cx))
+                        .child(
+                            h_flex()
+                                .w_full()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .child(display_key(name, cx)),
                                 )
-                                .small()
-                                .label(display_key(name, cx))
                                 .when(failed, |b| {
                                     b.child(
                                         Icon::new(IconName::TriangleAlert)
                                             .small()
-                                            .text_color(p.danger),
+                                            .text_color(on_row(here, p.danger_text, cx)),
                                     )
                                 })
                                 .when_some(rows.filter(|_| !failed), |b, n| {
-                                    b.child(count(n as usize, cx))
-                                })
-                                .on_click(cx.listener(move |s, _, _, cx| s.fetch(id.clone(), cx)))
-                            })),
-                    );
+                                    b.child(tally(n as usize, here, cx))
+                                }),
+                        )
+                        .on_click(cx.listener(move |s, _, _, cx| s.fetch(id.clone(), cx)))
+                });
+                cats = cats.child(
+                    v_flex()
+                        .gap_1p5()
+                        .child(
+                            row(("query-category", i), false, cx)
+                                .w_full()
+                                .px_3()
+                                .accessibility_label(display_key(key, cx))
+                                .child(
+                                    h_flex()
+                                        .w_full()
+                                        .justify_between()
+                                        .child(
+                                            caption(&display_key(key, cx), cx)
+                                                .when(category == key, |v| v.text_color(p.accent)),
+                                        )
+                                        .child(count(total, cx)),
+                                )
+                                .on_click(
+                                    cx.listener(move |s, _, _, cx| s.fetch(first.clone(), cx)),
+                                ),
+                        )
+                        .child(group(cx).p_1().children(entries)),
+                );
             }
             return v_flex()
                 .flex_1()
                 .min_h_0()
+                .bg(p.canvas)
                 .child(side)
-                .child(div().p_4().child(search(
+                .child(div().w_full().max_w(px(760.)).mx_auto().p_4().child(search(
                     "query-filter",
                     &self.catalog,
                     &words(cx).gpui.query_browser,
+                    cx,
                 )))
                 .child(
                     div()
@@ -409,6 +436,7 @@ impl Render for Queries {
                 .flex_1()
                 .min_w_0()
                 .min_h_0()
+                .bg(p.canvas)
                 .child(side)
                 .child(root);
         }
@@ -437,7 +465,7 @@ impl Render for Queries {
                 h_flex()
                     .gap_3()
                     .child(picker(
-                        Button::new("query").max_w(px(285.)).label(option(current)),
+                        plain("query").max_w(px(285.)).label(option(current)),
                         options,
                         cx.processor(|s, name, _, cx| s.fetch(name, cx)),
                     ))
@@ -445,6 +473,7 @@ impl Render for Queries {
                         "row-search",
                         &self.search,
                         &w.estate.query_search,
+                        cx,
                     )))
                     .child(div().text_xs().text_color(p.secondary).child(fill(
                         &t.position,
@@ -459,18 +488,19 @@ impl Render for Queries {
                     ))),
             )
             .when_some(estate.descriptions.get(current), |v, text| {
-                v.child(div().text_sm().text_color(p.secondary).child(text.clone()))
+                v.child(div().text_color(p.secondary).child(text.clone()))
             })
             .child(
                 h_flex().child(
-                    Button::new("provenance")
-                        .small()
-                        .ghost()
-                        .icon(Icon::new(if self.evidence {
-                            IconName::ChevronDown
-                        } else {
-                            IconName::ChevronRight
-                        }))
+                    plain("provenance")
+                        .icon(
+                            Icon::new(if self.evidence {
+                                IconName::ChevronDown
+                            } else {
+                                IconName::ChevronRight
+                            })
+                            .small(),
+                        )
                         .label(t.provenance.clone())
                         .on_click(cx.listener(|s, _, _, cx| {
                             s.evidence ^= true;
@@ -484,6 +514,7 @@ impl Render for Queries {
                 .flex_1()
                 .min_w_0()
                 .min_h_0()
+                .bg(p.sheet)
                 .child(side)
                 .child(body)
         };
@@ -506,7 +537,7 @@ impl Render for Queries {
                 }
                 if let Some(err) = &run.error {
                     details =
-                        details.child(div().text_xs().text_color(p.danger).child(err.clone()));
+                        details.child(div().text_xs().text_color(p.danger_text).child(err.clone()));
                 }
                 if let Some(value) = &run.provenance {
                     if let Some(scope) = value["authorization_scope"].as_str() {
@@ -545,7 +576,6 @@ impl Render for Queries {
                     details = details.child(
                         choice("raw-provenance", self.raw, cx)
                             .self_start()
-                            .small()
                             .label(w.findings.raw.clone())
                             .icon(Icon::new(if self.raw {
                                 IconName::ChevronDown
@@ -585,10 +615,10 @@ impl Render for Queries {
                 div()
                     .id("query-evidence")
                     .max_h(rems(16.))
-                    .rounded_md()
-                    .border_1()
-                    .border_color(p.line)
-                    .bg(p.panel)
+                    .rounded(px(10.))
+                    .border(HAIR)
+                    .border_color(p.border)
+                    .bg(p.canvas)
                     .overflow_y_scrollbar()
                     .child(reveal("show-query", details)),
             );
@@ -601,8 +631,7 @@ impl Render for Queries {
         {
             root = root.child(
                 div()
-                    .text_sm()
-                    .text_color(p.danger)
+                    .text_color(p.danger_text)
                     .child(fill(&t.failed, &[("error", &error)])),
             );
             if self.indexed.rows.is_empty() {
@@ -635,12 +664,13 @@ impl Render for Queries {
         let width = cols.len() as f32 * 132.;
         let heading = h_flex()
             .w_full()
-            .h_9()
+            .h_7()
             .flex_none()
             .text_xs()
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.secondary)
-            .bg(p.track)
+            .border_b(HAIR)
+            .border_color(p.line)
             .children(cols.iter().map(|k| cell(display_key(k, cx))));
         let list = uniform_list(
             "query-rows",
@@ -655,13 +685,11 @@ impl Render for Queries {
                             .id(("query-row", ix))
                             .test_support()
                             .w_full()
-                            .h_9()
-                            .text_xs()
+                            .h(px(32.))
+                            .rounded(px(8.))
                             .cursor_pointer()
-                            .border_b_1()
-                            .border_color(p.line)
-                            .bg(if active { p.selected } else { p.panel })
-                            .hover(move |v| v.bg(if active { p.selected } else { p.hover }))
+                            .when(active, |v| v.bg(p.selection).text_color(p.on_fill))
+                            .when(!active, |v| v.hover(|v| v.bg(p.hover)))
                             .children(cols.iter().map(|k| {
                                 cell(cell_to_string(if row.is_object() {
                                     row.get(k)
@@ -683,7 +711,6 @@ impl Render for Queries {
             .id(SharedString::from(format!("grid-{current}")))
             .flex_1()
             .min_h_0()
-            .bg(p.panel)
             .overflow_x_scrollbar()
             .child(
                 v_flex()
@@ -716,12 +743,11 @@ impl Render for Queries {
                     let resource = &estate.rows[ri].resource;
                     let id = resource.id.clone();
                     v.child(
-                        Button::new("query-open-resource")
-                            .small()
+                        plain("query-open-resource")
                             .self_start()
                             .label(w.topology.graph.open_record.clone())
                             .tooltip(resource.name.clone())
-                            .icon(Icon::new(IconName::ArrowRight))
+                            .icon(Icon::new(IconName::ArrowRight).small())
                             .on_click(
                                 cx.listener(move |_, _, _, cx| cx.emit(QueryResource(id.clone()))),
                             ),

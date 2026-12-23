@@ -13,7 +13,12 @@ use azdocs::{
     config::{ConfigDocument, SettingsValues},
     store::Store,
 };
-use gpui_kit::component::{Disableable, checkbox::Checkbox, input::Input};
+use gpui_kit::component::{
+    Disableable,
+    checkbox::Checkbox,
+    input::Input,
+    slider::{SliderEvent, SliderState},
+};
 use std::{collections::BTreeMap, path::PathBuf};
 
 #[derive(Copy, Clone, PartialEq, Eq, Default)]
@@ -119,15 +124,40 @@ pub(super) struct Tools {
     sites: Vec<Site>,
     preview: Option<Arc<Image>>,
     auto_capture: bool,
+    pub(super) glass: Entity<SliderState>,
+    _glass_events: [Subscription; 2],
 }
 impl Tools {
     pub(super) fn new(
         estate: Arc<Estate>,
         owner: WeakEntity<Shell>,
         activity: Entity<ActivityBar>,
-        _: &mut Window,
-        _: &mut Context<Self>,
+        win: &mut Window,
+        cx: &mut Context<Self>,
     ) -> Self {
+        let glass = cx.new(|cx| {
+            SliderState::new()
+                .min(0.)
+                .max(100.)
+                .step(5.)
+                .default_value(GlassOpacity::percent(cx))
+        });
+        let glass_events = [
+            cx.subscribe(&glass, |_, _, event, cx| match event {
+                SliderEvent::Change(v) => {
+                    cx.set_global(GlassOpacity(Some(v.end().round() as u8)));
+                }
+                SliderEvent::Release(_) => Shell::remember_glass(cx),
+            }),
+            // Another window may have moved it.
+            cx.observe_global_in::<GlassOpacity>(win, |s, win, cx| {
+                let level = GlassOpacity::percent(cx);
+                if s.glass.read(cx).value().end() != level {
+                    s.glass.update(cx, |v, cx| v.set_value(level, win, cx));
+                }
+                cx.notify();
+            }),
+        ];
         Self {
             estate,
             owner,
@@ -157,6 +187,8 @@ impl Tools {
             sites: vec![],
             preview: None,
             auto_capture: false,
+            glass,
+            _glass_events: glass_events,
         }
     }
     pub(super) fn blocks_close(&self, cx: &mut App) -> bool {
@@ -429,37 +461,44 @@ impl Tools {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(text.to_owned())
         };
+        // The chosen card has a ring; the others keep the same room for one.
+        let option_card = |id: ElementId, active: bool| {
+            card_button(id, cx)
+                .h_auto()
+                .p_3()
+                .toggled(active)
+                .border(px(2.5))
+                .border_color(if active { p.fill } else { p.edge })
+        };
         let preset_card = |item: Preset| {
             let id = item.id();
             let opt = item.labels(w);
             let active = item == job.preset;
-            choice(id, active, cx)
+            option_card(id.into(), active)
                 .flex_1()
                 .min_w_0()
-                .h_auto()
-                .p_3()
-                .toggled(active)
                 .accessibility_label(opt.label.clone())
                 .child(
-                    h_flex()
+                    v_flex()
                         .w_full()
                         .gap_2()
-                        .child(Icon::new(match item {
-                            Preset::Data => IconName::Database,
-                            Preset::Diagram => IconName::Network,
-                            _ => IconName::File,
-                        }))
+                        .child(
+                            Icon::new(match item {
+                                Preset::Data => IconName::Database,
+                                Preset::Diagram => IconName::Network,
+                                _ => IconName::File,
+                            })
+                            .text_color(if active {
+                                p.accent
+                            } else {
+                                p.secondary
+                            }),
+                        )
                         .child(
                             v_flex()
-                                .gap_1()
-                                .flex_1()
+                                .w_full()
                                 .min_w_0()
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(opt.label.clone()),
-                                )
+                                .child(title(&opt.label).truncate())
                                 .child(detail(&w.gpui.export_extensions[id])),
                         ),
                 )
@@ -468,51 +507,54 @@ impl Tools {
                     cx.notify()
                 }))
         };
-        let mut left = h_flex().gap_2().items_stretch();
+        let mut left = h_flex().gap_3().items_stretch();
         for item in Preset::ALL {
             left = left.child(preset_card(item));
         }
         let name = job.theme.as_deref().unwrap_or(&self.configured);
         let mut settings = v_flex()
-            .gap_3()
-            .p_5()
-            .child(title(&t.choose_title))
-            .child(left)
-            .child(detail(&preset.detail));
+            .w_full()
+            .max_w(px(760.))
+            .mx_auto()
+            .gap_5()
+            .px_5()
+            .py_5()
+            .child(titled(
+                &t.choose_title,
+                None,
+                v_flex()
+                    .gap_2()
+                    .child(left)
+                    .child(detail(&preset.detail).px_3()),
+                cx,
+            ));
         if job.preset.supports_reference() {
             settings = settings.child(
-                Checkbox::new("reference")
-                    .checked(job.reference)
-                    .label(t.include_reference.clone())
-                    .tooltip(t.reference_detail.clone())
-                    .on_change(cx.listener(|s, checked, _, cx| {
-                        s.export.reference = *checked;
-                        cx.notify()
-                    })),
+                group(cx).py_2p5().child(
+                    Checkbox::new("reference")
+                        .checked(job.reference)
+                        .label(t.include_reference.clone())
+                        .tooltip(t.reference_detail.clone())
+                        .on_change(cx.listener(|s, checked, _, cx| {
+                            s.export.reference = *checked;
+                            cx.notify()
+                        })),
+                ),
             );
         }
         if job.preset.supports_reference() {
-            settings = settings
-                .child(
-                    v_flex()
-                        .gap_2()
-                        .pt_4()
-                        .border_t_1()
-                        .border_color(p.line)
-                        .child(title(&t.theme_title))
-                        .child(detail(&t.theme_detail)),
-                )
-                .child(h_flex().items_stretch().flex_wrap().children(
-                    self.themes.iter().enumerate().map(|(i, spec)| {
+            let styles =
+                h_flex()
+                    .items_stretch()
+                    .gap_3()
+                    .children(self.themes.iter().enumerate().map(|(i, spec)| {
                         let active = spec.name == name;
                         let configured = spec.name == self.configured;
                         let value = (!configured).then(|| spec.name.clone());
-                        choice(("export-style", i), active, cx)
+                        option_card(("export-style", i).into(), active)
                             .accessibility_label(spec.title.clone())
-                            .toggled(active)
-                            .w_1_2()
-                            .h_auto()
-                            .p_3()
+                            .flex_1()
+                            .min_w_0()
                             .child(
                                 v_flex()
                                     .w_full()
@@ -545,8 +587,16 @@ impl Tools {
                                 s.export.theme = value.clone();
                                 cx.notify()
                             }))
-                    }),
-                ));
+                    }));
+            settings = settings.child(titled(
+                &t.theme_title,
+                None,
+                v_flex()
+                    .gap_2()
+                    .child(styles)
+                    .child(detail(&t.theme_detail).px_3()),
+                cx,
+            ));
         }
         let mut subs = vec![(t.scope_any.clone(), None, job.subscription.is_none())];
         subs.extend(
@@ -582,38 +632,15 @@ impl Tools {
                 }),
         );
         let has_scope = job.subscription.is_some() || job.group.is_some() || job.severity.is_some();
-        settings = settings
-            .child(
-                h_flex()
-                    .justify_between()
-                    .items_center()
-                    .border_t_1()
-                    .border_color(p.line)
-                    .pt_3()
-                    .child(title(&t.scope_title))
-                    .when(has_scope, |row| {
-                        row.child(
-                            Button::new("export-reset-scope")
-                                .ghost()
-                                .small()
-                                .label(t.scope_reset.clone())
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.export.subscription = None;
-                                    s.export.group = None;
-                                    s.export.severity = None;
-                                    cx.notify();
-                                })),
-                        )
-                    }),
-            )
-            .child(detail(&t.scope_note))
-            .child(detail(&w.gpui.export_scope_hint))
+        let scope = group(cx)
+            .py_3()
+            .gap_2p5()
             .child(
                 h_flex()
                     .gap_2()
                     .flex_wrap()
                     .child(picker(
-                        Button::new("export-sub").label(job.subscription.map_or_else(
+                        plain("export-sub").label(job.subscription.map_or_else(
                             || t.scope_subscription.clone(),
                             |i| format!("{}: {}", t.scope_subscription, e.subscriptions[i].name),
                         )),
@@ -625,7 +652,7 @@ impl Tools {
                         }),
                     ))
                     .child(picker(
-                        Button::new("export-group").label(job.group.map_or_else(
+                        plain("export-group").label(job.group.map_or_else(
                             || t.scope_resource_group.clone(),
                             |i| format!("{}: {}", t.scope_resource_group, e.groups[i].name),
                         )),
@@ -657,7 +684,7 @@ impl Tools {
                             .map(|v| (level(v), Some(v), job.severity == Some(v))),
                         );
                         v.child(picker(
-                            Button::new("export-sev").label(job.severity.map_or_else(
+                            plain("export-sev").label(job.severity.map_or_else(
                                 || t.scope_severity.clone(),
                                 |v| format!("{}: {}", t.scope_severity, level(v)),
                             )),
@@ -667,16 +694,33 @@ impl Tools {
                                 cx.notify();
                             }),
                         ))
+                    })
+                    .when(has_scope, |row| {
+                        row.child(
+                            Button::new("export-reset-scope")
+                                .ghost()
+                                .label(t.scope_reset.clone())
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.export.subscription = None;
+                                    s.export.group = None;
+                                    s.export.severity = None;
+                                    cx.notify();
+                                })),
+                        )
                     }),
-            );
+            )
+            .child(detail(&t.scope_note))
+            .child(detail(&w.gpui.export_scope_hint));
+        settings = settings.child(titled(&t.scope_title, None, scope, cx));
 
         let mut footer =
             v_flex()
+                .w_full()
+                .max_w(px(760.))
+                .mx_auto()
                 .gap_2()
                 .px_5()
                 .py_3()
-                .border_t_1()
-                .border_color(p.line)
                 .when(e.path.is_none(), |v| {
                     v.child(detail(&w.gpui.export_requires_database))
                 })
@@ -691,9 +735,9 @@ impl Tools {
                             ),
                         ))
                         .child(
-                            Button::new("folder")
+                            plain("folder")
                                 .disabled(e.path.is_none())
-                                .icon(Icon::new(IconName::FolderOpen))
+                                .icon(Icon::new(IconName::FolderOpen).small())
                                 .label(t.choose_folder.clone())
                                 .on_click(cx.listener(|s, _, win, cx| s.choose(true, win, cx))),
                         ),
@@ -757,15 +801,11 @@ impl Tools {
                     .on_click(move |_, _, cx| cx.reveal_path(&path)),
             );
         }
-        v_flex().flex_1().min_h_0().items_center().child(
+        v_flex().flex_1().min_h_0().bg(p.canvas).child(
             v_flex()
                 .w_full()
-                .max_w(px(940.))
                 .flex_1()
                 .min_h_0()
-                .bg(p.panel)
-                .border_x_1()
-                .border_color(p.line)
                 .child(
                     div()
                         .id(("export-settings", job.preset as usize))
@@ -776,6 +816,7 @@ impl Tools {
                 )
                 // Only a long list of files needs its own scroll area, which always takes
                 // the height it is allowed.
+                .child(div().flex_none().h(HAIR).bg(p.line))
                 .child(if self.files.len() > 3 {
                     div()
                         .max_h(relative(0.4))
@@ -850,25 +891,28 @@ impl Tools {
     }
     fn websites(&self, cx: &Context<Self>) -> Div {
         let t = &words(cx).common.websites;
-        let mut view = v_flex().gap_3().child(t.detail.clone());
+        let quiet = palette(cx).secondary;
+        let mut view = v_flex()
+            .gap_4()
+            .child(div().text_color(quiet).child(t.detail.clone()));
         if self.sites.is_empty() {
             return if self.running() {
                 view
             } else {
-                view.child(t.empty.clone())
+                view.child(group(cx).py_2p5().child(t.empty.clone()))
             };
         }
         view = view.child(
             h_flex()
                 .gap_3()
                 .child(
-                    Button::new("all-sites")
+                    plain("all-sites")
                         .disabled(self.running() || !self.sites.iter().any(|site| site.ready))
                         .label(t.capture_all.clone())
                         .on_click(cx.listener(|s, _, win, cx| s.capture(false, None, win, cx))),
                 )
                 .child(
-                    Button::new("retry-sites")
+                    plain("retry-sites")
                         .disabled(self.running())
                         .label(t.retry_all.clone())
                         .on_click(cx.listener(|s, _, win, cx| s.capture(true, None, win, cx))),
@@ -876,7 +920,8 @@ impl Tools {
         );
         if let Some(image) = &self.preview {
             view = view.child(
-                v_flex()
+                group(cx)
+                    .py_2()
                     .gap_1()
                     .child(
                         Button::new("close-preview")
@@ -897,42 +942,40 @@ impl Tools {
                     ),
             );
         }
-        for (ix, site) in self.sites.iter().enumerate() {
+        let sites = self.sites.iter().enumerate().map(|(ix, site)| {
             let url = site.url.clone();
             let name = url.clone();
             let save_url = url.clone();
-            view = view.child(
-                h_flex()
-                    .gap_2()
-                    .border_b_1()
-                    .border_color(palette(cx).line)
-                    .pb_2()
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().truncate().child(site.url.clone()))
-                            .child(caption(&site.status, cx)),
+            h_flex()
+                .gap_2()
+                .py_2()
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().truncate().child(site.url.clone()))
+                        .child(caption(&site.status, cx)),
+                )
+                .when(site.ready, |v| {
+                    v.child(
+                        plain(("capture", ix))
+                            .disabled(self.running())
+                            .tooltip(site.url.clone())
+                            .label(if site.saved {
+                                t.refresh.clone()
+                            } else {
+                                t.capture.clone()
+                            })
+                            .on_click(cx.listener(move |s, _, win, cx| {
+                                s.capture(false, Some(url.clone()), win, cx)
+                            })),
                     )
-                    .when(site.ready, |v| {
-                        v.child(
-                            Button::new(("capture", ix))
-                                .small()
-                                .disabled(self.running())
-                                .tooltip(site.url.clone())
-                                .label(if site.saved {
-                                    t.refresh.clone()
-                                } else {
-                                    t.capture.clone()
-                                })
-                                .on_click(cx.listener(move |s, _, win, cx| {
-                                    s.capture(false, Some(url.clone()), win, cx)
-                                })),
-                        )
-                    })
-                    .when(site.saved, |v| {
-                        v.child(Button::new(("view", ix)).label(t.view.clone()).on_click(
-                            cx.listener(move |s, _, win, cx| {
+                })
+                .when(site.saved, |v| {
+                    v.child(
+                        plain(("view", ix))
+                            .label(t.view.clone())
+                            .on_click(cx.listener(move |s, _, win, cx| {
                                 let url = name.clone();
                                 let e = s.estate.clone();
                                 s.run(
@@ -942,43 +985,43 @@ impl Tools {
                                     cx,
                                     move |w, _, _| Ok(Outcome::Preview(png(&e, &url, &w)?)),
                                 );
-                            }),
-                        ))
-                        .child(
-                            Button::new(("save", ix))
-                                .label(t.save.clone())
-                                .on_click(cx.listener(move |s, _, win, cx| {
-                                    let ask = cx.prompt_for_new_path(
-                                        std::path::Path::new("."),
-                                        Some("website.png"),
-                                    );
-                                    let e = s.estate.clone();
-                                    let url = save_url.clone();
-                                    cx.spawn_in(win, async move |this, cx| {
-                                        if let Ok(Ok(Some(path))) = ask.await {
-                                            let _ = this.update_in(cx, |s, win, cx| {
-                                                s.run(
-                                                    words(cx).common.websites.preparing.clone(),
-                                                    Job::Save,
-                                                    win,
-                                                    cx,
-                                                    move |w, _, _| {
-                                                        std::fs::write(path, png(&e, &url, &w)?)?;
-                                                        Ok(Outcome::Message(
-                                                            w.common.websites.saved.clone(),
-                                                        ))
-                                                    },
-                                                )
-                                            });
-                                        }
-                                    })
-                                    .detach();
-                                })),
-                        )
-                    }),
-            );
-        }
-        view
+                            })),
+                    )
+                    .child(
+                        plain(("save", ix))
+                            .label(t.save.clone())
+                            .on_click(cx.listener(move |s, _, win, cx| {
+                                let ask = cx.prompt_for_new_path(
+                                    std::path::Path::new("."),
+                                    Some("website.png"),
+                                );
+                                let e = s.estate.clone();
+                                let url = save_url.clone();
+                                cx.spawn_in(win, async move |this, cx| {
+                                    if let Ok(Ok(Some(path))) = ask.await {
+                                        let _ = this.update_in(cx, |s, win, cx| {
+                                            s.run(
+                                                words(cx).common.websites.preparing.clone(),
+                                                Job::Save,
+                                                win,
+                                                cx,
+                                                move |w, _, _| {
+                                                    std::fs::write(path, png(&e, &url, &w)?)?;
+                                                    Ok(Outcome::Message(
+                                                        w.common.websites.saved.clone(),
+                                                    ))
+                                                },
+                                            )
+                                        });
+                                    }
+                                })
+                                .detach();
+                            })),
+                    )
+                })
+                .into_any_element()
+        });
+        view.child(group(cx).child(rows(sites, (0., 0.), cx)))
     }
 }
 fn png(e: &Estate, url: &str, w: &Labels) -> anyhow::Result<Vec<u8>> {
@@ -1005,10 +1048,10 @@ impl Render for Tools {
             view = view.child(
                 h_flex()
                     .gap_3()
-                    .border_t_1()
-                    .border_color(p.border)
-                    .bg(p.panel)
-                    .px_3()
+                    .border_t(HAIR)
+                    .border_color(p.line)
+                    .bg(p.canvas)
+                    .px_5()
                     .py_2()
                     .max_h(rems(7.))
                     .child(
@@ -1016,7 +1059,11 @@ impl Render for Tools {
                             .id("settings-feedback")
                             .overflow_y_scrollbar()
                             .flex_1()
-                            .text_color(if self.error { p.danger } else { p.secondary })
+                            .text_color(if self.error {
+                                p.danger_text
+                            } else {
+                                p.secondary
+                            })
                             .child(self.feedback.clone()),
                     ),
             );

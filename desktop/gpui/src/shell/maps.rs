@@ -581,15 +581,7 @@ impl Maps {
         let d = &w.desktop;
         let p = palette(cx);
         let e = &self.estate;
-        let card = || {
-            v_flex()
-                .p_4()
-                .gap_3()
-                .rounded_xl()
-                .bg(p.panel)
-                .border_1()
-                .border_color(p.border)
-        };
+        let card = || card(cx).px_4().py_3p5().gap_1();
         let mut subs = card().w(relative(0.32)).min_w(rems(16.)).child(
             h_flex()
                 .justify_between()
@@ -600,7 +592,7 @@ impl Maps {
         for (ix, sub) in e.subscriptions.iter().enumerate() {
             let owner = self.owner.clone();
             subs = subs.child(
-                choice(("jump", ix), false, cx)
+                row(("jump", ix), false, cx)
                     .w_full()
                     .h_auto()
                     .py_2()
@@ -617,7 +609,7 @@ impl Maps {
                             )
                             .child(meter(
                                 sub.count as f32 / e.rows.len().max(1) as f32,
-                                p.accent,
+                                p.resources,
                                 cx,
                             )),
                     )
@@ -650,9 +642,9 @@ impl Maps {
             let owner = self.owner.clone();
             let issues: usize = g.members.iter().map(|&i| e.rows[i].issues.len()).sum();
             groups = groups.child(
-                choice(("snapshot-group", ix), false, cx)
+                row(("snapshot-group", ix), false, cx)
                     .w_full()
-                    .h_10()
+                    .h_9()
                     .px_2()
                     .child(
                         h_flex()
@@ -661,12 +653,11 @@ impl Maps {
                             .items_center()
                             .child(div().w(relative(0.36)).truncate().child(g.name.clone()))
                             .child(
-                                meter(g.members.len() as f32 / peak_group as f32, p.accent, cx)
-                                    .flex_1()
-                                    .h_2(),
+                                meter(g.members.len() as f32 / peak_group as f32, p.resources, cx)
+                                    .flex_1(),
                             )
                             .when(issues > 0, |row| {
-                                row.child(chip(issues.to_string(), p.warning))
+                                row.child(chip(issues.to_string(), p.warning_text))
                             })
                             .child(count(g.members.len(), cx)),
                     )
@@ -681,9 +672,15 @@ impl Maps {
                     .mx_auto()
                     .w_full()
                     .max_w(rems(98.))
-                    .p_4()
-                    .gap_4()
-                    .child(h_flex().items_start().gap_4().child(subs).child(groups)),
+                    .px_5()
+                    .py_4()
+                    .child(
+                        h_flex()
+                            .items_start()
+                            .gap(px(14.))
+                            .child(subs)
+                            .child(groups),
+                    ),
             ),
         )
     }
@@ -693,7 +690,7 @@ impl Render for Maps {
         self.advance(win, cx);
         match self.route {
             Route::Estate | Route::Explore => self.estate_view(win, cx),
-            Route::Regions => self.regions_view(cx),
+            Route::Regions => self.regions_view(win, cx),
             _ => self.overview(win, cx),
         }
     }

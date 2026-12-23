@@ -4,12 +4,14 @@
 mod components;
 mod data;
 mod explorer;
+mod glass;
 mod queries;
 mod record;
 mod shell;
 mod theme;
 mod work;
 
+use anyhow::Context as _;
 use azdocs::labels::Labels;
 use gpui_kit::*;
 use shell::Shell;
@@ -179,11 +181,31 @@ fn open_workspace(
         titlebar: Some(TitlebarOptions {
             title: Some(words(cx).gpui.title.clone().into()),
             appears_transparent: cfg!(target_os = "macos"),
-            traffic_light_position: Some(point(px(16.), px(16.))),
+            // Centred in the 52px strip over the sidebar.
+            traffic_light_position: Some(point(px(19.), px(19.))),
         }),
+        window_background: theme::material(),
         ..Default::default()
     };
-    gpui_kit::open_window(options, cx, |window, cx| {
-        cx.new(|cx| Shell::new(source, window, cx))
+    let built = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let slot = built.clone();
+    let window = cx.open_window(options, move |window, cx| {
+        let shell = cx.new(|cx| {
+            let mut shell = Shell::new(source, window, cx);
+            shell.lay_glass(window);
+            shell
+        });
+        *slot.borrow_mut() = Some(shell.clone());
+        // The toolkit paints its background under the whole window, which would
+        // cover what the system shows through the sidebar.
+        cx.new(|cx| base::Root::new(shell, window, cx).bg(transparent_black()))
+    });
+    cx.spawn(async move |_| {
+        let window = window.await?;
+        let shell = built
+            .borrow_mut()
+            .take()
+            .context("the window opened without its content")?;
+        Ok((window.into(), shell))
     })
 }

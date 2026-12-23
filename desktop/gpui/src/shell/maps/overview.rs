@@ -4,6 +4,7 @@ mod charts;
 mod model;
 use crate::theme::Palette;
 use azdocs::{labels::fill, model::Severity};
+use gpui_kit::component::button::ButtonCustomVariant;
 const LEVELS: [Severity; 4] = [
     Severity::High,
     Severity::Medium,
@@ -11,19 +12,19 @@ const LEVELS: [Severity; 4] = [
     Severity::Info,
 ];
 
-fn tone(level: Severity, p: Palette) -> Hsla {
-    match level {
-        Severity::High => p.danger,
-        Severity::Medium => p.warning,
-        Severity::Low => p.info,
-        Severity::Info => p.secondary,
-    }
-}
 impl Shell {
     pub(super) fn open_group(&mut self, ix: usize, win: &mut Window, cx: &mut Context<Self>) {
         self.show(Route::Estate, win, cx);
         if let Some(ws) = &self.workspace {
             ws.explorer.update(cx, |e, cx| e.group(ix, win, cx));
+        }
+    }
+
+    /// The findings by check, or those of one.
+    fn open_check(&mut self, check: Option<&str>, win: &mut Window, cx: &mut Context<Self>) {
+        self.show(Route::Findings, win, cx);
+        if let Some(ws) = &self.workspace {
+            ws.reviews[0].update(cx, |r, cx| r.show_check(check, win, cx));
         }
     }
 }
@@ -84,10 +85,9 @@ impl Maps {
             .flex_1()
             .min_w_0()
             .child(
-                div().p_2().child(
-                    Button::new("back-overview")
-                        .ghost()
-                        .icon(Icon::new(IconName::ArrowLeft))
+                h_flex().px_5().pt_4().child(
+                    plain("back-overview")
+                        .icon(Icon::new(IconName::ChevronLeft).small())
                         .label(words(cx).desktop.nav.overview.clone())
                         .on_click(cx.listener(|s, _, _, cx| s.close_details(cx))),
                 ),
@@ -134,19 +134,20 @@ impl Maps {
     }
 }
 
-fn heading(title: &str, action: Button) -> Div {
-    h_flex()
-        .gap_1()
-        .child(
-            div()
-                .min_w_0()
-                .flex_1()
-                .truncate()
-                .text_base()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title.to_owned()),
-        )
-        .child(action)
+fn heading(name: &str, action: Button) -> Div {
+    title(name).child(action)
+}
+/// As tall as one with a link, so rows of panels line up.
+fn title(name: &str) -> Div {
+    h_flex().gap_1().min_h(px(24.)).child(
+        div()
+            .min_w_0()
+            .flex_1()
+            .truncate()
+            .text_base()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(name.to_owned()),
+    )
 }
 fn link(id: &'static str, cx: &App) -> Button {
     Button::new(id)
@@ -168,16 +169,8 @@ fn next(p: Palette) -> Icon {
         .small()
         .text_color(p.secondary)
 }
-fn panel(p: Palette) -> Div {
-    v_flex()
-        .min_w_0()
-        .flex_1()
-        .gap_2()
-        .p_3()
-        .rounded_xl()
-        .bg(p.panel)
-        .border_1()
-        .border_color(p.line)
+fn panel(cx: &App) -> Div {
+    card(cx).min_w_0().flex_1().gap_2().p_3()
 }
 
 impl Maps {
@@ -189,7 +182,8 @@ impl Maps {
         let Some(b) = &self.brief.summary else {
             return empty(&d.shell.loading_title, "", cx);
         };
-        let wide = win.viewport_size().width >= win.rem_size() * 74.;
+        // Room for the findings and the map side by side.
+        let wide = win.viewport_size().width >= win.rem_size() * 86.;
         let owner = self.owner.clone();
         let coverage = &d.overview.dashboard;
         let runs = self.estate.runs.len();
@@ -240,21 +234,29 @@ impl Maps {
                     })),
             );
         let row = || h_flex().items_stretch().gap_3().flex_none();
-        let map = || {
-            panel(p)
-                .min_h(rems(14.))
-                .child(heading(
-                    &coverage.regions,
-                    link("dashboard-map", cx)
-                        .label(d.nav.regions.clone())
-                        .on_click(self.show_action(Route::Regions)),
-                ))
-                .child(self.world(false, cx))
-        };
-        let trend = self.trend(b, cx);
-        let has_trend = trend.is_some();
-        let has_baseline = b.has_baseline;
-        let body = v_flex()
+        let regions = self.regions.iter().take_while(|(_, n)| *n > 0).count();
+        let map = panel(cx).min_h(rems(16.)).child(heading(
+            &coverage.regions,
+            link("dashboard-map", cx)
+                .label(fill(a.regions.pick(regions), &[("count", &regions)]))
+                .on_click(self.show_action(Route::Regions)),
+        ));
+        let map = map.child(self.world(false, cx).rounded(px(8.)));
+        let findings = self.findings_summary(b, cx);
+        let mut lists = vec![];
+        if !b.shares.is_empty() {
+            lists.push(self.subscriptions(b, cx));
+        }
+        lists.push(self.group_summary(b, cx));
+        lists.push(self.coverage(b, cx));
+        lists.push(self.connected(b, cx));
+        if b.checks.len() > b.priority.len() {
+            lists.push(self.other_checks(b, cx));
+        }
+        // Four go two and two, not three and one.
+        let across = if wide && lists.len() != 4 { 3 } else { 2 };
+        let mut lists = lists.into_iter().peekable();
+        let mut body = v_flex()
             .mx_auto()
             .w_full()
             .max_w(rems(98.))
@@ -262,37 +264,22 @@ impl Maps {
             .py_2()
             .gap_3()
             .child(tenant)
-            .child(self.metrics(b, cx))
-            .when(!self.estate.findings.is_empty(), |v| {
-                v.child(self.priority(b, wide, cx))
-            })
-            .child(
-                row()
-                    .child(trend.unwrap_or_else(map))
-                    .child(self.severity(b, wide, cx)),
-            )
-            .child(
-                row()
-                    .flex_wrap()
-                    .child(
-                        if has_baseline {
-                            self.deltas(cx)
-                        } else {
-                            self.composition(b, cx)
-                        }
-                        .min_w(rems(20.)),
+            .map(|v| {
+                if wide {
+                    v.child(
+                        row()
+                            .child(findings.flex_none().w(relative(0.58)))
+                            .child(map),
                     )
-                    .child(self.coverage(b, cx).min_w(rems(20.)))
-                    .child(self.group_summary(b, cx).min_w(rems(20.))),
-            )
-            .when(has_baseline, |v| {
-                v.child(
-                    row()
-                        .flex_wrap()
-                        .child(self.composition(b, cx).min_w(rems(22.)))
-                        .when(has_trend, |v| v.child(map().min_w(rems(22.)))),
-                )
-            });
+                } else {
+                    v.child(findings.flex_none())
+                        .child(map.flex_none().h(rems(16.)))
+                }
+            })
+            .child(self.resources_summary(b, wide, cx));
+        while lists.peek().is_some() {
+            body = body.child(row().children(lists.by_ref().take(across)));
+        }
         v_flex().flex_1().min_w_0().min_h_0().bg(p.canvas).child(
             div()
                 .id("intelligence")
@@ -303,274 +290,432 @@ impl Maps {
         )
     }
 
-    fn priority(&self, b: &Summary, wide: bool, cx: &App) -> Div {
+    /// The one place for findings: how many, how bad and which to open first.
+    fn findings_summary(&self, b: &Summary, cx: &App) -> Div {
         let p = palette(cx);
-        let e = &self.estate;
         let w = words(cx);
         let o = &w.desktop.overview;
-        let a = &o.atlas;
-        let n = e.findings.len();
-        let label = fill(a.findings.pick(n), &[("count", &n)]);
-        let resources = fill(a.resources.pick(b.affected), &[("count", &b.affected)]);
-        let summary = if b.affected == 0 {
-            label
-        } else {
-            fill(
-                &w.gpui.priority_summary,
-                &[("findings", &label), ("resources", &resources)],
-            )
-        };
-        let lead = v_flex()
-            .w(relative(if wide { 0.29 } else { 0.25 }))
-            .min_w_0()
-            .gap_1()
-            .child(
-                h_flex()
-                    .justify_between()
-                    .items_center()
-                    .gap_2()
-                    .child(caption(&w.gpui.priority_review, cx))
-                    .child(
-                        link("priority-review-all", cx)
-                            .label(o.review_all.clone())
-                            .on_click(self.finding_action(None)),
-                    ),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!("{} {}", b.headline, b.emphasis).trim().to_owned()),
-            )
-            .child(quiet(summary, p));
-        let mut features = h_flex().flex_1().min_w_0().gap_2();
-        let mut seen_checks = std::collections::HashSet::new();
-        let mut picked: Vec<(usize, &azdocs::model::Finding)> = Vec::new();
-        for (ix, f) in e.findings.iter().enumerate() {
-            if seen_checks.insert(f.query_name.as_str()) {
-                picked.push((ix, f));
-                if picked.len() == 2 {
-                    break;
-                }
-            }
+        let card = panel(cx).child(heading(
+            &o.dashboard.severity,
+            link("all-findings", cx)
+                .label(o.review_all.clone())
+                .on_click(self.finding_action(None)),
+        ));
+        if self.estate.findings.is_empty() {
+            return card
+                .child(quiet(b.headline.clone(), p))
+                .child(quiet(w.gpui.review_coverage.clone(), p));
         }
-        if picked.len() < 2 {
-            for (ix, f) in e.findings.iter().enumerate() {
-                if !picked.iter().any(|(p_ix, _)| *p_ix == ix) {
-                    picked.push((ix, f));
-                    if picked.len() == 2 {
-                        break;
-                    }
-                }
-            }
-        }
-        for (ix, f) in picked {
-            let row = resource(e, f).map(|i| &e.rows[i]);
-            let meta = row.map_or_else(
-                || {
-                    f.resource_id
-                        .as_deref()
-                        .map(|id| e.target_name(id).to_owned())
-                        .unwrap_or_else(|| o.estate_level.clone())
-                },
-                |r| format!("{}  ·  {}", e.groups[r.group].name, r.resource.name),
-            );
-            let color = tone(f.severity, p);
-            let level = &w.common.severity.get(f.severity.as_str()).label;
-            let owner = self.owner.clone();
-            let detail = f
-                .detail
-                .as_ref()
-                .and_then(|v| match (v["ruleName"].as_str(), v["port"].as_str()) {
-                    (Some(rule), Some(port)) => Some(fill(
-                        &w.gpui.brief_rule,
-                        &[("name", &rule), ("value", &port)],
-                    )),
-                    _ => v["summary"]
-                        .as_str()
-                        .filter(|value| *value != f.title)
-                        .map(str::to_owned),
-                })
-                .unwrap_or_else(|| display_key(&f.query_name, cx));
-            let tile = Button::new(("priority", ix))
-                .ghost()
-                .flex_1()
-                .min_w_0()
-                .h_auto()
-                .p_0()
-                .rounded_xl()
-                .accessibility_label(format!("{level} · {} · {meta}", f.title))
-                .tooltip(f.title.clone())
+        let mut first = v_flex().flex_1().min_w_0().gap_2().justify_center().child(
+            v_flex()
+                .gap_0p5()
+                .child(caption(&w.gpui.priority_review, cx))
                 .child(
-                    h_flex()
-                        .w_full()
-                        .gap_3()
-                        .p_2()
-                        .rounded_md()
-                        .hover(|v| v.bg(p.hover))
-                        .child(match row {
-                            Some(r) => img(self.browser.icons[&r.resource.azure_type].clone())
-                                .size_8()
-                                .flex_none()
-                                .object_fit(ObjectFit::Contain)
-                                .into_any_element(),
-                            None => Icon::new(IconName::TriangleAlert)
-                                .text_color(color)
-                                .into_any_element(),
-                        })
-                        .child(
-                            v_flex()
-                                .gap_1()
-                                .flex_1()
-                                .min_w_0()
-                                .child(quiet(meta, p))
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_sm()
-                                        .child(f.title.clone()),
-                                )
-                                .child(
-                                    h_flex()
-                                        .gap_2()
-                                        .text_xs()
-                                        .child(dot(color))
-                                        .child(div().text_color(color).child(level.clone()))
-                                        .child(quiet(detail, p).flex_1()),
-                                ),
-                        )
-                        .child(next(p)),
+                    div()
+                        .text_base()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(format!("{} {}", b.headline, b.emphasis).trim().to_owned()),
                 )
-                .on_click(move |_, win, cx| {
-                    let _ = owner.update(cx, |s, cx| {
-                        s.jump(crate::record::Jump::Finding(ix), win, cx)
-                    });
-                });
-            features = features.child(tile);
+                .when(b.affected > 0, |v| {
+                    v.child(quiet(
+                        fill(w.gpui.affected.pick(b.affected), &[("count", &b.affected)]),
+                        p,
+                    ))
+                }),
+        );
+        for &ix in &b.priority {
+            first = first.child(self.priority(ix, b, cx));
         }
-        h_flex()
-            .gap_3()
-            .px_4()
-            .py_1()
-            .bg(p.panel)
-            .border_1()
-            .border_color(p.line)
-            .rounded_xl()
-            .child(lead)
-            .child(features)
+        card.child(
+            h_flex()
+                .flex_1()
+                .items_center()
+                .gap_5()
+                .child(self.severity(b, cx))
+                .child(first),
+        )
     }
 
-    fn metrics(&self, b: &Summary, cx: &App) -> Div {
+    fn priority(&self, ix: usize, b: &Summary, cx: &App) -> Button {
         let p = palette(cx);
+        let e = &self.estate;
         let w = words(cx);
         let o = &w.desktop.overview;
-        let e = &self.estate;
-        let a = &o.atlas;
-        let subs = e.subscriptions.len();
-        let groups = e.groups.len();
-        let regions = self.regions.iter().take_while(|(_, n)| *n > 0);
-        let names = regions
-            .clone()
-            .take(2)
-            .map(|(r, _)| r.display_name.as_str())
-            .collect::<Vec<_>>()
-            .join(" · ");
-        let totals = [
-            (
-                &o.resources,
-                e.rows.len(),
-                Route::Estate,
-                format!(
-                    "{}  ·  {}",
-                    fill(a.subscriptions.pick(subs), &[("count", &subs)]),
-                    fill(
-                        o.dashboard.groups_context.pick(groups),
-                        &[("count", &groups)]
-                    )
-                ),
-            ),
-            (
-                &w.desktop.nav.findings,
-                e.findings.len(),
-                Route::Findings,
-                fill(&o.dashboard.high_context, &[("count", &b.severity[0])]),
-            ),
-            (
-                &o.relationships,
-                e.edges.len(),
-                Route::Explore,
-                fill(
-                    w.gpui.brief_connected.pick(b.connected),
-                    &[("count", &b.connected)],
-                ),
-            ),
-            (
-                &w.desktop.nav.regions,
-                regions.count(),
-                Route::Regions,
-                names,
-            ),
-        ];
-        let mut strip = h_flex().items_stretch().gap_3();
-        for (name, n, route, description) in totals {
-            let owner = self.owner.clone();
-            let explore = self.relationships_action();
-            let findings = self.finding_action(None);
-            strip = strip.child(
-                choice(("brief-metric", route as usize), false, cx)
-                    .accessibility_label(format!("{name} · {n} · {description}"))
-                    .tooltip(description.clone())
-                    .flex_1()
-                    .min_w_0()
-                    .h_auto()
-                    .px_3()
-                    .py_2()
-                    .border_1()
-                    .border_color(p.line)
-                    .rounded_xl()
+        let f = &e.findings[ix];
+        let row = resource(e, f).map(|i| &e.rows[i]);
+        let meta = row.map_or_else(
+            || {
+                f.resource_id
+                    .as_deref()
+                    .map(|id| e.target_name(id).to_owned())
+                    .unwrap_or_else(|| o.estate_level.clone())
+            },
+            |r| format!("{}  ·  {}", e.groups[r.group].name, r.resource.name),
+        );
+        let color = severity_color(f.severity.as_str(), cx);
+        let level = &w.common.severity.get(f.severity.as_str()).label;
+        let owner = self.owner.clone();
+        let mut detail = f
+            .detail
+            .as_ref()
+            .and_then(|v| match (v["ruleName"].as_str(), v["port"].as_str()) {
+                (Some(rule), Some(port)) => Some(fill(
+                    &w.gpui.brief_rule,
+                    &[("name", &rule), ("value", &port)],
+                )),
+                _ => v["summary"]
+                    .as_str()
+                    .filter(|value| *value != f.title)
+                    .map(str::to_owned),
+            })
+            .unwrap_or_else(|| display_key(&f.query_name, cx));
+        let times = b
+            .checks
+            .iter()
+            .find(|c| e.findings[c.finding].query_name == f.query_name)
+            .map_or(1, |c| c.count);
+        if times > 1 {
+            let times = fill(w.gpui.occurrences.pick(times), &[("count", &times)]);
+            detail = format!("{times}  ·  {detail}");
+        }
+        let tint = p.panel.blend(color.opacity(0.1));
+        let over = p.panel.blend(color.opacity(0.16));
+        card_button(("priority", ix), cx)
+            .custom(
+                ButtonCustomVariant::new(cx)
+                    .color(tint)
+                    .foreground(p.text)
+                    .hover(over)
+                    .active(over)
+                    .shadow(false),
+            )
+            .bg(tint)
+            .border_color(color.opacity(0.35))
+            .w_full()
+            .min_w_0()
+            .h_auto()
+            .px_3()
+            .py_2()
+            .accessibility_label(format!("{level} · {} · {meta}", f.title))
+            .tooltip(f.title.clone())
+            .child(
+                h_flex()
+                    .w_full()
+                    .gap_3()
+                    .child(match row {
+                        Some(r) => img(self.browser.icons[&r.resource.azure_type].clone())
+                            .size_8()
+                            .flex_none()
+                            .object_fit(ObjectFit::Contain)
+                            .into_any_element(),
+                        None => Icon::new(IconName::TriangleAlert)
+                            .text_color(color)
+                            .into_any_element(),
+                    })
                     .child(
                         v_flex()
-                            .w_full()
-                            .gap_1()
+                            .flex_1()
+                            .min_w_0()
                             .child(
                                 h_flex()
                                     .gap_2()
                                     .child(
-                                        Icon::new(route.item(cx).1).small().text_color(p.secondary),
+                                        div()
+                                            .min_w_0()
+                                            .flex_1()
+                                            .truncate()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(f.title.clone()),
                                     )
-                                    .child(div().truncate().flex_1().text_sm().child(name.clone()))
-                                    .child(next(p)),
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(severity_ink(f.severity.as_str(), cx))
+                                            .child(level.clone()),
+                                    ),
                             )
-                            .child(
-                                div()
-                                    .text_2xl()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(n.to_string()),
-                            )
-                            .child(quiet(description, p)),
+                            .child(quiet(meta, p))
+                            .child(quiet(detail, p)),
                     )
-                    .on_click(move |ev, win, cx| {
-                        match route {
-                            Route::Explore => return explore(ev, win, cx),
-                            Route::Findings => return findings(ev, win, cx),
-                            _ => {}
-                        }
-                        let _ = owner.update(cx, |s, cx| {
-                            s.show(route, win, cx);
-                            if route == Route::Estate
-                                && let Some(ws) = &s.workspace
-                            {
-                                ws.explorer.update(cx, |v, cx| v.show_scope(None, win, cx))
-                            }
-                        });
-                    }),
-            );
-        }
-        strip
+                    .child(next(p)),
+            )
+            .on_click(move |_, win, cx| {
+                let _ = owner.update(cx, |s, cx| {
+                    s.jump(crate::record::Jump::Finding(ix), win, cx)
+                });
+            })
     }
 
-    fn deltas(&self, cx: &App) -> Div {
+    /// The one place for the number of resources, what they are, and what came
+    /// and went.
+    fn resources_summary(&self, b: &Summary, wide: bool, cx: &App) -> Div {
+        let p = palette(cx);
+        let o = &words(cx).desktop.overview;
+        let e = &self.estate;
+        let (subs, groups) = (e.subscriptions.len(), e.groups.len());
+        let owner = self.owner.clone();
+        let total = Button::new(("brief-metric", Route::Estate as usize))
+            .ghost()
+            .rounded(px(10.))
+            .flex_none()
+            .w(rems(12.))
+            .h_auto()
+            .self_start()
+            .px_0()
+            .py_0p5()
+            .accessibility_label(format!("{} · {}", o.resources, e.rows.len()))
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap_1()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(o.resources.clone()),
+                            )
+                            .child(next(p)),
+                    )
+                    .child(
+                        div()
+                            .text_size(rems(3.2))
+                            .line_height(rems(3.6))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(ink(p.info, cx))
+                            .child(e.rows.len().to_string()),
+                    )
+                    .child(quiet(
+                        fill(o.atlas.subscriptions.pick(subs), &[("count", &subs)]),
+                        p,
+                    ))
+                    .child(quiet(
+                        fill(
+                            o.dashboard.groups_context.pick(groups),
+                            &[("count", &groups)],
+                        ),
+                        p,
+                    )),
+            )
+            .on_click(move |_, win, cx| {
+                let _ = owner.update(cx, |s, cx| {
+                    s.show(Route::Estate, win, cx);
+                    if let Some(ws) = &s.workspace {
+                        ws.explorer.update(cx, |v, cx| v.show_scope(None, win, cx))
+                    }
+                });
+            });
+        let part = || {
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_2()
+                .pl_4()
+                .border_l(HAIR)
+                .border_color(p.line)
+        };
+        let now = h_flex()
+            .items_stretch()
+            .gap_4()
+            .flex_1()
+            .min_w_0()
+            .child(total)
+            .child(self.composition(part(), b, cx));
+        let card = panel(cx).flex_none();
+        if !b.has_baseline {
+            return card.child(now);
+        }
+        if wide {
+            let changes = self.deltas(part().flex_none().w(relative(0.34)), cx);
+            return card.child(h_flex().items_stretch().gap_4().child(now).child(changes));
+        }
+        card.gap_3().child(now).child(self.deltas(
+            v_flex().gap_2().pt_3().border_t(HAIR).border_color(p.line),
+            cx,
+        ))
+    }
+
+    /// A line of a list: what it is, a note under it, and its share of the most.
+    fn ranked(
+        &self,
+        id: impl Into<ElementId>,
+        art: impl IntoElement,
+        (name, note): (String, String),
+        (count, share): (usize, Option<f32>),
+        cx: &App,
+    ) -> Button {
+        let p = palette(cx);
+        Button::new(id)
+            .ghost()
+            .w_full()
+            .h_auto()
+            .px_2()
+            .py_1p5()
+            .accessibility_label(format!("{name} · {note} · {count}"))
+            .tooltip(name.clone())
+            .child(
+                h_flex()
+                    .w_full()
+                    .gap_3()
+                    .child(art)
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().truncate().child(name))
+                            .child(quiet(note, p)),
+                    )
+                    .child(
+                        v_flex()
+                            .when(share.is_some(), |v| v.w(relative(0.29)))
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_right()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(count.to_string()),
+                            )
+                            .children(share.map(|v| meter(v, p.resources, cx))),
+                    )
+                    .child(next(p)),
+            )
+    }
+
+    fn subscriptions(&self, b: &Summary, cx: &App) -> Div {
+        let e = &self.estate;
+        let w = words(cx);
+        let mut col = panel(cx).gap_1().child(title(&w.gpui.by_subscription));
+        for s in &b.shares {
+            let ix = s.subscription;
+            let findings = &w.desktop.overview.atlas.findings;
+            let note = fill(
+                &w.gpui.subscription_line,
+                &[
+                    (
+                        "findings",
+                        &fill(findings.pick(s.findings), &[("count", &s.findings)]),
+                    ),
+                    (
+                        "tagged",
+                        &azdocs::report::governance::percent(s.tagged, s.resources),
+                    ),
+                ],
+            );
+            let owner = self.owner.clone();
+            col = col.child(
+                self.ranked(
+                    ("brief-subscription", ix),
+                    art(&self.browser.subscription),
+                    (e.subscriptions[ix].name.clone(), note),
+                    (
+                        s.resources,
+                        Some(s.resources as f32 / e.rows.len().max(1) as f32),
+                    ),
+                    cx,
+                )
+                .on_click(move |_, win, cx| {
+                    let _ = owner.update(cx, |s, cx| {
+                        s.show(Route::Estate, win, cx);
+                        if let Some(ws) = &s.workspace {
+                            ws.explorer
+                                .update(cx, |v, cx| v.show_scope(Some(ix), win, cx))
+                        }
+                    });
+                }),
+            );
+        }
+        col
+    }
+
+    fn connected(&self, b: &Summary, cx: &App) -> Div {
+        let e = &self.estate;
+        let w = words(cx);
+        let n = e.edges.len();
+        let mut col = panel(cx)
+            .gap_1()
+            .child(heading(
+                &w.gpui.most_connected,
+                link("brief-groups", cx)
+                    .label(fill(w.gpui.relationship_count.pick(n), &[("count", &n)]))
+                    .tooltip(w.desktop.topology.map_view.clone())
+                    .on_click(self.relationships_action()),
+            ))
+            .child(quiet(
+                fill(
+                    w.gpui.brief_connected.pick(b.connected),
+                    &[("count", &b.connected)],
+                ),
+                palette(cx),
+            ));
+        for &(ix, links) in &b.busiest {
+            let r = &e.rows[ix];
+            let owner = self.owner.clone();
+            col = col.child(
+                self.ranked(
+                    ("brief-connected", ix),
+                    art(&self.browser.icons[&r.resource.azure_type]),
+                    (r.resource.name.clone(), r.kind.clone()),
+                    (links, None),
+                    cx,
+                )
+                .on_click(move |_, win, cx| {
+                    let _ = owner.update(cx, |s, cx| {
+                        s.jump(crate::record::Jump::Network(ix), win, cx)
+                    });
+                }),
+            );
+        }
+        col
+    }
+
+    /// The checks that the findings at the top do not already show.
+    fn other_checks(&self, b: &Summary, cx: &App) -> Div {
+        let e = &self.estate;
+        let w = words(cx);
+        let n = b.checks.len();
+        let owner = self.owner.clone();
+        let mut col = panel(cx).gap_1().child(heading(
+            &w.gpui.other_checks,
+            link("brief-checks", cx)
+                .label(fill(w.gpui.failing_checks.pick(n), &[("count", &n)]))
+                .on_click(move |_, win, cx| {
+                    let _ = owner.update(cx, |s, cx| s.open_check(None, win, cx));
+                }),
+        ));
+        let shown = |c: &&model::Check| {
+            let name = &e.findings[c.finding].query_name;
+            !b.priority
+                .iter()
+                .any(|&ix| e.findings[ix].query_name == *name)
+        };
+        for c in b.checks.iter().filter(shown).take(model::TOP) {
+            let f = &e.findings[c.finding];
+            let key = f.query_name.clone();
+            let owner = self.owner.clone();
+            col = col.child(
+                self.ranked(
+                    ("brief-check", c.finding),
+                    dot(severity_color(f.severity.as_str(), cx)),
+                    (
+                        display_key(&f.query_name, cx),
+                        w.common.severity.get(f.severity.as_str()).label.clone(),
+                    ),
+                    (c.count, None),
+                    cx,
+                )
+                .on_click(move |_, win, cx| {
+                    let _ = owner.update(cx, |s, cx| s.open_check(Some(&key), win, cx));
+                }),
+            );
+        }
+        col
+    }
+
+    fn deltas(&self, base: Div, cx: &App) -> Div {
         let p = palette(cx);
         let w = words(cx);
         let d = &w.desktop;
@@ -582,7 +727,7 @@ impl Maps {
             } else {
                 &w.gpui.comparison_error
             };
-            return panel(p)
+            return base
                 .child(heading(
                     &d.nav.history,
                     link("changes-open", cx)
@@ -609,7 +754,7 @@ impl Maps {
         };
         let title = fill(&w.gpui.since_date, &[("date", &diff.date)]);
         let total: usize = diff.rows.iter().map(|d| d.count).sum();
-        let mut col = panel(p).child(heading(
+        let mut col = base.child(heading(
             &title,
             link("changes-open", cx)
                 .label(fill(w.gpui.brief_changes.pick(total), &[("count", &total)]))
@@ -621,29 +766,26 @@ impl Maps {
                 &[("date", &diff.date)],
             )));
         }
-        let colors = [p.success, p.accent, p.danger];
+        let colors = [p.success, p.info, p.danger];
         col = col.child(
-            h_flex()
-                .w_full()
-                .h_3()
-                .rounded_md()
-                .overflow_hidden()
-                .children(
-                    diff.rows
-                        .iter()
-                        .zip(colors)
-                        .filter(|(d, _)| d.count > 0)
-                        .map(|(d, color)| {
-                            div()
-                                .h_full()
-                                .bg(color)
-                                .w(relative(d.count as f32 / total as f32))
-                        }),
-                ),
+            h_flex().w_full().h_3().gap_1().children(
+                diff.rows
+                    .iter()
+                    .zip(colors)
+                    .filter(|(d, _)| d.count > 0)
+                    .map(|(d, color)| {
+                        div()
+                            .h_full()
+                            .rounded_sm()
+                            .bg(color)
+                            .min_w(px(6.))
+                            .w(relative(d.count as f32 / total as f32))
+                    }),
+            ),
         );
         for (i, (name, color)) in [
             (&h.added, p.success),
-            (&h.changed, p.accent),
+            (&h.changed, p.info),
             (&h.removed, p.danger),
         ]
         .into_iter()
@@ -670,7 +812,7 @@ impl Maps {
                                 div()
                                     .min_w(rems(1.625))
                                     .text_xl()
-                                    .text_color(color)
+                                    .text_color(ink(color, cx))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(delta.count.to_string()),
                             )
@@ -702,8 +844,13 @@ impl Maps {
             .label(if !untagged {
                 w.desktop.nav.governance.clone()
             } else {
-                w.gpui.review_gaps.clone()
+                let gaps = n - b.tagged;
+                fill(w.gpui.untagged_count.pick(gaps), &[("count", &gaps)])
             })
+            .tooltip(fill(
+                &o.atlas.tagged,
+                &[("tagged", &b.tagged), ("total", &n)],
+            ))
             .on_click(move |_, win, cx| {
                 let _ = owner.update(cx, |s, cx| {
                     s.show(Route::Governance, win, cx);
@@ -719,14 +866,14 @@ impl Maps {
                     }
                 });
             });
-        let mut col = panel(p).child(heading(&o.tag_coverage, action));
+        let mut col = panel(cx).child(heading(&o.tag_coverage, action));
         if n == 0 {
             return col.child(quiet(fill(o.atlas.resources.pick(0), &[("count", &0)]), p));
         }
         let pct = format!("{}%", azdocs::report::governance::percent(b.tagged, n));
         let cells = if n <= 30 {
             h_flex().w_full().gap_1().children((0..n).map(|i| {
-                div().h_4().flex_1().rounded_sm().bg(if i < b.tagged {
+                div().h_5().flex_1().rounded_sm().bg(if i < b.tagged {
                     p.success
                 } else {
                     p.warning
@@ -740,24 +887,15 @@ impl Maps {
         col = col.child(
             h_flex()
                 .gap_4()
-                .py_2()
                 .child(
                     div()
-                        .text_2xl()
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(rems(2.4))
+                        .line_height(rems(2.8))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(p.success_text)
                         .child(pct),
                 )
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap_2()
-                        .child(cells)
-                        .child(quiet(
-                            fill(&o.atlas.tagged, &[("tagged", &b.tagged), ("total", &n)]),
-                            p,
-                        )),
-                ),
+                .child(div().flex_1().min_w_0().child(cells)),
         );
         if b.gaps.is_empty() {
             return col.child(
@@ -813,7 +951,7 @@ impl Maps {
                                     .flex_1()
                                     .gap_1()
                                     .child(div().truncate().child(r.resource.name.clone()))
-                                    .child(quiet(label, p).text_color(p.warning)),
+                                    .child(quiet(label, p).text_color(p.warning_text)),
                             )
                             .child(next(p)),
                     )
@@ -825,17 +963,10 @@ impl Maps {
         col
     }
 
-    fn group_summary(&self, b: &Summary, cx: &Context<Self>) -> Div {
-        let p = palette(cx);
+    fn group_summary(&self, b: &Summary, cx: &App) -> Div {
         let e = &self.estate;
         let o = &words(cx).desktop.overview;
-        let mut col = panel(p).child(heading(
-            &o.resource_groups,
-            link("brief-groups", cx)
-                .label(words(cx).gpui.connections.clone())
-                .tooltip(words(cx).desktop.topology.map_view.clone())
-                .on_click(self.relationships_action()),
-        ));
+        let mut col = panel(cx).gap_1().child(title(&o.resource_groups));
         for &ix in &b.groups {
             let g = &e.groups[ix];
             let sub = e
@@ -844,44 +975,18 @@ impl Maps {
                 .find(|s| s.id == g.subscription)
                 .map_or(&g.subscription, |s| &s.name);
             let owner = self.owner.clone();
-            let fraction = g.members.len() as f32 / e.rows.len().max(1) as f32;
+            let n = g.members.len();
             col = col.child(
-                Button::new(("brief-group", ix))
-                    .ghost()
-                    .w_full()
-                    .p_2()
-                    .h_auto()
-                    .accessibility_label(format!("{} · {sub} · {}", g.name, g.members.len()))
-                    .tooltip(g.name.clone())
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .gap_3()
-                            .child(art(&self.browser.group))
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .gap_1()
-                                    .child(div().truncate().child(g.name.clone()))
-                                    .child(quiet(sub.clone(), p)),
-                            )
-                            .child(
-                                v_flex()
-                                    .w(relative(0.29))
-                                    .gap_1()
-                                    .child(div().text_right().child(g.members.len().to_string()))
-                                    .child(if cx.reduce_motion() {
-                                        meter(fraction, p.accent, cx)
-                                    } else {
-                                        bar(("share", ix), fraction, p.accent, cx)
-                                    }),
-                            )
-                            .child(next(p)),
-                    )
-                    .on_click(move |_, win, cx| {
-                        let _ = owner.update(cx, |s, cx| s.open_group(ix, win, cx));
-                    }),
+                self.ranked(
+                    ("brief-group", ix),
+                    art(&self.browser.group),
+                    (g.name.clone(), sub.clone()),
+                    (n, Some(n as f32 / e.rows.len().max(1) as f32)),
+                    cx,
+                )
+                .on_click(move |_, win, cx| {
+                    let _ = owner.update(cx, |s, cx| s.open_group(ix, win, cx));
+                }),
             );
         }
         col

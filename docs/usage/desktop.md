@@ -27,23 +27,26 @@ the connection, save, and choose **Collect snapshot**. The other places show the
 
 ## Find your way around
 
-The sidebar has five places, and **Settings** at the bottom. A place with more
-than one view shows them in a bar along the top, and reopens the view you used
-last.
+The sidebar has five places, then **Settings**. A place with more than one view
+shows them in the middle of the toolbar, and reopens the view you used last.
 
 | Place | Views | Use it to |
 |---|---|---|
-| **Overview** | One page | See the totals, priority findings, trend and changes |
+| **Overview** | One page | See what needs attention, what you have and what changed |
 | **Estate** | List, Map, Regions | Browse resources and how they connect |
 | **Review** | Findings, Tags, Changes | Work through the audit results |
 | **Publish** | Reports and diagrams, Infrastructure as Code | Write files from the snapshot |
 | **Snapshots** | Timeline, Collect snapshot, Collected data, Website screenshots | Collect, compare dates and read the stored rows |
 
-The title bar shows the tenant and the date of the open snapshot. Select the
-tenant to switch, open a database or manage tenants. Select the date to open
-another snapshot, open this one in a second window, or collect a new one. A
-warning sign appears beside **Find anything** when some queries failed.
-**Hide sidebar** folds the sidebar to icons; narrow windows do this themselves.
+The toolbar names the place, with the date of the open snapshot under it. Select
+that to open another snapshot, open this one in a second window, or collect a new
+one. The dot beside the date is green for a complete snapshot and orange for an
+incomplete one. A warning sign also appears beside **Find anything** when some
+queries failed.
+
+The tenant is at the foot of the sidebar, with the name of the open database
+below it. Point at it for the full path. Select it to switch tenant, open a
+database or manage tenants. **Hide sidebar** folds the sidebar to icons.
 
 **Find anything** searches views and resources together. Use Up, Down and Enter
 to choose. Escape closes it and leaves your selection and filters alone. **List
@@ -65,16 +68,15 @@ shortcuts** lists the same keys.
 Control-Tab and Control-Shift-Tab step through the views of a place on every
 platform.
 
-Overview shows the totals, two priority findings, the trend, severity, changes,
-tag coverage, largest groups and resource types. Select any of them to open the
-matching records, or the query count to review collection coverage.
+Overview starts with the findings: how many of each severity, and the two to
+look at first, beside a map of the regions in use. Below are the resources, their
+most common types and what changed since the previous snapshot. The last rows cover
+each subscription, the largest groups, tag coverage, the most connected resources
+and the other failing checks. A tenant with one subscription has no subscription
+list. Select anything to open the matching records, or the query count to review
+collection coverage. **Snapshot details** covers the collection.
 
-The trend plots resource and finding counts in independently scaled
-series for up to 24 complete snapshots of the same tenant, ending at or
-before the open snapshot. Each point represents a collection. Scope can vary
-between collections. With fewer than two complete snapshots the regional map
-takes that space. Without an earlier snapshot, the five most common resource
-types take the place of the changes. **Snapshot details** covers the collection.
+For counts over time, open **Snapshots › Timeline**.
 
 The search box on each list filters that list. The count bars in Findings,
 List, Tags and Changes update with the search and scope. Select a bar to
@@ -84,7 +86,7 @@ directly between filters. A resource can be both connected and untagged.
 In **List**, open **Filters** to narrow the register by type,
 location or tags. Closing the controls keeps the filters active.
 **Clear filters** keeps the current subscription or group. Use the right
-panel button to open the breakdown. **Resource tree** in the bar above opens
+panel button to open the breakdown. **Resource tree** in the toolbar opens
 the hierarchy on demand. The list and map share the tree’s search, scroll
 position, expanded branches and selection.
 
@@ -117,11 +119,11 @@ refits the core. Back restores the previous map and camera.
 Use **View options** (anchored at the top right) for the minimap, path
 motion and shortcut help. The appearance pane offers reduced motion for the
 session. Theme choice is stored separately in `gpui-theme` beside the
-default azdocs configuration.
+default azdocs configuration, and the glass opacity in `gpui-glass`.
 
 ## Workspaces
 
-- On **Overview**, open a priority finding, select a total or severity, or compare added, changed and
+- On **Overview**, open a priority finding, select a severity or a failing check, or compare added, changed and
   removed resources. The query count opens collection coverage on the timeline.
 - In **Map**, expand two groups and follow a link
   between their resources. Verify Back restores scope and camera.
@@ -169,7 +171,7 @@ resources. Group by resource to review its occurrences together. Choose
 **Select** to mark findings for copying IDs or exporting CSV. Moving the
 preview with the arrow keys leaves that selection alone.
 
-The arrows in the title bar and the mouse navigation buttons move
+The arrows in the toolbar and the mouse navigation buttons move
 between visits, including changes of map scope.
 The clock menu jumps back several visits. Each window remembers up to 40
 visits, including table selections and filters, the network trace and camera,
@@ -196,14 +198,19 @@ A missing or failed query cannot establish a pass.
 
 ## Background jobs
 
-Collection, website capture and export progress stay visible across
-workspace changes. Cancellation of collection and capture waits for the
+Collection, website capture and export progress stay visible in a card at the
+bottom of the window, whichever view is open. Cancellation of collection and capture waits for the
 worker to acknowledge the request. Export files finish writing before
 the window can close. The app allows one active writer across its windows.
 This guard covers the app only, not a command running in a terminal. Closing another idle window
 leaves the active job alone.
 
-**Settings › Appearance** controls per-window notifications.
+**Settings › Appearance** has the theme, and **Glass opacity** where the system can
+show the desktop through the sidebar: macOS and Windows 11. It applies to every
+window, in light and dark. The standard level keeps names readable over any desktop
+picture; a lower one may not.
+
+The same page controls per-window notifications.
 Open **Settings › Diagnostics** to revisit a job.
 The window keeps the last 12 results, including links to collected snapshots
 and exported files. macOS asks for permission before the first one. Notifications omit paths, tenant names and result data.

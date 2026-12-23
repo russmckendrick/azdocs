@@ -192,10 +192,10 @@ impl Maps {
                     .top(pt.y)
                     .w(px(width))
                     .h(px(height))
-                    .bg(p.selected.opacity(0.34))
-                    .rounded_xl()
-                    .border_1()
-                    .border_color(p.node_border),
+                    .bg(p.panel)
+                    .rounded(px(16.))
+                    .border(HAIR)
+                    .border_color(p.border),
             );
             if width < 48. || cam.z < 0.4 {
                 continue;
@@ -217,7 +217,7 @@ impl Maps {
                 .h(px((53. * cam.z - 6.).min(60.)))
                 .px_3()
                 .gap_2()
-                .rounded_lg()
+                .rounded(px(13.))
                 .overflow_hidden()
                 .cursor_pointer()
                 .hover(|v| v.bg(p.hover))
@@ -242,7 +242,7 @@ impl Maps {
                 .child(
                     Icon::new(IconName::ChevronDown)
                         .small()
-                        .text_color(p.accent),
+                        .text_color(p.secondary),
                 )
                 .on_click(cx.listener(move |s, _, _, cx| s.toggle_lane(&id, cx)));
             labels.push(header.into_any_element());
@@ -261,9 +261,9 @@ impl Maps {
                     .top(pt.y)
                     .w(px(width))
                     .h(px(b.h * cam.z))
-                    .rounded_lg()
+                    .rounded(px(12.))
                     .bg(p.graph_canvas)
-                    .border_1()
+                    .border(if self.active == Some(i) { px(2.) } else { HAIR })
                     .border_color(if self.active == Some(i) {
                         p.accent
                     } else {
@@ -283,17 +283,16 @@ impl Maps {
                 .top(pt.y + px(2.))
                 .w(px(width - 4.))
                 .h(px((42. * cam.z).clamp(16., 48.)))
-                .rounded_md()
+                .rounded(px(10.))
                 .px_2()
                 .gap_2()
                 .overflow_hidden()
                 .cursor_pointer()
-                .bg(p.node)
                 .hover(|v| v.bg(p.hover))
                 .child(
                     Icon::new(IconName::ChevronDown)
                         .small()
-                        .text_color(p.accent),
+                        .text_color(p.secondary),
                 )
                 .when(width > 120., |v| v.child(art(&self.browser.group)))
                 .child(

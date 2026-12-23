@@ -154,13 +154,14 @@ impl Maps {
         let p = palette(cx);
         let w = words(cx);
         let names = &w.gpui;
-        let mut dock = h_flex()
+        let mut dock = card(cx)
+            .flex_row()
+            .items_center()
             .flex_none()
+            .mx_3()
+            .mb_3()
             .px_3()
-            .gap_3()
-            .bg(p.panel)
-            .border_t_1()
-            .border_color(p.border);
+            .gap_3();
         let toggle = Button::new("linked-dock")
             .small()
             .ghost()
@@ -180,27 +181,15 @@ impl Maps {
         let row = &self.estate.rows[ix];
         if self.linked.hide_dock {
             return dock
-                .h_8()
-                .child(
-                    div()
-                        .flex_1()
-                        .truncate()
-                        .text_sm()
-                        .child(row.resource.name.clone()),
-                )
+                .h_9()
+                .child(div().flex_1().truncate().child(row.resource.name.clone()))
                 .child(toggle);
         }
         let group = &self.estate.groups[row.group];
         let label = |name: String, detail: String| {
             v_flex()
                 .min_w_0()
-                .child(
-                    div()
-                        .truncate()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(name),
-                )
+                .child(div().truncate().font_weight(FontWeight::MEDIUM).child(name))
                 .child(
                     div()
                         .truncate()
@@ -277,8 +266,8 @@ impl Maps {
         }
         let owner = self.owner.clone();
         dock.child(
-            Button::new("linked-focus")
-                .icon(Icon::new(IconName::GitBranch))
+            plain("linked-focus")
+                .icon(Icon::new(IconName::GitBranch).small())
                 .tooltip(names.estate_focus.clone())
                 .on_click(cx.listener(move |s, _, _, cx| {
                     s.neighbourhood(s.estate.rows[ix].resource.id.clone(), cx)
@@ -286,9 +275,8 @@ impl Maps {
         )
         .child(
             choice("linked-drawer", self.browser.inspecting, cx)
-                .small()
                 .toggled(self.browser.inspecting)
-                .icon(Icon::new(IconName::PanelRight))
+                .icon(Icon::new(IconName::PanelRight).small())
                 .when(width > 980., |v| v.label(names.review_details.clone()))
                 .tooltip(names.review_details.clone())
                 .on_click(cx.listener(|s, _, _, cx| {
@@ -297,8 +285,8 @@ impl Maps {
                 })),
         )
         .child(
-            Button::new("linked-inspect")
-                .icon(Icon::new(IconName::ArrowUpRight))
+            plain("linked-inspect")
+                .icon(Icon::new(IconName::ArrowUpRight).small())
                 .when(width > 920., |v| v.label(names.estate_inspect.clone()))
                 .tooltip(names.estate_inspect.clone())
                 .on_click(move |_, win, cx| {

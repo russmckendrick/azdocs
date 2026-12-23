@@ -233,9 +233,7 @@ impl Shell {
                 || label.to_owned(),
                 |visit| format!("{} · {}", label, visit.route.title(cx)),
             );
-            frame_button(id, false, cx)
-                .small()
-                .icon(Icon::new(icon))
+            bar_button(id, icon)
                 .tooltip(hint)
                 .accessibility_label(label.to_owned())
                 .disabled(stack.is_empty())
@@ -250,25 +248,29 @@ impl Shell {
             .map(|(i, v)| (v.route.title(cx), i + 1, false))
             .collect();
         h_flex()
-            .gap_1()
             .flex_none()
+            .rounded_full()
+            .bg(palette(cx).track)
             .child(button(
                 "history-back",
-                IconName::ArrowLeft,
+                IconName::ChevronLeft,
                 &labels.back,
                 NavigationDirection::Back,
                 &self.history.back,
             ))
             .child(button(
                 "history-forward",
-                IconName::ArrowRight,
+                IconName::ChevronRight,
                 &labels.forward,
                 NavigationDirection::Forward,
                 &self.history.forward,
             ))
             .child(picker(
-                frame_button("history-menu", false, cx)
-                    .small()
+                Button::new("history-menu")
+                    .ghost()
+                    .rounded(px(14.))
+                    .h(px(28.))
+                    .px_2()
                     .child(Icon::new(IconName::Clock).small())
                     .accessibility_label(labels.navigate_menu.clone())
                     .tooltip(labels.navigate_menu.clone())

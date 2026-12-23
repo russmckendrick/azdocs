@@ -46,8 +46,8 @@ builds leave the profiling controls out. The overlay starts hidden. No
 timing data leaves the process.
 
 Use **Settings › Diagnostics**, the app menu or **Command Shift P** to cycle
-between compact, detailed and hidden. The readout uses the bottom status bar
-so it leaves the window controls accessible. Use **Command Shift 0** to clear
+between compact, detailed and hidden. The readout is a thin line under the
+workspace, so it leaves the window controls accessible. Use **Command Shift 0** to clear
 the sample before repeating a gesture. Other platforms use Control in place
 of Command.
 
@@ -89,8 +89,9 @@ The group and topology builders (`src/topology/`), governance analysis and map
 projection come from the library. The app adds layout and drawing:
 [`shell/maps/explore/layout.rs`](../../desktop/gpui/src/shell/maps/explore/layout.rs)
 places diagrams and routes connectors. Colours come from
-[`tokens.css`](../../desktop/gpui/assets/tokens.css), read at start-up. Inter,
-the Azure artwork and the label pack are embedded.
+[`tokens.css`](../../desktop/gpui/assets/tokens.css), read at start-up. The
+app uses the system typeface on macOS and Windows and the embedded Inter
+elsewhere; the Azure artwork and the label pack are embedded too.
 
 `assets/estate.json` is the sample estate. It began as generated data and is now
 edited by hand.

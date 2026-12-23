@@ -1,5 +1,5 @@
-//! Five places, each with a few views. The sidebar lists the places; the bar
-//! above a workspace lists the views of the open one.
+//! Five places, each with a few views. The sidebar lists the places; the middle
+//! of the toolbar holds the views of the open one.
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -88,7 +88,7 @@ impl Route {
         }
     }
 
-    fn id(self) -> &'static str {
+    pub(super) fn id(self) -> &'static str {
         match self {
             Self::Overview => "overview",
             Self::Estate => "estate-inventory",
@@ -152,37 +152,101 @@ impl Shell {
         self.workspace_route(views[next], win, cx);
     }
 
-    pub(super) fn sidebar(
-        &self,
-        ws: &Workspace,
-        compact: bool,
-        win: &Window,
-        cx: &Context<Self>,
-    ) -> Div {
+    /// The height of the toolbar, and of the strip beside it that the window's
+    /// own buttons sit in on macOS.
+    pub(super) const BAR: Pixels = px(52.);
+
+    /// Folded on macOS it is still wide enough to hold all three window
+    /// controls, with the same margin after them as before them.
+    pub(super) fn side(compact: bool) -> Pixels {
+        match (compact, cfg!(target_os = "macos")) {
+            (false, _) => px(212.),
+            (true, true) => px(99.),
+            (true, false) => px(64.),
+        }
+    }
+
+    /// Glass bends light along its own edge. That edge goes past the window on
+    /// three sides and under the content on the fourth, so the sidebar is one
+    /// plain sheet from top to bottom.
+    pub(super) fn pane(&self, window: &Window) -> Bounds<Pixels> {
+        const PAST: Pixels = px(40.);
+        Bounds::new(
+            point(-PAST, -PAST),
+            size(
+                Self::side(self.compact(window)) + PAST * 2.,
+                window.viewport_size().height + PAST * 2.,
+            ),
+        )
+    }
+
+    pub(super) fn compact(&self, window: &Window) -> bool {
+        !self.sidebar_open || window.viewport_size().width < px(820.)
+    }
+
+    /// Shows or hides the names. It stays beside the window's buttons while
+    /// there is room, and moves to the toolbar when there is not.
+    pub(super) fn fold_button(&self, cx: &Context<Self>) -> impl IntoElement {
+        let nav = &words(cx).desktop.nav;
+        let hint = if self.sidebar_open {
+            &nav.unpin
+        } else {
+            &nav.pin
+        };
+        bar_button("sidebar-minimise", IconName::PanelLeft)
+            .tooltip(hint.clone())
+            .on_click(cx.listener(|s, _, _, cx| {
+                s.sidebar_open ^= true;
+                cx.notify();
+            }))
+    }
+
+    pub(super) fn sidebar(&self, compact: bool, win: &Window, cx: &Context<Self>) -> Div {
         let p = palette(cx);
         let nav = &words(cx).desktop.nav;
-        let high = ws
-            .estate
-            .findings
-            .iter()
-            .filter(|f| f.severity == azdocs::model::Severity::High)
-            .count();
-        let row = |id: &'static str, icon, name: &str, active: bool, hint: String| {
-            let ink = if active { p.ink } else { p.muted };
-            let icon = Icon::new(icon).text_color(if active { p.ice } else { p.muted });
-            let button = frame_button(id, active, cx)
+        let high = self.workspace.as_ref().map_or(0, |ws| {
+            ws.estate
+                .findings
+                .iter()
+                .filter(|f| f.severity == azdocs::model::Severity::High)
+                .count()
+        });
+        let place = |place: Place| {
+            let (name, icon) = place.item(cx);
+            let active = self.route.place() == place;
+            let alerts = place == Place::Review && high > 0;
+            let mut hint = format!("{name} · {}", place.shortcut(win, cx));
+            if alerts {
+                hint = format!(
+                    "{hint} · {}",
+                    azdocs::labels::fill(&nav.high_findings_badge, &[("count", &high)])
+                );
+            }
+            let icon = Icon::new(icon).size(px(17.)).text_color(p.sidebar_icon);
+            let button = plain(place.id())
+                .bg(if active {
+                    p.selected
+                } else {
+                    transparent_black()
+                })
                 .w_full()
-                .h_9()
+                .h(px(30.))
+                .rounded(px(8.))
                 .toggled(active)
                 .tooltip(hint)
-                .accessibility_label(name.to_owned());
+                .accessibility_label(name.to_owned())
+                .on_click(cx.listener(move |s, _, win, cx| s.open_place(place, win, cx)));
             if compact {
-                return button.px_0().justify_center().icon(icon);
+                return button.w(px(44.)).self_center().px_0().child(
+                    div().relative().child(icon).when(alerts, |v| {
+                        v.child(dot(p.danger).absolute().top(px(-3.)).right(px(-5.)))
+                    }),
+                );
             }
-            button.px_2().justify_start().child(
+            button.px(px(9.)).child(
                 h_flex()
                     .w_full()
-                    .gap_2p5()
+                    .gap(px(9.))
                     .child(icon)
                     .child(
                         div()
@@ -192,86 +256,80 @@ impl Shell {
                             .font_weight(if active {
                                 FontWeight::SEMIBOLD
                             } else {
-                                FontWeight::MEDIUM
+                                FontWeight::NORMAL
                             })
-                            .text_color(ink)
                             .child(name.to_owned()),
                     )
-                    .when(id == Place::Review.id() && high > 0, |v| {
-                        v.child(chip(high.to_string(), p.danger))
+                    .when(alerts, |v| {
+                        v.child(
+                            div()
+                                .text_color(if active { p.text } else { p.sidebar_muted })
+                                .child(high.to_string()),
+                        )
                     }),
             )
         };
-        let place = |place: Place| {
-            let (name, icon) = place.item(cx);
-            let active = self.route.place() == place;
-            let mut hint = format!("{name} · {}", place.shortcut(win, cx));
-            if place == Place::Review && high > 0 {
-                hint = format!(
-                    "{hint} · {}",
-                    azdocs::labels::fill(&nav.high_findings_badge, &[("count", &high)])
-                );
-            }
-            row(place.id(), icon, name, active, hint)
-                .on_click(cx.listener(move |s, _, win, cx| s.open_place(place, win, cx)))
-        };
-        let (fold, icon) = if compact {
-            (&nav.pin, IconName::PanelLeftOpen)
-        } else {
-            (&nav.unpin, IconName::PanelLeftClose)
-        };
+        // Without the view, a window made for glass has nothing behind it.
+        let bare = self.glass.is_none()
+            && crate::theme::material() == WindowBackgroundAppearance::Transparent;
         v_flex()
-            .w(if compact { rems(3.25) } else { rems(11.) })
+            .w(Self::side(compact))
             .flex_none()
+            .h_full()
             .min_h_0()
-            .bg(p.navy)
-            .text_color(p.ink)
-            .border_r_1()
-            .border_color(p.lift)
-            .p_2()
-            .gap_1()
-            .children(
-                Place::ALL
-                    .into_iter()
-                    .filter(|v| *v != Place::Settings)
-                    .map(place),
-            )
-            .child(div().flex_1())
-            .child(place(Place::Settings))
+            .bg(if bare {
+                p.sidebar_plain
+            } else {
+                crate::theme::sidebar_tint(cx)
+            })
+            .border_r(HAIR)
+            .border_color(p.line)
+            .px(px(10.))
+            .pb(px(10.))
             .child(
-                row("sidebar-minimise", icon, fold, false, fold.clone()).on_click(cx.listener(
-                    |s, _, _, cx| {
-                        s.sidebar_open ^= true;
-                        cx.notify();
-                    },
-                )),
+                h_flex()
+                    .flex_none()
+                    .h(Self::BAR)
+                    .child(
+                        div()
+                            .flex_1()
+                            .h_full()
+                            .window_control_area(WindowControlArea::Drag),
+                    )
+                    .when(!compact, |v| v.child(self.fold_button(cx))),
             )
+            .when(self.workspace.is_some(), |v| {
+                v.child(
+                    v_flex()
+                        .gap(px(2.))
+                        .children(
+                            Place::ALL
+                                .into_iter()
+                                .filter(|v| *v != Place::Settings)
+                                .map(&place),
+                        )
+                        .child(div().h(px(12.)))
+                        .child(place(Place::Settings)),
+                )
+            })
+            .child(div().flex_1())
+            .when_some(self.workspace.as_ref(), |v, ws| {
+                v.child(self.source_menu(ws, compact, cx))
+            })
     }
 
-    /// The views of the open place, with the one action that belongs to it.
-    pub(super) fn views(&self, ws: &Workspace, win: &Window, cx: &Context<Self>) -> Option<Div> {
-        let place = self.route.place();
-        let views = place.views();
+    /// The views of the open place.
+    pub(super) fn views(&self, ws: &Workspace, tight: bool, cx: &Context<Self>) -> Option<Div> {
+        let views = self.route.place().views();
         if views.len() == 1 {
             return None;
         }
         let p = palette(cx);
-        let g = &words(cx).gpui;
         let e = &ws.estate;
-        let wide = win.viewport_size().width >= win.rem_size() * 66.;
         let changes = ws.reviews[2]
             .read(cx)
             .change_total(ws.maps.read(cx).initial_change_total(), cx);
-        let mut bar = h_flex()
-            .flex_none()
-            .h_11()
-            .px_3()
-            .gap_1()
-            .bg(p.panel)
-            .border_b_1()
-            .border_color(p.line);
-        for &route in views {
-            let active = self.route == route;
+        Some(segments(cx).children(views.iter().map(|&route| {
             let name = route.item(cx).0;
             let total = match route {
                 Route::Estate => Some(e.rows.len()),
@@ -279,48 +337,43 @@ impl Shell {
                 Route::Changes => changes,
                 _ => None,
             };
-            bar = bar.child(
-                choice(route.id(), active, cx)
-                    .toggled(active)
-                    .accessibility_label(name.to_owned())
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .font_weight(if active {
-                                        FontWeight::SEMIBOLD
-                                    } else {
-                                        FontWeight::MEDIUM
-                                    })
-                                    .child(name.to_owned()),
-                            )
-                            .when_some(total.filter(|n| *n > 0), |v, n| {
-                                v.child(
-                                    div().text_xs().text_color(p.secondary).child(n.to_string()),
-                                )
-                            }),
-                    )
-                    .on_click(cx.listener(move |s, _, win, cx| s.workspace_route(route, win, cx))),
-            );
+            segment(route.id(), self.route == route, cx)
+                .when(tight, |b| b.px_2().text_size(rems(0.8)))
+                .accessibility_label(name.to_owned())
+                .child(h_flex().gap_1p5().child(name.to_owned()).when_some(
+                    total.filter(|n| *n > 0),
+                    |v, n| {
+                        v.child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::NORMAL)
+                                .text_color(p.secondary)
+                                .child(n.to_string()),
+                        )
+                    },
+                ))
+                .on_click(cx.listener(move |s, _, win, cx| s.workspace_route(route, win, cx)))
+        })))
+    }
+
+    /// The panel that belongs to the open view, if it has one.
+    pub(super) fn tree_button(&self, ws: &Workspace, cx: &Context<Self>) -> Option<Button> {
+        if self.route.workspace() != Route::Estate {
+            return None;
         }
-        bar = bar.child(div().flex_1());
-        if self.route.workspace() == Route::Estate {
-            let open = ws.maps.read(cx).tree_open();
-            bar = bar.child(
-                choice("toggle-tree", open, cx)
-                    .toggled(open)
-                    .icon(Icon::new(IconName::PanelLeft))
-                    .accessibility_label(g.show_tree.clone())
-                    .tooltip(g.show_tree.clone())
-                    .when(wide, |b| b.label(g.show_tree.clone()))
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        if let Some(ws) = &s.workspace {
-                            ws.maps.update(cx, |m, cx| m.toggle_sidebar(cx));
-                        }
-                    })),
-            );
-        }
-        Some(bar)
+        let label = &words(cx).gpui.show_tree;
+        let open = ws.maps.read(cx).tree_open();
+        Some(
+            bar_button("toggle-tree", IconName::ListTree)
+                .toggled(open)
+                .when(open, |b| b.bg(palette(cx).selected))
+                .accessibility_label(label.clone())
+                .tooltip(label.clone())
+                .on_click(cx.listener(|s, _, _, cx| {
+                    if let Some(ws) = &s.workspace {
+                        ws.maps.update(cx, |m, cx| m.toggle_sidebar(cx));
+                    }
+                })),
+        )
     }
 }

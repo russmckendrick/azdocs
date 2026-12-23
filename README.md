@@ -223,7 +223,7 @@ credentials, collected databases or unsanitised estate reports to public issues.
 
 ## Credits
 
-The desktop interface uses [Inter](https://rsms.me/inter/) and the bundled
+On Linux the desktop interface uses [Inter](https://rsms.me/inter/). The bundled
 print fallbacks use [IBM Plex](https://github.com/IBM/plex), both under the
 SIL Open Font License 1.1. Field Report's PDF prefers installed
 Charter, Arial and Courier New; Word names those fonts for its reader to resolve.

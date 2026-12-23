@@ -15,6 +15,9 @@ use gpui_kit::{
 };
 use std::{ops::Range, sync::Arc};
 
+/// One device pixel on every display.
+pub(crate) const HAIR: Pixels = px(0.5);
+
 pub(crate) fn navigation_label(icon: IconName, title: &str) -> Div {
     h_flex()
         .w_full()
@@ -23,32 +26,139 @@ pub(crate) fn navigation_label(icon: IconName, title: &str) -> Div {
         .child(div().flex_1().min_w_0().truncate().child(title.to_owned()))
 }
 
-pub(crate) fn frame_button(id: &'static str, active: bool, cx: &App) -> Button {
-    let p = palette(cx);
-    Button::new(id)
-        .custom(
-            ButtonCustomVariant::new(cx)
-                .color(if active { p.pressed } else { p.navy })
-                .foreground(p.ink)
-                .hover(if active { p.pressed } else { p.lift })
-                .active(p.pressed)
-                .shadow(false),
-        )
-        .bg(if active { p.pressed } else { p.navy })
+fn soft_shadow(cx: &App) -> Vec<BoxShadow> {
+    if cx.theme().mode.is_dark() {
+        return vec![];
+    }
+    vec![BoxShadow::new(px(0.), px(1.), black().opacity(0.05)).blur_radius(px(1.))]
 }
 
-pub(crate) fn choice(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
+/// A card on the canvas.
+pub(crate) fn card(cx: &App) -> Div {
     let p = palette(cx);
+    v_flex()
+        .rounded(px(12.))
+        .bg(p.panel)
+        .border(HAIR)
+        .border_color(p.edge)
+        .shadow(soft_shadow(cx))
+}
+
+/// A panel floating over a map or a list. Solid, because the window cannot
+/// blur what lies under it.
+pub(crate) fn floating(cx: &App) -> Div {
+    let p = palette(cx);
+    div()
+        .rounded(px(16.))
+        .bg(p.popover)
+        .border(HAIR)
+        .border_color(p.border)
+        .shadow(vec![
+            BoxShadow::new(px(0.), px(6.), black().opacity(0.16)).blur_radius(px(12.)),
+        ])
+}
+
+/// The track of a segmented control; its parts come from [`segment`].
+pub(crate) fn segments(cx: &App) -> Div {
+    h_flex()
+        .flex_none()
+        .p_0p5()
+        .rounded_full()
+        .bg(palette(cx).track)
+}
+
+pub(crate) fn segment(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
+    let p = palette(cx);
+    let rest = if selected {
+        p.segment
+    } else {
+        transparent_black()
+    };
     Button::new(id)
         .custom(
             ButtonCustomVariant::new(cx)
-                .color(if selected { p.selected } else { p.panel })
-                .foreground(if selected { p.accent } else { p.text })
-                .hover(if selected { p.selected } else { p.hover })
-                .active(p.selected)
+                .foreground(p.text)
+                .hover(if selected { p.segment } else { p.hover })
+                .active(p.segment)
                 .shadow(false),
         )
-        .bg(if selected { p.selected } else { p.panel })
+        .bg(rest)
+        .h(rems(1.7))
+        .px_3()
+        .toggled(selected)
+        .font_weight(if selected {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+        .when(selected, |b| b.shadow(soft_shadow(cx)))
+}
+
+/// A pill that is on or off: a filter, or a panel that is showing.
+pub(crate) fn choice(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
+    let p = palette(cx);
+    let (rest, over, ink) = if selected {
+        (p.fill, p.fill_hover, p.on_fill)
+    } else {
+        (p.track, p.selected, p.text)
+    };
+    Button::new(id)
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .foreground(ink)
+                .hover(over)
+                .active(over)
+                .shadow(false),
+        )
+        .bg(rest)
+}
+
+/// One line of a list. The selected one is solid, so anything drawn on it with
+/// a colour of its own takes that through [`on_row`].
+pub(crate) fn row(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
+    let p = palette(cx);
+    let (rest, over, ink) = if selected {
+        (p.selection, p.selection, p.on_fill)
+    } else {
+        (transparent_black(), p.hover, p.text)
+    };
+    Button::new(id)
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .foreground(ink)
+                .hover(over)
+                .active(over)
+                .shadow(false),
+        )
+        .bg(rest)
+        .rounded(px(8.))
+}
+
+/// `color` on an ordinary row, white on the selected one.
+pub(crate) fn on_row(selected: bool, color: Hsla, cx: &App) -> Hsla {
+    let p = palette(cx);
+    if !selected {
+        color
+    } else if color == p.secondary {
+        p.on_fill.opacity(0.88)
+    } else {
+        p.on_fill
+    }
+}
+
+/// An ordinary push button: a quiet fill and no border.
+pub(crate) fn plain(id: impl Into<ElementId>) -> Button {
+    Button::new(id).secondary()
+}
+
+/// An icon in the toolbar.
+pub(crate) fn bar_button(id: &'static str, icon: IconName) -> Button {
+    Button::new(id)
+        .ghost()
+        .rounded(px(14.))
+        .w(px(30.))
+        .h(px(28.))
+        .icon(Icon::new(icon).small())
 }
 
 /// The denominator is the matching set before selecting one of the signals.
@@ -62,20 +172,29 @@ pub(crate) fn count_filter(
     cx: &App,
 ) -> Button {
     let description = format!("{name} · {n}");
-    choice(id, selected, cx)
-        .small()
+    let p = palette(cx);
+    Button::new(id)
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .foreground(if selected { p.on_fill } else { p.text })
+                .hover(if selected { p.fill_hover } else { p.selected })
+                .active(p.fill_hover)
+                .shadow(false),
+        )
+        .bg(if selected { p.fill } else { p.track })
+        .rounded(px(10.))
         .toggled(selected)
         .flex_1()
         .min_w_0()
         .h_auto()
-        .px_2()
-        .py_1()
+        .px_2p5()
+        .py_1p5()
         .accessibility_label(description.clone())
         .tooltip(description)
         .child(
             v_flex()
                 .w_full()
-                .gap_1()
+                .gap_1p5()
                 .child(
                     h_flex()
                         .gap_1()
@@ -85,24 +204,42 @@ pub(crate) fn count_filter(
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(rems(0.8125))
+                                .text_sm()
                                 .child(name.to_owned()),
                         )
                         .child(
                             div()
-                                .text_base()
+                                .text_sm()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(n.to_string()),
                         ),
                 )
-                .child(meter(n as f32 / total.max(1) as f32, color, cx).h_1()),
+                .child(
+                    div()
+                        .h(px(3.))
+                        .rounded_full()
+                        .bg(if selected {
+                            p.on_fill.opacity(0.35)
+                        } else {
+                            p.selected
+                        })
+                        .child(
+                            div()
+                                .h_full()
+                                .rounded_full()
+                                .bg(if selected { p.on_fill } else { color })
+                                .w(relative((n as f32 / total.max(1) as f32).clamp(0., 1.))),
+                        ),
+                ),
         )
 }
 
-pub(crate) fn search(id: &'static str, state: &Entity<InputState>, label: &str) -> Input {
+pub(crate) fn search(id: &'static str, state: &Entity<InputState>, label: &str, cx: &App) -> Input {
     Input::new(state)
         .id(id)
         .aria_label(label.to_owned())
+        .bg(palette(cx).track)
+        .border_color(transparent_black())
         .prefix(Icon::new(IconName::Search).small())
         .cleanable(true)
 }
@@ -118,11 +255,29 @@ pub(crate) fn caption(text: &str, cx: &App) -> Div {
 pub(crate) fn count(value: usize, cx: &App) -> Div {
     let p = palette(cx);
     div()
-        .rounded_md()
+        .rounded_full()
         .px_1p5()
         .bg(p.track)
         .text_xs()
         .text_color(p.secondary)
+        .child(value.to_string())
+}
+
+/// A sentence that explains the panel above it.
+pub(crate) fn note(text: &str, cx: &App) -> Div {
+    div()
+        .px_3()
+        .text_xs()
+        .text_color(palette(cx).secondary)
+        .child(text.to_owned())
+}
+
+/// The number at the end of a [`row`].
+pub(crate) fn tally(value: usize, selected: bool, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .text_xs()
+        .text_color(on_row(selected, palette(cx).secondary, cx))
         .child(value.to_string())
 }
 
@@ -172,23 +327,50 @@ pub(crate) fn art(icon: &Arc<Image>) -> impl IntoElement {
         .object_fit(ObjectFit::Contain)
 }
 
+/// The readable tone of a signal colour, for words.
+pub(crate) fn ink(color: Hsla, cx: &App) -> Hsla {
+    let p = palette(cx);
+    [
+        (p.danger, p.danger_text),
+        (p.warning, p.warning_text),
+        (p.success, p.success_text),
+        (p.info, p.accent),
+        (p.neutral, p.secondary),
+    ]
+    .into_iter()
+    .find_map(|(signal, text)| (signal == color).then_some(text))
+    .unwrap_or(color)
+}
+
+/// For a dot, a bar or a ring. A word takes [`severity_ink`].
 pub(crate) fn severity_color(severity: &str, cx: &App) -> Hsla {
     let p = palette(cx);
     match severity {
         "high" | "critical" => p.danger,
         "medium" => p.warning,
         "low" => p.info,
+        _ => p.neutral,
+    }
+}
+
+pub(crate) fn severity_ink(severity: &str, cx: &App) -> Hsla {
+    let p = palette(cx);
+    match severity {
+        "high" | "critical" => p.danger_text,
+        "medium" => p.warning_text,
+        "low" => p.accent,
         _ => p.secondary,
     }
 }
 
+/// For a dot or a bar. A word takes [`ink`].
 pub(crate) fn change_color(kind: &str, cx: &App) -> Hsla {
     let p = palette(cx);
     match kind {
         "added" | "new" => p.success,
-        "changed" => p.accent,
+        "changed" => p.info,
         "removed" | "resolved" => p.danger,
-        _ => p.secondary,
+        _ => p.neutral,
     }
 }
 
@@ -221,9 +403,7 @@ pub(crate) fn code_block(id: impl Into<ElementId>, label: &str, value: &str, cx:
     v_flex()
         .w_full()
         .gap_1()
-        .rounded_md()
-        .border_1()
-        .border_color(p.line)
+        .rounded(px(10.))
         .bg(p.track)
         .px_2p5()
         .py_2()
@@ -284,11 +464,11 @@ fn highlight_json(text: &str, p: Palette) -> Vec<(Range<usize>, HighlightStyle)>
         ..Default::default()
     };
     let string_style = HighlightStyle {
-        color: Some(p.success),
+        color: Some(p.success_text),
         ..Default::default()
     };
     let number_style = HighlightStyle {
-        color: Some(p.warning),
+        color: Some(p.warning_text),
         ..Default::default()
     };
     let bool_style = HighlightStyle {
@@ -478,35 +658,48 @@ pub(crate) fn grouped_picker<T: Clone + 'static>(
     entries: Vec<MenuEntry<T>>,
     change: impl Fn(T, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
+    grouped_picker_at(
+        Anchor::TopLeft,
+        button.dropdown_caret(true),
+        entries,
+        change,
+    )
+}
+
+/// `anchor` is the corner of the menu that meets the button.
+pub(crate) fn grouped_picker_at<T: Clone + 'static>(
+    anchor: Anchor,
+    button: Button,
+    entries: Vec<MenuEntry<T>>,
+    change: impl Fn(T, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
     let change = std::rc::Rc::new(change);
-    button
-        .dropdown_caret(true)
-        .dropdown_menu(move |mut menu, _, _| {
-            for entry in &entries {
-                match entry {
-                    MenuEntry::Section(title) => {
-                        menu = menu.label(title.clone());
-                    }
-                    MenuEntry::Separator => {
-                        menu = menu.separator();
-                    }
-                    MenuEntry::Item {
-                        label,
-                        value,
-                        selected,
-                    } => {
-                        let change = change.clone();
-                        let value = value.clone();
-                        menu = menu.item(
-                            PopupMenuItem::new(label.clone())
-                                .checked(*selected)
-                                .on_click(move |_, window, cx| change(value.clone(), window, cx)),
-                        );
-                    }
+    button.dropdown_menu_with_anchor(anchor, move |mut menu, _, _| {
+        for entry in &entries {
+            match entry {
+                MenuEntry::Section(title) => {
+                    menu = menu.label(title.clone());
+                }
+                MenuEntry::Separator => {
+                    menu = menu.separator();
+                }
+                MenuEntry::Item {
+                    label,
+                    value,
+                    selected,
+                } => {
+                    let change = change.clone();
+                    let value = value.clone();
+                    menu = menu.item(
+                        PopupMenuItem::new(label.clone())
+                            .checked(*selected)
+                            .on_click(move |_, window, cx| change(value.clone(), window, cx)),
+                    );
                 }
             }
-            menu.scrollable(true)
-        })
+        }
+        menu.scrollable(true)
+    })
 }
 
 pub(crate) fn picker<T: Clone + 'static>(
@@ -570,12 +763,107 @@ pub(crate) fn motion(ms: u64) -> Animation {
 pub(crate) fn dot(color: Hsla) -> Div {
     div().size_2().flex_none().rounded_full().bg(color)
 }
-pub(crate) fn section(cx: &App) -> Div {
+/// A panel without the margins of [`section`], for places that set their own.
+pub(crate) fn group(cx: &App) -> Div {
+    let p = palette(cx);
     v_flex()
-        .p_4()
-        .gap_3()
-        .border_b_1()
-        .border_color(palette(cx).line)
+        .min_w_0()
+        .px_3()
+        .py_1()
+        .rounded(px(10.))
+        .bg(p.panel)
+        .border(HAIR)
+        .border_color(p.edge)
+}
+
+/// A panel under its heading.
+pub(crate) fn titled(title: &str, n: Option<usize>, panel: impl IntoElement, cx: &App) -> Div {
+    v_flex()
+        .min_w_0()
+        .gap_1p5()
+        .child(
+            h_flex()
+                .px_3()
+                .justify_between()
+                .child(caption(title, cx))
+                .children(n.map(|n| count(n, cx))),
+        )
+        .child(panel)
+}
+
+/// Rows inside a panel, with a hairline between each two from where their text
+/// starts to where it ends.
+pub(crate) fn rows(
+    items: impl IntoIterator<Item = AnyElement>,
+    (left, right): (f32, f32),
+    cx: &App,
+) -> Div {
+    let p = palette(cx);
+    v_flex()
+        .min_w_0()
+        .children(items.into_iter().enumerate().map(|(i, item)| {
+            div()
+                .relative()
+                .min_w_0()
+                .when(i > 0, |v| {
+                    v.child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(px(left))
+                            .right(px(right))
+                            .h(HAIR)
+                            .bg(p.line),
+                    )
+                })
+                .child(item)
+        }))
+}
+
+/// A card that is pressed as a whole.
+pub(crate) fn card_button(id: impl Into<ElementId>, cx: &App) -> Button {
+    let p = palette(cx);
+    let over = p.panel.blend(p.hover);
+    Button::new(id)
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .foreground(p.text)
+                .hover(over)
+                .active(over)
+                .shadow(false),
+        )
+        .bg(p.panel)
+        .rounded(px(12.))
+        .border(HAIR)
+        .border_color(p.edge)
+        .shadow(soft_shadow(cx))
+        .h_auto()
+}
+
+/// The head of an inspector: what it describes, centred over its panels.
+pub(crate) fn masthead(icon: impl IntoElement, title: &str, kind: &str, cx: &App) -> Div {
+    v_flex()
+        .w_full()
+        .items_center()
+        .gap_1p5()
+        .child(icon)
+        .child(
+            div()
+                .w_full()
+                .text_center()
+                .text_size(rems(17. / 15.))
+                .line_height(relative(1.25))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title.to_owned()),
+        )
+        .when(!kind.is_empty(), |v| {
+            v.child(
+                div()
+                    .text_xs()
+                    .text_color(palette(cx).secondary)
+                    .child(kind.to_owned()),
+            )
+        })
 }
 pub(crate) fn pair(name: &str, value: impl ToString, cx: &App) -> Div {
     h_flex()
@@ -610,11 +898,11 @@ pub(crate) fn bar(id: impl Into<ElementId>, value: f32, color: Hsla, cx: &App) -
 pub(crate) fn chip(text: impl Into<SharedString>, color: Hsla) -> Div {
     div()
         .px_2()
-        .py_1()
-        .rounded_md()
+        .py_0p5()
+        .rounded_full()
         .text_xs()
         .text_color(color)
-        .bg(color.opacity(0.12))
+        .bg(color.opacity(0.1))
         .child(text.into())
 }
 
@@ -718,15 +1006,18 @@ pub(crate) fn iac_icon(format: azdocs::cli::IacFormat) -> Img {
         .object_fit(ObjectFit::Contain)
 }
 
-pub(crate) fn azdocs_mark() -> Img {
+/// The version drawn for small sizes, for the background of the current mode.
+pub(crate) fn azdocs_mark(cx: &App) -> Img {
     use std::sync::OnceLock;
-    static MARK: OnceLock<Arc<Image>> = OnceLock::new();
-    let image = MARK
-        .get_or_init(|| {
-            artwork(include_bytes!("../../../docs/marks/assets/azdocs-mark-reversed.svg").to_vec())
-        })
-        .clone();
-    img(image)
+    static MARKS: OnceLock<[Arc<Image>; 2]> = OnceLock::new();
+    let marks = MARKS.get_or_init(|| {
+        [
+            include_bytes!("../../../docs/marks/assets/azdocs-mark-small-primary.svg").as_slice(),
+            include_bytes!("../../../docs/marks/assets/azdocs-mark-small-reversed.svg").as_slice(),
+        ]
+        .map(|svg| artwork(svg.to_vec()))
+    });
+    img(marks[usize::from(cx.theme().mode.is_dark())].clone())
         .size(px(18.))
         .flex_none()
         .object_fit(ObjectFit::Contain)
@@ -777,8 +1068,8 @@ mod tests {
         };
 
         assert_eq!(token("\"name\"").color, Some(p.accent));
-        assert_eq!(token("\"café \\\"east\\\"\"").color, Some(p.success));
-        assert_eq!(token("42").color, Some(p.warning));
+        assert_eq!(token("\"café \\\"east\\\"\"").color, Some(p.success_text));
+        assert_eq!(token("42").color, Some(p.warning_text));
         assert_eq!(token("true").color, Some(p.governance));
         assert_eq!(token("null").color, Some(p.secondary));
         assert_eq!(token("null").font_style, Some(FontStyle::Italic));

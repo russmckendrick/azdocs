@@ -233,8 +233,8 @@ impl ActivityBar {
                             .min_w_0()
                             .whitespace_normal()
                             .text_color(match entry.status {
-                                Completion::Failed => p.danger,
-                                Completion::Warning => p.warning,
+                                Completion::Failed => p.danger_text,
+                                Completion::Warning => p.warning_text,
                                 _ => p.text,
                             })
                             .child(entry.message.clone()),
@@ -242,7 +242,7 @@ impl ActivityBar {
                     .when_some(entry.snapshot.clone(), |v, source| {
                         let owner = self.owner.clone();
                         v.child(
-                            Button::new(("job-open", i))
+                            plain(("job-open", i))
                                 .small()
                                 .disabled(self.running.is_some())
                                 .label(w.gpui.job_open_snapshot.clone())
@@ -295,27 +295,26 @@ impl Render for ActivityBar {
             )
         } else if let Some(done) = self.history.first() {
             match done.status {
-                Completion::Done => (&done.message, IconName::Check, p.success),
+                Completion::Done => (&done.message, IconName::Check, p.success_text),
                 Completion::Stopped => (&done.message, IconName::Square, p.secondary),
-                Completion::Warning => (&done.message, IconName::TriangleAlert, p.warning),
-                Completion::Failed => (&done.message, IconName::TriangleAlert, p.danger),
+                Completion::Warning => (&done.message, IconName::TriangleAlert, p.warning_text),
+                Completion::Failed => (&done.message, IconName::TriangleAlert, p.danger_text),
             }
         } else {
             return div();
         };
-        v_flex()
+        card(cx)
             .flex_none()
-            .bg(p.panel)
+            .mx_3()
+            .my_3()
             .text_color(p.text)
             .text_sm()
-            .border_t_1()
-            .border_color(p.line)
             .when(self.warning, |v| {
                 v.child(
                     div()
                         .px_3()
                         .pt_2()
-                        .text_color(p.warning)
+                        .text_color(p.warning_text)
                         .child(w.gpui.job_wait.clone()),
                 )
             })
@@ -332,7 +331,7 @@ impl Render for ActivityBar {
                     .child(div().flex_1().min_w_0().truncate().child(text.clone()))
                     .when_some(cancel, |v, token| {
                         v.child(
-                            Button::new("cancel-job")
+                            plain("cancel-job")
                                 .small()
                                 .label(w.desktop.settings.editor["cancel"].clone())
                                 .disabled(stopping)

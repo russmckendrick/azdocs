@@ -12,13 +12,15 @@ impl Global for Appearance {}
 mod pacing;
 mod review;
 mod tools;
+use crate::glass::Glass;
 use crate::{
     components::*,
     data::{Estate, Source},
-    theme::{Appearance, Words, palette, words},
+    theme::{Appearance, GlassOpacity, Words, palette, words},
     *,
 };
 use explorer::Explorer;
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::{
     assets::IconName,
@@ -68,7 +70,7 @@ impl Route {
     fn review(self) -> Option<usize> {
         REVIEWS.iter().position(|r| *r == self)
     }
-    /// Views that change something, so the status bar must not say read-only.
+    /// Views that change something, so nothing may say read-only while one is open.
     fn writes(self) -> bool {
         matches!(
             self,
@@ -96,6 +98,8 @@ pub(crate) struct Shell {
     focus: FocusHandle,
     search: Entity<InputState>,
     sidebar_open: bool,
+    /// Behind the sidebar, where the system has it.
+    glass: Option<Glass>,
     finding: bool,
     finder: Entity<InputState>,
     find_cursor: usize,
@@ -126,16 +130,20 @@ impl Shell {
         } else if cfg!(test) {
             Appearance::Dark
         } else {
-            match std::fs::read_to_string(
-                azdocs::config::default_config_path().with_file_name("gpui-theme"),
-            )
-            .as_deref()
-            {
+            match std::fs::read_to_string(Self::preference("gpui-theme")).as_deref() {
                 Ok("light") => Appearance::Light,
                 Ok("system") => Appearance::System,
                 _ => Appearance::Dark,
             }
         };
+        if !cx.has_global::<GlassOpacity>() {
+            let stored = if cfg!(test) {
+                String::new()
+            } else {
+                std::fs::read_to_string(Self::preference("gpui-glass")).unwrap_or_default()
+            };
+            cx.set_global(GlassOpacity::parse(&stored));
+        }
         if !cx.has_global::<Appearance>() {
             cx.set_global(appearance);
             appearance.apply(window, cx);
@@ -151,6 +159,7 @@ impl Shell {
                 this.refresh_map_colors(cx);
                 cx.notify();
             }),
+            cx.observe_global::<GlassOpacity>(|_, cx| cx.notify()),
             cx.observe_window_appearance(window, |this, window, cx| {
                 if this.appearance == Appearance::System {
                     this.appearance.apply(window, cx);
@@ -177,6 +186,7 @@ impl Shell {
             focus,
             search,
             sidebar_open: true,
+            glass: None,
             finding: false,
             finder,
             find_cursor: 0,
@@ -196,6 +206,10 @@ impl Shell {
         };
         shell.load(source, window, cx);
         shell
+    }
+
+    pub(crate) fn lay_glass(&mut self, window: &Window) {
+        self.glass = Glass::attach(window);
     }
 
     pub(crate) fn start_setup(&mut self) {
@@ -358,15 +372,35 @@ impl Shell {
     fn appearance(&mut self, mode: Appearance, window: &mut Window, cx: &mut Context<Self>) {
         mode.apply(window, cx);
         cx.set_global(mode);
-        if !cfg!(test) {
-            let path = azdocs::config::default_config_path().with_file_name("gpui-theme");
-            if let Some(parent) = path.parent()
-                && std::fs::create_dir_all(parent).is_ok()
-            {
-                let _ = std::fs::write(path, mode.key());
-            }
-        }
+        Self::store("gpui-theme", mode.key());
         cx.notify();
+    }
+
+    /// Small files beside the configuration, one for each preference.
+    fn preference(name: &str) -> std::path::PathBuf {
+        azdocs::config::default_config_path().with_file_name(name)
+    }
+
+    fn store(name: &str, value: &str) {
+        if cfg!(test) {
+            return;
+        }
+        let path = Self::preference(name);
+        if let Some(parent) = path.parent()
+            && std::fs::create_dir_all(parent).is_ok()
+        {
+            let _ = std::fs::write(path, value);
+        }
+    }
+
+    /// Saves the level all windows already show. An empty file is the standard
+    /// level, which can then still change with the design.
+    fn remember_glass(cx: &App) {
+        let level = GlassOpacity::get(cx).0;
+        Self::store(
+            "gpui-glass",
+            &level.map(|v| v.to_string()).unwrap_or_default(),
+        );
     }
     fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let selection = cx.prompt_for_paths(PathPromptOptions {
@@ -493,11 +527,15 @@ impl Shell {
             ws.reviews[3].update(cx, |r, cx| r.show_health(cx));
         }
     }
-    fn body(&self, window: &Window, cx: &Context<Self>) -> Div {
+    fn body(&self, cx: &Context<Self>) -> Div {
         let w = words(cx);
-        let body = h_flex().relative().min_h_0().flex_1().items_stretch();
+        let body = h_flex()
+            .relative()
+            .min_w_0()
+            .min_h_0()
+            .flex_1()
+            .items_stretch();
         if let Some(ws) = &self.workspace {
-            let compact = !self.sidebar_open || window.viewport_size().width < px(820.);
             let surface = match self.route {
                 Route::Queries => ws.queries.clone().into_any_element(),
                 Route::Estate | Route::Overview | Route::Explore | Route::Regions => {
@@ -512,23 +550,7 @@ impl Shell {
                     ws.tools.clone().into_any_element()
                 }
             };
-            body.child(self.sidebar(ws, compact, window, cx))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .min_h_0()
-                        .children(self.views(ws, window, cx))
-                        .child(
-                            h_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .min_h_0()
-                                .items_stretch()
-                                .child(surface),
-                        ),
-                )
-                .when(self.finding, |b| b.child(self.find_panel(ws, cx)))
+            body.child(surface)
         } else if self.loading.is_some() {
             body.child(empty(
                 &w.desktop.shell.loading_title,
@@ -537,97 +559,55 @@ impl Shell {
             ))
         } else {
             body.child(
-                v_flex()
-                    .flex_1()
-                    .justify_center()
-                    .items_center()
-                    .gap_3()
-                    .child(w.desktop.shell.status_none.clone())
+                empty(&w.desktop.shell.status_none, &w.gpui.setup_source, cx)
                     .child(
-                        Button::new("retry")
+                        primary("retry")
+                            .mt_2()
                             .label(w.desktop.shell.open_database.clone())
                             .on_click(cx.listener(|s, _, win, cx| s.browse(win, cx))),
                     )
                     .child(
-                        Button::new("sample")
-                            .ghost()
-                            .label(w.gpui.demo.clone())
-                            .on_click(
-                                cx.listener(|s, _, win, cx| s.load(Source::default(), win, cx)),
-                            ),
+                        plain("sample").label(w.gpui.demo.clone()).on_click(
+                            cx.listener(|s, _, win, cx| s.load(Source::default(), win, cx)),
+                        ),
                     ),
             )
         }
     }
 
-    fn status(&self, cx: &App) -> Div {
-        let p = palette(cx);
-        let w = words(cx);
-        let mut bar = h_flex()
+    /// A message above the workspace that stays until it is dismissed.
+    fn banner(&self, icon: IconName, tone: Hsla, text: &str, close: Button, cx: &App) -> Div {
+        h_flex()
             .flex_none()
-            .bg(p.navy)
-            .text_color(p.muted)
-            .h_7()
-            .gap_3()
-            .px_4()
-            .text_xs();
-        #[cfg(feature = "dev-stats")]
-        if let Some(meter) = &self.pacing
-            && meter.read(cx).detailed()
-        {
-            return bar.justify_center().child(meter.clone());
-        }
-        if self.loading.is_some() {
-            return bar.child(w.desktop.shell.loading_title.clone());
-        }
-        if let Some(ws) = &self.workspace {
-            if ws.estate.path.is_none() {
-                bar = bar
-                    .child(Icon::new(IconName::Database).small())
-                    .child(w.desktop.shell.preview_badge.clone())
-                    .child(div().flex_1().truncate().child(w.gpui.setup_source.clone()));
-            } else {
-                let s = ws.estate.snapshot();
-                bar = bar
-                    .child(div().size_2().rounded_full().bg(if s.status == "complete" {
-                        p.success
-                    } else {
-                        p.warning
-                    }))
-                    .child(azdocs::labels::fill(
-                        &w.desktop.shell.status_snapshot,
-                        &[("status", &s.status)],
-                    ))
-                    .child(Icon::new(IconName::Database).small())
-                    .child(
-                        div().truncate().flex_1().child(
-                            ws.estate
-                                .path
-                                .as_ref()
-                                .map(|p| p.display().to_string())
-                                .unwrap_or_default(),
-                        ),
-                    )
-                    .when(!self.route.writes(), |b| b.child(w.gpui.read_only.clone()));
-            }
-        }
-        #[cfg(feature = "dev-stats")]
-        if let Some(meter) = &self.pacing {
-            return bar.child(meter.clone());
-        }
-        bar
+            .mx_3()
+            .mt_3()
+            .pl_3()
+            .pr_1p5()
+            .py_1p5()
+            .gap_2()
+            .rounded(px(10.))
+            .bg(palette(cx).panel)
+            .border(HAIR)
+            .border_color(palette(cx).border)
+            .child(Icon::new(icon).small().text_color(tone))
+            .child(div().flex_1().min_w_0().child(text.to_owned()))
+            .child(close)
     }
 }
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
-        let root = v_flex();
+        let pane = self.pane(window);
+        if let Some(glass) = &mut self.glass {
+            glass.place(pane, cx.theme().mode.is_dark(), window);
+        }
+        let root = h_flex().items_stretch();
         #[cfg(feature = "dev-stats")]
         let root = root
             .on_action(cx.listener(|s, _: &CycleStats, win, cx| {
                 // The toolkit overlay is fixed over the window controls. Use
-                // its profiler data in the existing status bar instead.
+                // its profiler data in a line under the workspace instead.
                 match &s.pacing {
                     None => s.pacing = Some(cx.new(|cx| pacing::Meter::new(win, cx))),
                     Some(meter) if meter.read(cx).detailed() => s.pacing = None,
@@ -645,9 +625,10 @@ impl Render for Shell {
         root.size_full()
             .track_focus(&self.focus)
             .key_context("Azdocs")
-            .bg(p.canvas)
+            // The sidebar is see-through, so nothing may be painted under it.
+            .relative()
             .text_color(p.text)
-            .text_size(rems(0.8125))
+            .text_sm()
             .on_action(
                 cx.listener(|s, _: &GoBack, w, cx| s.travel(NavigationDirection::Back, 1, w, cx)),
             )
@@ -718,60 +699,62 @@ impl Render for Shell {
                     s.focus.focus(w, cx);
                 }
             }))
+            .child(self.sidebar(self.compact(window), window, cx))
+            .child(self.sheet(window, cx))
+            .when_some(
+                self.workspace.as_ref().filter(|_| self.finding),
+                |root, ws| root.child(self.find_panel(ws, cx)),
+            )
+    }
+}
+
+impl Shell {
+    /// Everything beside the sidebar.
+    fn sheet(&self, window: &Window, cx: &Context<Self>) -> Div {
+        let p = palette(cx);
+        let sheet = v_flex()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .bg(p.canvas)
             .child(self.header(window, cx))
-            .when_some(self.error.as_ref(), |root, error| {
-                root.child(
-                    h_flex()
-                        .px_4()
-                        .py_2()
-                        .gap_2()
-                        .items_center()
-                        .bg(p.panel)
-                        .border_b_1()
-                        .border_color(p.line)
-                        .text_color(p.danger)
-                        .child(Icon::new(IconName::TriangleAlert).small())
-                        .child(div().flex_1().child(error.clone()))
-                        .child(
-                            Button::new("dismiss-error")
-                                .ghost()
-                                .small()
-                                .label(words(cx).desktop.shell.dismiss.clone())
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.error = None;
-                                    cx.notify();
-                                })),
-                        ),
-                )
+            .when_some(self.error.as_ref(), |v, error| {
+                let close = Button::new("dismiss-error")
+                    .ghost()
+                    .small()
+                    .label(words(cx).desktop.shell.dismiss.clone())
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.error = None;
+                        cx.notify();
+                    }));
+                v.child(self.banner(IconName::TriangleAlert, p.danger_text, error, close, cx))
             })
-            .when_some(self.notice.as_ref(), |v, msg| {
-                v.child(
-                    h_flex()
-                        .px_4()
-                        .py_2()
-                        .gap_2()
-                        .items_center()
-                        .bg(p.panel)
-                        .border_b_1()
-                        .border_color(p.line)
-                        .text_color(p.secondary)
-                        .child(Icon::new(IconName::Info).small())
-                        .child(div().flex_1().child(msg.clone()))
-                        .child(
-                            Button::new("close-notice")
-                                .ghost()
-                                .small()
-                                .icon(Icon::new(IconName::X))
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.notice = None;
-                                    cx.notify();
-                                })),
-                        ),
-                )
+            .when_some(self.notice.as_ref(), |v, text| {
+                let close = Button::new("close-notice")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(IconName::X))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.notice = None;
+                        cx.notify();
+                    }));
+                v.child(self.banner(IconName::Info, p.accent, text, close, cx))
             })
-            .child(self.body(window, cx))
-            .child(self.activity.clone())
-            .child(self.status(cx))
+            .child(self.body(cx))
+            .child(self.activity.clone());
+        #[cfg(feature = "dev-stats")]
+        let sheet = sheet.children(self.pacing.clone().map(|meter| {
+            h_flex()
+                .flex_none()
+                .h_6()
+                .px_4()
+                .justify_end()
+                .text_xs()
+                .border_t(HAIR)
+                .border_color(p.line)
+                .child(meter)
+        }));
+        sheet
     }
 }
 

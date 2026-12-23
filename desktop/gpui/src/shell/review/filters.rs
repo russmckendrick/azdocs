@@ -26,6 +26,7 @@ impl Review {
                 "review-search",
                 &self.input,
                 self.route.item(cx).0,
+                cx,
             )))
             .when(self.grouped() || self.visible.len() != total, |v| {
                 v.child(caption(
@@ -64,7 +65,6 @@ impl Review {
         if findings && !self.grouped() {
             top = top.child(
                 choice("select-rows", self.drill.marking, cx)
-                    .small()
                     .label(g.select_rows.clone())
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.drill.marking ^= true;
@@ -98,8 +98,7 @@ impl Review {
                 }
             }
             filters = filters.child(picker(
-                Button::new("category")
-                    .small()
+                plain("category")
                     .label(category.map_or_else(|| g.all_categories.clone(), |s| humanize(s))),
                 categories,
                 cx.processor(move |s, cat, _, cx| {
@@ -124,7 +123,7 @@ impl Review {
                 .find(|(_, group)| *group == self.grouping())
                 .map_or(&g.occurrence, |v| v.0);
             filters = filters.child(picker(
-                Button::new("group-by").small().label(title.clone()),
+                plain("group-by").label(title.clone()),
                 items
                     .into_iter()
                     .map(|(name, by)| (name.clone(), by, self.grouping() == by))
@@ -182,9 +181,9 @@ impl Review {
             filters = filters.child(chip(name, palette(cx).secondary))
         }
         v_flex()
-            .gap_2()
+            .gap_2p5()
             .px_4()
-            .py_2()
+            .py_3()
             .child(top)
             .when(
                 findings
@@ -218,7 +217,7 @@ impl Review {
             Route::Governance => (
                 &g.key_any,
                 vec![
-                    ("filter-tagged", &w.desktop.estate.tagged, p.governance),
+                    ("filter-tagged", &w.desktop.estate.tagged, p.success),
                     ("filter-untagged", &w.desktop.estate.untagged, p.warning),
                 ],
             ),
@@ -239,7 +238,7 @@ impl Review {
             _ => {
                 let mut options = vec![("filter-added", &h.added, p.success)];
                 if category == &c.resources {
-                    options.push(("filter-changed", &h.changed, p.accent));
+                    options.push(("filter-changed", &h.changed, p.info));
                 }
                 options.push(("filter-removed", &h.removed, p.danger));
                 (&g.all_changes, options)
@@ -257,7 +256,7 @@ impl Review {
         };
         h_flex()
             .gap_2()
-            .child(button("filter-all", all, None, total, p.accent))
+            .child(button("filter-all", all, None, total, p.resources))
             .children(filters.into_iter().map(|(id, name, color)| {
                 let n = self.badge_counts.get(name).copied().unwrap_or_default();
                 button(id, name, Some(name.clone()), n, color)

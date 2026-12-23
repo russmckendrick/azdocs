@@ -13,7 +13,7 @@ pub(super) struct Browser {
     _changes: Subscription,
     pub(super) icons: BTreeMap<String, Arc<Image>>,
     pub(super) group: Arc<Image>,
-    subscription: Arc<Image>,
+    pub(super) subscription: Arc<Image>,
     lanes: Vec<String>,
     hidden: bool,
     pub(super) connections: bool,
@@ -432,22 +432,19 @@ impl Maps {
         let n = self.scene.as_ref().map_or(0, |s| s.graph.links.len());
         v_flex()
             .flex_none()
-            .w(rems(18.5))
-            .bg(p.panel)
-            .border_r_1()
-            .border_color(p.border)
+            .w(px(276.))
+            .bg(p.sheet)
+            .border_r(HAIR)
+            .border_color(p.line)
             .child(
                 v_flex()
                     .gap_2()
                     .p_3()
-                    .border_b_1()
-                    .border_color(p.border)
-                    .child(search("map-search", &b.query, &t.search_objects))
+                    .child(search("map-search", &b.query, &t.search_objects, cx))
                     .child(picker(
-                        Button::new("filter-sub")
+                        plain("filter-sub")
                             .w_full()
-                            .icon(Icon::new(IconName::KeyRound))
-                            .label(title),
+                            .child(navigation_label(IconName::KeyRound, &title)),
                         opts,
                         cx.processor(|s, id: Option<String>, win, cx| {
                             s.focus_subscription(id, win, cx);
@@ -455,13 +452,13 @@ impl Maps {
                         }),
                     ))
                     .child(
-                        h_flex()
-                            .gap_1()
+                        segments(cx)
+                            .w_full()
                             .child(
-                                choice("map-tree", !b.connections, cx)
-                                    .small()
+                                segment("map-tree", !b.connections, cx)
                                     .flex_1()
-                                    .icon(Icon::new(IconName::Layers))
+                                    .px_2()
+                                    .icon(Icon::new(IconName::Layers).small())
                                     .label(d.overview.resources.clone())
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.browser.connections = false;
@@ -469,11 +466,12 @@ impl Maps {
                                     })),
                             )
                             .child(
-                                choice("map-lines", b.connections, cx)
-                                    .small()
-                                    .icon(Icon::new(IconName::GitBranch))
+                                segment("map-lines", b.connections, cx)
+                                    .flex_1()
+                                    .px_2()
+                                    .icon(Icon::new(IconName::GitBranch).small())
                                     .label(t.connection_list.clone())
-                                    .child(count(n, cx))
+                                    .child(tally(n, false, cx))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.browser.connections = true;
                                         cx.notify()
@@ -493,7 +491,8 @@ impl Maps {
                             cx.processor(|s, ix, _, cx| s.directory_item(ix, cx)),
                         )
                         .size_full()
-                        .p_3(),
+                        .px_2p5()
+                        .pb_3(),
                     )
                     .vertical_scrollbar(&b.directory.list),
             )
@@ -505,7 +504,13 @@ impl Maps {
         let p = palette(cx);
         let d = &words(cx).desktop;
         let t = &d.topology;
-        let mut bar = h_flex().flex_none().px_3().h_12().gap_2();
+        let mut bar = h_flex()
+            .flex_none()
+            .px_3()
+            .h(px(44.))
+            .gap_2()
+            .border_b(HAIR)
+            .border_color(p.line);
         let mut crumbs = h_flex()
             .flex_1()
             .min_w_0()
@@ -567,9 +572,10 @@ impl Maps {
         }
         bar = bar.child(crumbs);
         if let TopologyMode::Neighbourhood { depth, .. } = &self.request.mode {
+            let mut reach = segments(cx);
             for hops in [1, 2] {
-                bar = bar.child(
-                    choice(("depth", hops as usize), *depth == hops, cx)
+                reach = reach.child(
+                    segment(("depth", hops as usize), *depth == hops, cx)
                         .label(label(t.hops.pick(hops as usize), &[("count", &hops)]))
                         .on_click(cx.listener(move |s, _, _, cx| {
                             if let TopologyMode::Neighbourhood { depth, .. } = &mut s.request.mode {
@@ -579,11 +585,11 @@ impl Maps {
                         })),
                 );
             }
+            bar = bar.child(reach);
         } else {
             bar = bar.child(
                 choice("unconnected", !self.request.scope.show_unconnected, cx)
-                    .small()
-                    .icon(Icon::new(IconName::GitBranch))
+                    .icon(Icon::new(IconName::GitBranch).small())
                     .label(words(cx).gpui.estate_connected.clone())
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.request.scope.show_unconnected ^= true;
@@ -611,7 +617,6 @@ impl Maps {
         }
         bar.child(
             choice("map-options", self.browser.options, cx)
-                .small()
                 .label(words(cx).gpui.map_options.clone())
                 .on_click(cx.listener(|s, _, _, cx| {
                     s.browser.options ^= true;
@@ -666,52 +671,38 @@ impl Maps {
     }
 
     fn options_menu(&self, cx: &Context<Self>) -> Stateful<Div> {
-        let p = palette(cx);
         let t = &words(cx).desktop.topology;
         let motion = self.browser.animate_trace && !cx.reduce_motion();
-        let tool = |id: &'static str, icon, tip: &String| {
-            Button::new(id)
-                .small()
-                .ghost()
+        let tool = |id: &'static str, icon, name: &String, tip: &String| {
+            row(id, false, cx)
                 .w_full()
-                .justify_start()
-                .icon(Icon::new(icon))
+                .px_2()
                 .tooltip(tip.clone())
                 .accessibility_label(tip.clone())
+                .child(navigation_label(icon, name))
+        };
+        let overview = if self.browser.overview {
+            &t.tools.hide_map
+        } else {
+            &t.tools.show_map
         };
         let owner = self.owner.clone();
-        v_flex()
+        floating(cx)
+            .flex()
+            .flex_col()
             .id("view-options-popover")
-            .gap_1()
             .absolute()
             .right_3()
             .top_2()
-            .bg(p.panel)
-            .border_1()
-            .border_color(p.border)
-            .shadow_md()
-            .p_2()
-            .rounded_lg()
+            .p_1p5()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
-                tool(
-                    "mini",
-                    IconName::Map,
-                    if self.browser.overview {
-                        &t.tools.hide_map
-                    } else {
-                        &t.tools.show_map
+                tool("mini", IconName::Map, overview, overview).on_click(cx.listener(
+                    |s, _, _, cx| {
+                        s.browser.overview ^= true;
+                        cx.notify()
                     },
-                )
-                .label(if self.browser.overview {
-                    t.tools.hide_map.clone()
-                } else {
-                    t.tools.show_map.clone()
-                })
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.browser.overview ^= true;
-                    cx.notify()
-                })),
+                )),
             )
             .child(
                 tool(
@@ -721,6 +712,11 @@ impl Maps {
                     } else {
                         IconName::Play
                     },
+                    if motion {
+                        &t.tools.motion_pause
+                    } else {
+                        &t.tools.motion_play
+                    },
                     if cx.reduce_motion() {
                         &t.tools.motion_reduced
                     } else if motion {
@@ -729,11 +725,6 @@ impl Maps {
                         &t.tools.motion_play
                     },
                 )
-                .label(if motion {
-                    t.tools.motion_pause.clone()
-                } else {
-                    t.tools.motion_play.clone()
-                })
                 .on_click(cx.listener(|s, _, _, cx| {
                     if !cx.reduce_motion() {
                         s.browser.animate_trace ^= true;
@@ -742,11 +733,15 @@ impl Maps {
                 })),
             )
             .child(
-                tool("map-help", IconName::CircleQuestionMark, &t.tools.help_body)
-                    .label(words(cx).desktop.settings.shortcuts.clone())
-                    .on_click(move |_, win, cx| {
-                        let _ = owner.update(cx, |s, cx| s.show(Route::Settings, win, cx));
-                    }),
+                tool(
+                    "map-help",
+                    IconName::CircleQuestionMark,
+                    &words(cx).desktop.settings.shortcuts,
+                    &t.tools.help_body,
+                )
+                .on_click(move |_, win, cx| {
+                    let _ = owner.update(cx, |s, cx| s.show(Route::Settings, win, cx));
+                }),
             )
     }
 
@@ -756,42 +751,24 @@ impl Maps {
         let row = &e.rows[ix];
         let owner = self.owner.clone();
         v_flex()
-            .w(rems(22.))
+            .w(px(332.))
             .min_w(px(280.))
             .flex_none()
-            .bg(p.panel)
-            .border_l_1()
-            .border_color(p.border)
+            .bg(p.canvas)
+            .border_l(HAIR)
+            .border_color(p.line)
             .child(
-                h_flex()
-                    .flex_none()
-                    .px_4()
-                    .h_12()
-                    .justify_between()
-                    .items_center()
-                    .gap_2()
-                    .border_b_1()
-                    .border_color(p.line)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_base()
-                            .child(row.resource.name.clone()),
-                    )
-                    .child(
-                        Button::new("close-map-inspector")
-                            .ghost()
-                            .small()
-                            .icon(Icon::new(IconName::X))
-                            .accessibility_label(words(cx).desktop.shell.dismiss.clone())
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.browser.inspecting = false;
-                                cx.notify();
-                            })),
-                    ),
+                h_flex().flex_none().pr_2().h_10().justify_end().child(
+                    Button::new("close-map-inspector")
+                        .ghost()
+                        .small()
+                        .icon(Icon::new(IconName::X))
+                        .accessibility_label(words(cx).desktop.shell.dismiss.clone())
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.browser.inspecting = false;
+                            cx.notify();
+                        })),
+                ),
             )
             .child(
                 div()
@@ -801,8 +778,9 @@ impl Maps {
                     .overflow_y_scrollbar()
                     .child(
                         v_flex()
-                            .p_4()
-                            .gap_3()
+                            .px_3()
+                            .pb_4()
+                            .gap_3p5()
                             .child(crate::record::identity(
                                 e,
                                 ix,
@@ -845,19 +823,15 @@ impl Maps {
                 .accessibility_label(text.clone())
                 .tooltip(text.clone())
         };
-        h_flex()
+        floating(cx)
+            .flex()
+            .items_center()
             .absolute()
             .bottom_3()
-            .left(px(((self.view.0
-                - if scene_is_overview { 202. } else { 320. })
-                / 2.)
-                .max(2.)))
+            .right_3()
             .p_1()
-            .gap_1()
-            .bg(p.panel)
-            .border_1()
-            .border_color(p.node_border)
-            .rounded_xl()
+            .gap_0p5()
+            .rounded_full()
             .when(!scene_is_overview, |v| {
                 v.child(
                     tool("core", IconName::Crosshair, &t.focus_core)
@@ -886,7 +860,7 @@ impl Maps {
                         cx.notify()
                     })),
             )
-            .child(div().h_4().w_px().bg(p.border))
+            .child(div().h_4().w(HAIR).mx_1().bg(p.border))
             .child(
                 tool("zoom-out", IconName::Minus, &t.tools.zoom_out_tip)
                     .on_click(cx.listener(|s, _, _, cx| s.zoom(0.8, cx))),
@@ -922,18 +896,16 @@ impl Maps {
         };
         let click = go.clone();
         let rect = mini.point(-cam.x / cam.z, -cam.y / cam.z);
-        div()
+        floating(cx)
             .absolute()
-            .bottom_3()
+            // Above the zoom controls.
+            .bottom(px(60.))
             .right_3()
             .id("minimap")
             .aria_label(words(cx).desktop.topology.tools.minimap.clone())
             .w(px(220.))
             .h(px(150.))
-            .bg(p.panel)
-            .rounded_lg()
-            .border_1()
-            .border_color(p.node_border)
+            .rounded(px(12.))
             .overflow_hidden()
             .cursor_pointer()
             .child(
@@ -1025,9 +997,9 @@ impl Maps {
                 h_flex()
                     .px_3()
                     .gap_2()
-                    .child(div().flex_1().text_color(p.danger).child(err.clone()))
+                    .child(div().flex_1().text_color(p.danger_text).child(err.clone()))
                     .child(
-                        Button::new("retry-map")
+                        plain("retry-map")
                             .label(t.retry.clone())
                             .on_click(cx.listener(|s, _, _, cx| s.build(cx))),
                     ),
@@ -1108,8 +1080,8 @@ impl Maps {
                     .h(px(tile.h * cam.z))
                     .bg(color.opacity(0.065))
                     .border_1()
-                    .border_color(color.opacity(0.8))
-                    .rounded_xl(),
+                    .border_color(color.opacity(0.55))
+                    .rounded(px(14.)),
             );
             let card = h_flex()
                 .id(("network", i))
@@ -1121,7 +1093,7 @@ impl Maps {
                 .h_6()
                 .gap_2()
                 .px_2()
-                .rounded_md()
+                .rounded_full()
                 .bg(if active == Some(i) {
                     p.selected
                 } else {
@@ -1245,12 +1217,12 @@ impl Maps {
                         .absolute()
                         .left(at.x - px(56.))
                         .top(at.y - px(12.))
-                        .rounded_md()
+                        .rounded_full()
                         .px_2()
                         .py_1()
                         .text_xs()
                         .bg(p.node)
-                        .border_1()
+                        .border(HAIR)
                         .border_color(color)
                         .child(l.label.clone())
                         .into_any_element(),
@@ -1382,9 +1354,9 @@ impl Maps {
                                 },
                             )
                         })
-                        .bg(if current { p.selected } else { p.node })
-                        .rounded_lg()
-                        .border_1()
+                        .bg(p.node)
+                        .rounded(px(10.))
+                        .border(if current { px(2.) } else { px(1.) })
                         .border_color(border)
                 })
                 .when(service, |v| {
@@ -1394,9 +1366,9 @@ impl Maps {
                             .size(px(68. * cam.z))
                             .justify_center()
                             .rounded(px(15. * cam.z))
-                            .border_1()
+                            .border(if current { px(2.) } else { px(1.) })
                             .border_color(border)
-                            .bg(if current { p.selected } else { p.node })
+                            .bg(p.node)
                             .when_some(scene.icons[i].clone(), |v, icon| {
                                 v.child(
                                     img(icon)
@@ -1455,8 +1427,8 @@ impl Maps {
                             .map(|&fi| self.estate.findings[fi].severity)
                             .min()
                     })
-                    .map(|s| severity_color(s.as_str(), cx))
-                    .unwrap_or(p.warning);
+                    .map(|s| severity_ink(s.as_str(), cx))
+                    .unwrap_or(p.warning_text);
                 labels.push(
                     h_flex()
                         .id(("finding-badge", i))
@@ -1465,12 +1437,12 @@ impl Maps {
                         .top(pt.y - px(6.))
                         .px_1()
                         .gap_0p5()
-                        .rounded_md()
+                        .rounded_full()
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(sev_color)
-                        .border_1()
-                        .border_color(sev_color.opacity(0.4))
+                        .border(HAIR)
+                        .border_color(sev_color.opacity(0.5))
                         .bg(p.node)
                         .child(Icon::new(IconName::TriangleAlert).small())
                         .child(n.finding_count.to_string())
@@ -1486,10 +1458,10 @@ impl Maps {
                         .top(pt.y - px(6.))
                         .px_1()
                         .gap_1()
-                        .rounded_md()
+                        .rounded_full()
                         .text_xs()
                         .text_color(p.secondary)
-                        .border_1()
+                        .border(HAIR)
                         .border_color(p.node_border)
                         .bg(p.node)
                         .hover(|v| v.text_color(p.accent))
@@ -1512,7 +1484,7 @@ impl Maps {
                     .children(short_labels.into_iter().map(|(label, color)| {
                         h_flex()
                             .bg(p.node)
-                            .rounded_md()
+                            .rounded_full()
                             .px_2()
                             .py_1()
                             .gap_2()
@@ -1583,13 +1555,12 @@ impl Maps {
         );
         let mut rail = h_flex()
             .flex_wrap()
-            .px_3()
-            .py_1()
+            .px_4()
+            .py_1p5()
             .gap_2()
             .items_center()
-            .bg(p.panel)
-            .border_t_1()
-            .border_color(p.border)
+            .border_t(HAIR)
+            .border_color(p.line)
             .text_xs()
             .text_color(p.secondary)
             .child(
@@ -1610,11 +1581,15 @@ impl Maps {
                     .id(("family", i))
                     .cursor_pointer()
                     .gap_1()
-                    .px_1p5()
+                    .px_2()
                     .py_0p5()
-                    .rounded_md()
-                    .when(active_class, |v| v.bg(p.selected).text_color(p.accent))
-                    .child(div().w_3().h(px(2.)).bg(kind_color(p, &key)))
+                    .rounded_full()
+                    .when(active_class, |v| v.bg(p.fill).text_color(p.on_fill))
+                    .child(div().w_3().h(px(3.)).rounded_full().bg(on_row(
+                        active_class,
+                        kind_color(p, &key),
+                        cx,
+                    )))
                     .child(format!("{} {}", t.kind_classes[&key], family.count))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         if s.browser.class.as_ref() == Some(&key) {
@@ -1641,12 +1616,11 @@ impl Maps {
         }
         if collapsed > 0 && g.lanes.iter().all(|lane| !lane.expanded) {
             rail = h_flex()
-                .px_3()
-                .py_1()
+                .px_4()
+                .py_1p5()
                 .gap_2()
-                .bg(p.panel)
-                .border_t_1()
-                .border_color(p.border)
+                .border_t(HAIR)
+                .border_color(p.line)
                 .text_xs()
                 .text_color(p.secondary)
                 .child(words(cx).gpui.expand_subscriptions.clone())

@@ -1,5 +1,5 @@
 use super::{Comparison, Estate, Labels, Route, Source, Summary};
-use crate::shell::tests::open;
+use crate::shell::tests::{open, open_at};
 use gpui_kit::{AppContext, TestAppContext, test::TestWindowExt};
 use std::sync::Arc;
 
@@ -12,6 +12,70 @@ fn unit_review_separates_findings_from_affected_resources() {
     assert_eq!(review.affected, 5);
     assert_eq!(review.emphasis, "Production.");
     assert_eq!((review.tagged, review.gaps.len()), (13, 2));
+}
+
+#[test]
+fn unit_review_ranks_checks_connections_and_subscriptions() {
+    let labels = Labels::builtin().unwrap();
+    let estate = Estate::load(Source::default(), &labels).unwrap();
+    let review = Summary::new(&estate, &labels);
+    let checks: Vec<_> = review
+        .checks
+        .iter()
+        .map(|c| (estate.findings[c.finding].query_name.as_str(), c.count))
+        .collect();
+    assert_eq!(
+        checks[2..],
+        [
+            ("web_app_https_only_disabled", 1),
+            ("missing_required_tags", 2),
+            ("unassociated_nsgs", 1),
+        ]
+    );
+    assert_eq!(
+        review.checks.iter().map(|c| c.count).sum::<usize>(),
+        estate.findings.len()
+    );
+    // Two different checks, though the first may have failed more than once.
+    let names = review
+        .priority
+        .iter()
+        .map(|&ix| &estate.findings[ix].query_name)
+        .collect::<std::collections::HashSet<_>>();
+    assert_eq!(names.len(), 2);
+    assert!(
+        review
+            .busiest
+            .is_sorted_by_key(|&(_, n)| std::cmp::Reverse(n))
+    );
+    let shares: Vec<_> = review
+        .shares
+        .iter()
+        .map(|s| (s.resources, s.findings, s.tagged))
+        .collect();
+    assert_eq!(shares, [(13, 3, 13), (2, 3, 0)]);
+}
+
+#[gpui_kit::test]
+fn unit_overview_check_opens_its_findings(cx: &mut TestAppContext) {
+    let (window, shell) = open_at(cx, 1380., 1400.);
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        shell.update(cx, |s, cx| s.workspace_route(Route::Overview, win, cx));
+        win.render_frame(cx);
+        let ws = shell.read(cx).workspace.as_ref().unwrap();
+        let summary = Summary::new(&ws.estate, crate::theme::words(cx));
+        win.click(("brief-check", summary.checks[3].finding), cx);
+        assert_eq!(shell.read(cx).route, Route::Findings);
+    })
+    .unwrap();
+    // The list loads in the background, and has to keep the choice.
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let ws = shell.read(cx).workspace.as_ref().unwrap();
+        let summary = Summary::new(&ws.estate, crate::theme::words(cx));
+        assert_eq!(ws.reviews[0].read(cx).shown(), summary.checks[3].count);
+    });
 }
 
 #[test]
@@ -66,7 +130,7 @@ fn unit_review_opens_evidence_and_returns_to_overview(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn unit_overview_group_directory_starts_with_all_subscriptions(cx: &mut TestAppContext) {
-    let (window, shell) = open(cx, 1380.);
+    let (window, shell) = open_at(cx, 1380., 1400.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
         win.press("secondary-1", cx);
@@ -93,18 +157,6 @@ fn unit_overview_group_directory_starts_with_all_subscriptions(cx: &mut TestAppC
     .unwrap();
 }
 
-#[test]
-fn unit_trend_excludes_incomplete_and_later_snapshots() {
-    let labels = Labels::builtin().unwrap();
-    let mut estate = Estate::load(Source::default(), &labels).unwrap();
-    let e = Arc::get_mut(&mut estate).unwrap();
-    let mut newer = e.history[0].clone();
-    newer.id = "later".into();
-    e.history.insert(0, newer);
-    let summary = Summary::new(e, &labels);
-    assert_eq!(summary.trend, [1, 2]);
-}
-
 #[gpui_kit::test]
 fn unit_dashboard_opens_the_exact_type_across_subscriptions(cx: &mut TestAppContext) {
     let (window, shell) = open(cx, 1380.);
@@ -125,6 +177,69 @@ fn unit_dashboard_opens_the_exact_type_across_subscriptions(cx: &mut TestAppCont
         let rows = ws.explorer.read(cx).linked_source().filtered.unwrap();
         assert_eq!(rows.len(), n);
         assert!(rows.iter().all(|&i| ws.estate.rows[i].kind == kind));
+    })
+    .unwrap();
+}
+
+/// Nothing on the Overview waits behind a tab, a toggle or a setting.
+#[gpui_kit::test]
+fn unit_overview_shows_every_panel_without_a_toggle(cx: &mut TestAppContext) {
+    let (window, shell) = open_at(cx, 1380., 1400.);
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        shell.update(cx, |s, cx| s.workspace_route(Route::Overview, win, cx));
+        win.render_frame(cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        assert!(win.find(("brief-metric", Route::Estate as usize)).visible());
+        for level in 0..4usize {
+            assert!(win.find(("brief-level", level)).visible());
+        }
+        for change in 0..3usize {
+            assert!(win.find(("delta", change)).visible());
+        }
+        let ws = shell.read(cx).workspace.as_ref().unwrap();
+        let summary = Summary::new(&ws.estate, crate::theme::words(cx));
+        for &ix in &summary.priority {
+            assert!(win.find(("priority", ix)).visible());
+        }
+        for share in &summary.shares {
+            assert!(
+                win.find(("brief-subscription", share.subscription))
+                    .visible()
+            );
+        }
+        for &ix in &summary.groups {
+            assert!(win.find(("brief-group", ix)).visible());
+        }
+        for &(ix, _) in &summary.types {
+            assert!(win.find(("dashboard-type", ix)).visible());
+        }
+        for &ix in &summary.gaps {
+            assert!(win.find(("brief-gap", ix)).visible());
+        }
+        for &(ix, _) in &summary.busiest {
+            assert!(win.find(("brief-connected", ix)).visible());
+        }
+        for check in &summary.checks[2..] {
+            assert!(win.find(("brief-check", check.finding)).visible());
+        }
+        for id in [
+            "dashboard-health",
+            "details",
+            "dashboard-map",
+            "all-findings",
+            "changes-open",
+            "brief-governance",
+            "brief-groups",
+            "brief-checks",
+            "browse-types",
+        ] {
+            assert!(win.find(id).visible(), "{id} is not on the Overview");
+        }
     })
     .unwrap();
 }

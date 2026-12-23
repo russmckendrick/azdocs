@@ -1,72 +1,75 @@
 /* The desktop app's colours, and the only place one is written down.
    src/theme.rs reads them when the app starts, and
    docs/reference/tools/build_design_sheet.py draws the design sheet from them
-   and checks that the two dark blocks agree. */
+   and checks that the two dark blocks agree.
+
+   Neutral greys carry the interface. Colour is left for actions, selection
+   and data. theme.rs reads hex only, so a translucent colour is #rrggbbaa. */
 
 :root {
   color-scheme: light;
-  /* Text-size step chosen with mod +/-/0; type and spacing are in rem off
-     the 13px base, so this scales them together and leaves hairlines,
-     radii, fixed sizes and the graph canvas alone. */
-  --ui-scale: 1;
 
-  /* Canvas and surfaces */
-  --az-canvas: #f5f7fb;
-  --az-canvas-glow: none;
+  /* Canvas and surfaces. The sheet is what lists sit on; cards and grouped
+     panels sit on the canvas. */
+  --az-canvas: #f5f5f7;
+  --az-sheet: #ffffff;
   --az-surface-1: #ffffff;
-  --az-surface-2: #f8f9fc;
-  --az-surface-3: #edf1f7;
-  --az-hover: #f3f6fc;
-  --az-selected: #e9f0ff;
+  --az-popover: #fbfbfd;
+  --az-surface-3: #0000000d;
+  --az-hover: #0000000a;
+  --az-selected: #00000017;
+  --az-segment: #ffffff;
 
-  /* Text — three levels; hierarchy comes from size and weight first. */
-  --az-text-primary: #151e32;
-  --az-text-secondary: #526079;
-  --az-text-muted: #68768e;
+  /* Text. Three levels; hierarchy comes from size and weight first. */
+  --az-text-primary: #1d1d1f;
+  --az-text-secondary: #606065;
 
-  /* Structure */
-  --az-border: #dfe4ed;
-  --az-border-subtle: #e9edf3;
-  --az-border-strong: #bdc8da;
+  /* Structure. An edge rings a card, a line separates rows, a border
+     surrounds a control that takes text. */
+  --az-edge: #00000012;
+  --az-border: #00000024;
+  --az-border-subtle: #00000017;
 
-  /* Azure blue: primary actions, selected navigation, links, interactive
-     series, the selected object. Filled buttons keep the light-mode blue in
-     both modes so a white label reads on them. */
-  --az-primary: #205cdb;
-  --az-primary-hover: #164ab6;
-  --az-primary-active: #133e98;
-  --az-primary-soft: #eaf1ff;
-  --az-primary-fill: #215edc;
-  --az-primary-fill-hover: #194ec1;
-  --az-primary-fill-active: #173f99;
+  /* Accent: actions, links, selection. A selected row is the solid
+     --az-selection with --az-on-primary text. */
+  --az-primary: #0060bf;
+  --az-primary-hover: #004f9e;
+  --az-primary-fill: #0071e3;
+  --az-primary-fill-hover: #0068d1;
+  --az-primary-fill-active: #005bb8;
   --az-on-primary: #ffffff;
+  --az-selection: #0064d1;
 
-  /* Signals — always paired with a word or icon, never colour alone. */
-  --az-success: #087b59;
-  --az-warning: #ce7904;
-  --az-danger: #d6384b;
-  --az-info: #3077df;
-  --az-neutral: #65738c;
+  /* Signals for dots, meters and rings. Text takes the -text tone, which
+     meets AA on every surface, and always names what the colour means. */
+  --az-success: #34c759;
+  --az-warning: #ff9500;
+  --az-danger: #ff3b30;
+  --az-info: #0a7aef;
+  --az-neutral: #8e8e93;
+  --az-success-text: #176b2d;
+  --az-warning-text: #9c4100;
+  --az-danger-text: #c0000e;
   --severity-high: var(--az-danger);
   --severity-medium: var(--az-warning);
   --severity-low: var(--az-info);
   --severity-info: var(--az-neutral);
 
-  /* Supporting semantic accents. Each stands for one thing everywhere. */
-  --az-resource: #2668ed;
-  --az-governance: #008872;
-  --az-relationship: #7951d9;
+  /* Series that carry no signal. Orange is never one of them. */
+  --az-resource: #0a7aef;
+  --az-findings: #1b8ea5;
+  --az-governance: #0d6a7c;
+  --az-relationship: #8a3ab9;
 
-  /* Navigation follows the selected theme. */
-  --az-sidebar: #ffffff;
-  --az-sidebar-elevated: #f8f9fc;
-  --az-sidebar-hover: #f4f6fa;
-  --az-sidebar-selected: #eaf1ff;
-  --az-sidebar-text: #46536b;
-  --az-sidebar-text-strong: #131e36;
-  --az-sidebar-muted: #697891;
-  --az-sidebar-border: #dfe4ed;
-  --az-sidebar-focus: #205cdb;
+  /* The sidebar. The glass tint lies over macOS's Liquid Glass, and the next
+     over a plain blur or Mica. Their opacity is what Settings starts from: as
+     thin as text allows over any desktop, and the same in light and dark. The
+     plain colour stands in where the system has no such material. */
+  --az-sidebar-glass: #f0f0f359;
+  --az-sidebar: #f0f0f3e6;
+  --az-sidebar-plain: #ececef;
+  --az-sidebar-muted: #3d3d41;
+  --az-sidebar-icon: #004a94;
 
   /* Category / chart set (top slots of category_color(); fixed order) */
   --cat-compute: #447ff5;
@@ -81,223 +84,150 @@
   --kind-structure: #0078d4;
   --kind-data: #b146c2;
   --kind-identity: #d83b01;
-  --kind-monitoring: #c19c00;
+  --kind-monitoring: #a07f00;
 
   /* Charts */
-  --chart-grid: #e6eaf1;
-  --chart-axis: #62708a;
-  --chart-area: rgb(8 120 232 / 8%);
-  --atlas-grid: #5686c41c;
-  --atlas-shadow: #25496926;
-  --map-sea: #eff5ff;
-  --map-land: #afc7e9;
-  --map-land-south: #d5dfef;
-  --map-coast: #a7bfdf;
-  --map-grid: #dbe6f6;
+  --chart-grid: #e6e6ea;
+  --chart-axis: #606065;
+  --map-sea: #f5f5f7;
+  --map-land: #c9c9cf;
+  --map-land-south: #dcdce1;
+  --map-coast: #b2b2b9;
 
-  /* Graph plate (read by the cytoscape stylesheet at build time) */
-  --graph-canvas: #f6f8fc;
-  --graph-grid: #d9e1ee;
+  /* Graph plate */
+  --graph-canvas: #f5f5f7;
+  --graph-grid: #dedee3;
   --graph-node-fill: #ffffff;
-  --graph-node-border: #d6e1eb;
-  --graph-frame-border: #9fb1c3;
-  --graph-focus-fill: #e9f4ff;
-  --graph-focus-border: #0878e8;
-  --graph-label-bg: #ffffff;
-  --graph-label-border: #d6e1eb;
-  --graph-label-text: #53677e;
+  --graph-node-border: #d6d6db;
+  --graph-frame-border: #b2b2b9;
 
-  /* Type */
-  --font-sans: "Inter Variable", Inter, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  /* Type: the system face on macOS and Windows, the bundled Inter elsewhere. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", "Cascadia Code", "Roboto Mono", "Plex Mono", Menlo, Consolas, monospace;
 
-  /* Geometry — a 4px base, written in rem so the text-size step scales it. */
-  --space-1: 0.3077rem;
-  --space-2: 0.6154rem;
-  --space-3: 0.9231rem;
-  --space-4: 1.2308rem;
-  --space-5: 1.5385rem;
-  --space-6: 1.8462rem;
-  --space-7: 2.1538rem;
-  --space-8: 2.4615rem;
-  --space-10: 3.0769rem;
-  --space-12: 3.6923rem;
-  --r-badge: 5px;
-  --r-control: 8px;
-  --r-menu: 8px;
-  --r-card: 13px;
-  --r-panel: 14px;
-  --r-modal: 18px;
-  --control-h: 34px;
-  --control-h-compact: 28px;
-  --control-h-prominent: 38px;
-
-  /* Chrome */
-  --brand-mark: url("../../docs/marks/assets/azdocs-mark-mono-paper.svg");
-  --commandbar-h: 50px;
-  --statusbar-h: 30px;
-  --nav-w: 222px;
-  /* Room for the macOS traffic lights when the title bar overlays the
-     sidebar; the shell sets data-titlebar="overlay" on <html>. */
-  --titlebar-inset: 0px;
-  --az-shadow-card: 0 1px 3px rgb(28 45 77 / 5%);
-  --az-shadow-pop: 0 4px 12px rgb(19 44 69 / 8%), 0 16px 40px rgb(19 44 69 / 12%);
-
-  /* Motion */
-  --motion: 150ms;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Depth */
+  --az-shadow-card: 0 1px 2px rgb(0 0 0 / 5%);
+  --az-shadow-pop: 0 24px 70px rgb(0 0 0 / 28%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --az-canvas: #080f1e;
-      --az-canvas-glow: none;
-      --az-surface-1: #101c32;
-      --az-surface-2: #14233c;
-      --az-surface-3: #1c304f;
-      --az-hover: #192e4c;
-      --az-selected: #193851;
-      --az-text-primary: #f2f7ff;
-      --az-text-secondary: #b5c9e4;
-      --az-text-muted: #91aacb;
-      --az-border: #263956;
-      --az-border-subtle: #1e304c;
-      --az-border-strong: #416084;
-      --az-primary: #7ee1fe;
-      --az-primary-hover: #acf1ff;
-      --az-primary-active: #41c9ef;
-      --az-primary-fill: #7ee1fe;
-      --az-primary-fill-hover: #a2edff;
-      --az-primary-fill-active: #63cef0;
-      --az-on-primary: #081929;
-      --az-primary-soft: #183a55;
-      --az-success: #66e6c4;
-      --az-warning: #ffcf78;
-      --az-danger: #ff927c;
-      --az-info: #8dccff;
-      --az-neutral: #8a9fb3;
-      --az-resource: #79adff;
-      --az-governance: #66e6c4;
-      --az-relationship: #baa7ff;
-      --az-sidebar: #131a29;
-      --az-sidebar-text-strong: #f2f5ff;
-      --az-sidebar-focus: #81afff;
-      --az-sidebar-elevated: #1c2538;
-      --az-sidebar-hover: #1e293e;
-      --az-sidebar-selected: #20375e;
-      --az-sidebar-text: #c4cfe4;
-      --az-sidebar-muted: #96a7c4;
-      --az-sidebar-border: #2b374c;
+      --az-canvas: #1c1c1e;
+      --az-sheet: #1e1e20;
+      --az-surface-1: #28282b;
+      --az-popover: #2c2c2f;
+      --az-surface-3: #ffffff13;
+      --az-hover: #ffffff0d;
+      --az-selected: #ffffff21;
+      --az-segment: #636367;
+      --az-text-primary: #ececee;
+      --az-text-secondary: #b3b3b9;
+      --az-edge: #ffffff14;
+      --az-border: #ffffff2b;
+      --az-border-subtle: #ffffff1a;
+      --az-primary: #6ab2ff;
+      --az-primary-hover: #93c7ff;
+      --az-primary-fill: #0a6fdc;
+      --az-primary-fill-hover: #0f73e2;
+      --az-primary-fill-active: #085fbe;
+      --az-on-primary: #ffffff;
+      --az-selection: #0a62c9;
+      --az-success: #30d158;
+      --az-warning: #ff9f0a;
+      --az-danger: #ff453a;
+      --az-info: #409cff;
+      --az-neutral: #98989d;
+      --az-success-text: #4ade74;
+      --az-warning-text: #ffb340;
+      --az-danger-text: #ff8e87;
+      --az-resource: #409cff;
+      --az-findings: #40c8e0;
+      --az-governance: #5fd0e4;
+      --az-relationship: #d69cf9;
+      --az-sidebar-glass: #12121459;
+      --az-sidebar: #28282ce6;
+      --az-sidebar-plain: #28282b;
+      --az-sidebar-muted: #c6c6cc;
+      --az-sidebar-icon: #8fc6ff;
       --cat-storage: #a98a00;
-      --kind-network: #56d9b8;
-      --kind-structure: #70cfff;
-      --kind-data: #c49aff;
-      --kind-identity: #ff9678;
-      --kind-monitoring: #efc55a;
+      --kind-network: #30d158;
+      --kind-structure: #409cff;
+      --kind-data: #d69cf9;
+      --kind-identity: #ff8e6b;
+      --kind-monitoring: #ffd60a;
       --chart-grid: rgb(255 255 255 / 6%);
-      --chart-axis: #a1b1ce;
-      --chart-area: rgb(41 151 255 / 10%);
-      --atlas-grid: #85b7f016;
-      --atlas-shadow: #050c1c90;
-      --map-sea: #0a162a;
-      --map-land: #234978;
-      --map-land-south: #183458;
-      --map-coast: #4777ab;
-      --map-grid: #192e4e;
-      --graph-canvas: #091326;
-      --graph-grid: #1a3051;
-      --graph-node-fill: #11233e;
-      --graph-node-border: #406084;
-      --graph-frame-border: #437fbc;
-      --graph-focus-fill: #163656;
-      --graph-focus-border: #72dfff;
-      --graph-label-bg: #0e1c34;
-      --graph-label-border: #355477;
-      --graph-label-text: #c6dcf8;
+      --chart-axis: #b3b3b9;
+      --map-sea: #1c1c1e;
+      --map-land: #48484d;
+      --map-land-south: #38383c;
+      --map-coast: #5e5e64;
+      --graph-canvas: #1c1c1e;
+      --graph-grid: #303033;
+      --graph-node-fill: #323236;
+      --graph-node-border: #4a4a50;
+      --graph-frame-border: #5e5e64;
       --az-shadow-card: none;
-      --az-shadow-pop: 0 12px 32px rgb(0 0 0 / 45%);
+      --az-shadow-pop: 0 24px 70px rgb(0 0 0 / 60%);
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --az-canvas: #080f1e;
-  --az-canvas-glow: none;
-  --az-surface-1: #101c32;
-  --az-surface-2: #14233c;
-  --az-surface-3: #1c304f;
-  --az-hover: #192e4c;
-  --az-selected: #193851;
-  --az-text-primary: #f2f7ff;
-  --az-text-secondary: #b5c9e4;
-  --az-text-muted: #91aacb;
-  --az-border: #263956;
-  --az-border-subtle: #1e304c;
-  --az-border-strong: #416084;
-  --az-primary: #7ee1fe;
-  --az-primary-hover: #acf1ff;
-  --az-primary-active: #41c9ef;
-  --az-primary-fill: #7ee1fe;
-  --az-primary-fill-hover: #a2edff;
-  --az-primary-fill-active: #63cef0;
-  --az-on-primary: #081929;
-  --az-primary-soft: #183a55;
-  --az-success: #66e6c4;
-  --az-warning: #ffcf78;
-  --az-danger: #ff927c;
-  --az-info: #8dccff;
-  --az-neutral: #8a9fb3;
-  --az-resource: #79adff;
-  --az-governance: #66e6c4;
-  --az-relationship: #baa7ff;
-  --az-sidebar: #131a29;
-  --az-sidebar-text-strong: #f2f5ff;
-  --az-sidebar-focus: #81afff;
-  --az-sidebar-elevated: #1c2538;
-  --az-sidebar-hover: #1e293e;
-  --az-sidebar-selected: #20375e;
-  --az-sidebar-text: #c4cfe4;
-  --az-sidebar-muted: #96a7c4;
-  --az-sidebar-border: #2b374c;
+  --az-canvas: #1c1c1e;
+  --az-sheet: #1e1e20;
+  --az-surface-1: #28282b;
+  --az-popover: #2c2c2f;
+  --az-surface-3: #ffffff13;
+  --az-hover: #ffffff0d;
+  --az-selected: #ffffff21;
+  --az-segment: #636367;
+  --az-text-primary: #ececee;
+  --az-text-secondary: #b3b3b9;
+  --az-edge: #ffffff14;
+  --az-border: #ffffff2b;
+  --az-border-subtle: #ffffff1a;
+  --az-primary: #6ab2ff;
+  --az-primary-hover: #93c7ff;
+  --az-primary-fill: #0a6fdc;
+  --az-primary-fill-hover: #0f73e2;
+  --az-primary-fill-active: #085fbe;
+  --az-on-primary: #ffffff;
+  --az-selection: #0a62c9;
+  --az-success: #30d158;
+  --az-warning: #ff9f0a;
+  --az-danger: #ff453a;
+  --az-info: #409cff;
+  --az-neutral: #98989d;
+  --az-success-text: #4ade74;
+  --az-warning-text: #ffb340;
+  --az-danger-text: #ff8e87;
+  --az-resource: #409cff;
+  --az-findings: #40c8e0;
+  --az-governance: #5fd0e4;
+  --az-relationship: #d69cf9;
+  --az-sidebar-glass: #12121459;
+  --az-sidebar: #28282ce6;
+  --az-sidebar-plain: #28282b;
+  --az-sidebar-muted: #c6c6cc;
+  --az-sidebar-icon: #8fc6ff;
   --cat-storage: #a98a00;
-  --kind-network: #56d9b8;
-  --kind-structure: #70cfff;
-  --kind-data: #c49aff;
-  --kind-identity: #ff9678;
-  --kind-monitoring: #efc55a;
+  --kind-network: #30d158;
+  --kind-structure: #409cff;
+  --kind-data: #d69cf9;
+  --kind-identity: #ff8e6b;
+  --kind-monitoring: #ffd60a;
   --chart-grid: rgb(255 255 255 / 6%);
-  --chart-axis: #a1b1ce;
-  --chart-area: rgb(41 151 255 / 10%);
-  --atlas-grid: #85b7f016;
-  --atlas-shadow: #050c1c90;
-  --map-sea: #0a162a;
-  --map-land: #234978;
-  --map-land-south: #183458;
-  --map-coast: #4777ab;
-  --map-grid: #192e4e;
-  --graph-canvas: #091326;
-  --graph-grid: #1a3051;
-  --graph-node-fill: #11233e;
-  --graph-node-border: #406084;
-  --graph-frame-border: #437fbc;
-  --graph-focus-fill: #163656;
-  --graph-focus-border: #72dfff;
-  --graph-label-bg: #0e1c34;
-  --graph-label-border: #355477;
-  --graph-label-text: #c6dcf8;
+  --chart-axis: #b3b3b9;
+  --map-sea: #1c1c1e;
+  --map-land: #48484d;
+  --map-land-south: #38383c;
+  --map-coast: #5e5e64;
+  --graph-canvas: #1c1c1e;
+  --graph-grid: #303033;
+  --graph-node-fill: #323236;
+  --graph-node-border: #4a4a50;
+  --graph-frame-border: #5e5e64;
   --az-shadow-card: none;
-  --az-shadow-pop: 0 12px 32px rgb(0 0 0 / 45%);
-}
-
-/* The frame around the workspace, dark in both modes. */
-.atlas-shell {
-  --deep: #080f1e;
-  --ink: #f2f7ff;
-  --muted: #acc1de;
-  --ice: #7ee1fe;
-  --line: #b3d2ff29;
-  --lift: #182740;
-  --wash: #afcfff17;
-  --frame-selected: #203e59;
+  --az-shadow-pop: 0 24px 70px rgb(0 0 0 / 60%);
 }

@@ -25,6 +25,17 @@ serde_json = { workspace = true }
 tokio = { workspace = true }
 woff2-patched = "0.4.0"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The system's Liquid Glass view, behind the sidebar.
+objc2 = "0.6.4"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAppearance", "NSGlassEffectView", "NSGraphics", "NSResponder", "NSView"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry", "NSString"] }
+raw-window-handle = "0.6.2"
+
+[target.'cfg(windows)'.dependencies]
+# Whether this Windows can draw Mica behind the sidebar.
+windows-version = "0.1.7"
+
 [dev-dependencies]
 gpui-kit = { version = "=1.1.0", features = ["test-support"] }
 tempfile = { workspace = true }

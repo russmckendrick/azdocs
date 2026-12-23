@@ -2429,6 +2429,10 @@ collect_detail = "Uses the saved tenant settings and writes to its configured sn
 busy = "Wait for the current operation to finish before switching snapshots."
 saved = "Saved files"
 reduce_motion = "Reduce motion"
+glass_opacity = "Glass opacity"
+glass_opacity_hint = "How solid the sidebar is, in every window and in both light and dark. Lower settings show more of the desktop and can make names harder to read."
+glass_opacity_reset = "Use the standard opacity"
+percent = "{value}%"
 frame_stats = "Cycle frame statistics"
 reset_frame_stats = "Reset frame statistics"
 frame_rate = "{rate} FPS"
@@ -2477,6 +2481,16 @@ brief_groups = "View all {count}"
 brief_rule = "{name} · Port {value}"
 brief_connected = { one = "{count} connected resource", other = "{count} connected resources" }
 recent_trend = "Latest {count} complete snapshots"
+affected = { one = "{count} resource affected", other = "{count} resources affected" }
+other_checks = "Other failing checks"
+failing_checks = { one = "{count} check", other = "{count} checks" }
+occurrences = { one = "{count} occurrence", other = "{count} occurrences" }
+most_connected = "Most connected"
+type_count = { one = "{count} type", other = "{count} types" }
+relationship_count = { one = "{count} relationship", other = "{count} relationships" }
+by_subscription = "By subscription"
+subscription_line = "{findings} · {tagged}% tagged"
+untagged_count = { one = "{count} without tags", other = "{count} without tags" }
 common_types = "Most common resource types"
 collected_data = "Collected data"
 list = "List"

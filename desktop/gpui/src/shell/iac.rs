@@ -247,33 +247,15 @@ impl IacWorkspace {
         preset_key: &'static str,
         cx: &Context<Self>,
     ) -> Button {
-        let p = palette(cx);
         let w = &words(cx).gpui;
         let active = self.format == format;
-        Button::new(id)
-            .ghost()
-            .small()
-            .h_7()
-            .px_2p5()
-            .rounded_md()
-            .toggled(active)
-            .when(active, |b| b.bg(p.panel))
+        segment(id, active, cx)
             .child(
                 h_flex()
                     .items_center()
                     .gap_1p5()
                     .child(iac_icon(format))
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(if active {
-                                FontWeight::SEMIBOLD
-                            } else {
-                                FontWeight::MEDIUM
-                            })
-                            .text_color(if active { p.text } else { p.secondary })
-                            .child(w.iac_presets[preset_key].label.clone()),
-                    ),
+                    .child(w.iac_presets[preset_key].label.clone()),
             )
             .on_click(cx.listener(move |s, _, _, cx| s.set_format(format, cx)))
     }
@@ -358,17 +340,11 @@ impl Render for IacWorkspace {
             .px_4()
             .gap_3()
             .items_center()
-            .bg(p.panel)
-            .border_b_1()
+            .bg(p.sheet)
+            .border_b(HAIR)
             .border_color(p.line)
             .child(
-                h_flex()
-                    .p_0p5()
-                    .gap_0p5()
-                    .rounded_lg()
-                    .bg(p.canvas)
-                    .border_1()
-                    .border_color(p.line)
+                segments(cx)
                     .child(self.format_segment("iac-tab-bicep", IacFormat::Bicep, "iac-bicep", cx))
                     .child(self.format_segment(
                         "iac-tab-terraform",
@@ -378,15 +354,13 @@ impl Render for IacWorkspace {
                     ))
                     .child(self.format_segment("iac-tab-azcli", IacFormat::Azcli, "iac-azcli", cx)),
             )
-            .child(div().h_5().w_px().bg(p.line))
+            .child(div().h_5().w(HAIR).bg(p.border))
             .child(
                 h_flex()
                     .gap_1p5()
                     .items_center()
                     .child(picker(
-                        choice("iac-sub", self.subscription.is_some(), cx)
-                            .small()
-                            .label(sub_label),
+                        choice("iac-sub", self.subscription.is_some(), cx).label(sub_label),
                         subs,
                         cx.processor(|s, v, _, cx| {
                             s.subscription = v;
@@ -398,9 +372,7 @@ impl Render for IacWorkspace {
                         }),
                     ))
                     .child(picker(
-                        choice("iac-group", self.group.is_some(), cx)
-                            .small()
-                            .label(group_label),
+                        choice("iac-group", self.group.is_some(), cx).label(group_label),
                         groups,
                         cx.processor(|s, v, _, cx| {
                             s.group = v;
@@ -421,7 +393,6 @@ impl Render for IacWorkspace {
                         bar.child(
                             Button::new("iac-reset-scope")
                                 .ghost()
-                                .small()
                                 .label(t.scope_reset.clone())
                                 .on_click(cx.listener(|s, _, _, cx| {
                                     s.subscription = None;
@@ -437,7 +408,6 @@ impl Render for IacWorkspace {
             .child(div().flex_1())
             .child(
                 primary("iac-export-folder")
-                    .small()
                     .icon(Icon::new(IconName::Download).small())
                     .label(g.export_action.clone())
                     .on_click(cx.listener(|s, _, win, cx| s.export_to_folder(win, cx))),
@@ -465,16 +435,13 @@ impl Render for IacWorkspace {
                 .path
                 .rsplit_once('/')
                 .map_or(file.path.as_str(), |(_, name)| name);
-            Button::new(("iac-file", ix))
-                .ghost()
-                .small()
+            row(("iac-file", ix), active, cx)
                 .w_full()
                 .h_7()
                 .pl(if indented { px(20.) } else { px(8.) })
                 .pr_2()
                 .justify_start()
                 .toggled(active)
-                .when(active, |b| b.bg(p.selected))
                 .tooltip(file.path.clone())
                 .child(
                     h_flex()
@@ -489,44 +456,28 @@ impl Render for IacWorkspace {
                                 .truncate()
                                 .font_family(mono.clone())
                                 .text_xs()
-                                .font_weight(if active {
-                                    FontWeight::SEMIBOLD
-                                } else {
-                                    FontWeight::NORMAL
-                                })
-                                .text_color(if active { p.text } else { p.secondary })
                                 .child(display.to_owned()),
                         )
-                        .child(
-                            div()
-                                .rounded_sm()
-                                .px_1()
-                                .bg(if active { p.panel } else { p.track })
-                                .text_xs()
-                                .text_color(p.secondary)
-                                .child(line_total.to_string()),
-                        ),
+                        .child(tally(line_total, active, cx)),
                 )
                 .on_click(cx.listener(move |s, _, _, cx| s.select_file(ix, cx)))
         };
 
         // 2. Grouped IDE file explorer with summary footer.
         let file_tree = v_flex()
-            .w(rems(17.5))
+            .w(px(264.))
             .flex_none()
             .min_h_0()
-            .bg(p.panel)
-            .border_r_1()
+            .bg(p.canvas)
+            .border_r(HAIR)
             .border_color(p.line)
             .child(
                 h_flex()
                     .flex_none()
-                    .h_10()
-                    .px_3()
+                    .h_9()
+                    .px_4()
                     .justify_between()
                     .items_center()
-                    .border_b_1()
-                    .border_color(p.line)
                     .child(caption(&g.export_iac_title, cx))
                     .child(count(self.bundle.files.len(), cx)),
             )
@@ -539,7 +490,8 @@ impl Render for IacWorkspace {
                     .overflow_y_scrollbar()
                     .child(
                         v_flex()
-                            .p_2()
+                            .px_2()
+                            .pb_2()
                             .gap_0p5()
                             .children(
                                 root_files
@@ -580,11 +532,10 @@ impl Render for IacWorkspace {
                 h_flex()
                     .flex_none()
                     .h_7()
-                    .px_3()
+                    .px_4()
                     .items_center()
                     .justify_between()
-                    .bg(p.canvas)
-                    .border_t_1()
+                    .border_t(HAIR)
                     .border_color(p.line)
                     .text_xs()
                     .text_color(p.secondary)
@@ -607,14 +558,15 @@ impl Render for IacWorkspace {
         let format = self.format;
         let show_close = self.open_tabs.len() > 1;
 
-        // 3. Multi-tab IDE editor strip with top accent bar on active tab.
+        // 3. One pill for each open file.
         let tab_bar = h_flex()
             .flex_none()
-            .h_9()
+            .h_10()
             .w_full()
-            .items_stretch()
-            .bg(p.panel)
-            .border_b_1()
+            .px_2()
+            .gap_1()
+            .items_center()
+            .border_b(HAIR)
             .border_color(p.line)
             .children(self.open_tabs.iter().copied().filter_map(|tab_ix| {
                 let file = self.bundle.files.get(tab_ix)?;
@@ -625,21 +577,16 @@ impl Render for IacWorkspace {
                     .map_or(file.path.as_str(), |(_, n)| n)
                     .to_owned();
                 Some(
-                    v_flex()
+                    div()
                         .id(("iac-editor-tab", tab_ix))
-                        .h_full()
+                        .h_7()
+                        .flex()
                         .flex_none()
-                        .bg(if active { p.canvas } else { p.panel })
-                        .border_r_1()
-                        .border_color(p.line)
+                        .rounded_full()
+                        .when(active, |t| t.bg(p.selected))
+                        .when(!active, |t| t.hover(|t| t.bg(p.hover)))
                         .cursor_pointer()
-                        .hover(|t| t.bg(if active { p.canvas } else { p.hover }))
                         .on_click(cx.listener(move |s, _, _, cx| s.select_file(tab_ix, cx)))
-                        .child(div().h(px(2.)).w_full().bg(if active {
-                            p.accent
-                        } else {
-                            gpui_kit::transparent_black()
-                        }))
                         .child(
                             h_flex()
                                 .flex_1()
@@ -686,11 +633,10 @@ impl Render for IacWorkspace {
         let code_header = h_flex()
             .flex_none()
             .h_8()
-            .px_3()
+            .px_4()
             .gap_2()
             .items_center()
-            .bg(p.canvas)
-            .border_b_1()
+            .border_b(HAIR)
             .border_color(p.line)
             .child(h_flex().flex_1().min_w_0().gap_1().items_center().children(
                 breadcrumb_parts.into_iter().enumerate().map(|(i, part)| {
@@ -723,7 +669,7 @@ impl Render for IacWorkspace {
                 row.child(
                     div()
                         .text_xs()
-                        .text_color(p.success)
+                        .text_color(p.success_text)
                         .truncate()
                         .child(msg.clone()),
                 )
@@ -740,7 +686,7 @@ impl Render for IacWorkspace {
                         })
                         .small()
                         .text_color(if self.copied {
-                            p.success
+                            p.success_text
                         } else {
                             p.secondary
                         }),
@@ -750,91 +696,80 @@ impl Render for IacWorkspace {
             );
 
         // 4. Breathable virtualised code canvas (24px line height, clean gutter).
-        let code_body = div()
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .bg(p.canvas)
-            .py_2()
-            .child(
-                uniform_list(
-                    "iac-code-lines",
-                    line_count,
-                    cx.processor(move |s, range: Range<usize>, _, cx| {
-                        let p = palette(cx);
-                        let mono = cx.theme().mono_font_family.clone();
-                        range
-                            .map(|ix| {
-                                let line = s.lines.get(ix).map_or("", String::as_str);
-                                let selected = s.selected_line == Some(ix);
-                                let spans = highlight_line(format, line, p);
-                                let text: AnyElement = if line.is_empty() {
-                                    " ".into_any_element()
-                                } else if spans.is_empty() {
-                                    line.to_owned().into_any_element()
-                                } else {
-                                    StyledText::new(line.to_owned())
-                                        .with_highlights(spans)
-                                        .into_any_element()
-                                };
-                                h_flex()
-                                    .id(("iac-line", ix))
-                                    .w_full()
-                                    .h_6()
-                                    .items_center()
-                                    .when(selected, |row| row.bg(p.selected))
-                                    .hover(|row| row.bg(p.hover))
-                                    .on_click(cx.listener(move |s, _, _, cx| {
-                                        s.selected_line = Some(ix);
-                                        cx.notify();
-                                    }))
-                                    .child(
-                                        div()
-                                            .w(rems(3.75))
-                                            .flex_none()
-                                            .h_full()
-                                            .pr_4()
-                                            .flex()
-                                            .items_center()
-                                            .justify_end()
-                                            .font_family(mono.clone())
-                                            .text_xs()
-                                            .text_color(if selected {
-                                                p.accent
-                                            } else {
-                                                p.secondary.opacity(0.6)
-                                            })
-                                            .child((ix + 1).to_string()),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .pr_6()
-                                            .font_family(mono.clone())
-                                            .text_xs()
-                                            .text_color(p.text)
-                                            .whitespace_nowrap()
-                                            .child(text),
-                                    )
-                            })
-                            .collect()
-                    }),
-                )
-                .size_full()
-                .track_scroll(&self.code_scroll),
-            );
+        let code_body = div().relative().flex_1().min_h_0().py_2().child(
+            uniform_list(
+                "iac-code-lines",
+                line_count,
+                cx.processor(move |s, range: Range<usize>, _, cx| {
+                    let p = palette(cx);
+                    let mono = cx.theme().mono_font_family.clone();
+                    range
+                        .map(|ix| {
+                            let line = s.lines.get(ix).map_or("", String::as_str);
+                            let selected = s.selected_line == Some(ix);
+                            let spans = highlight_line(format, line, p);
+                            let text: AnyElement = if line.is_empty() {
+                                " ".into_any_element()
+                            } else if spans.is_empty() {
+                                line.to_owned().into_any_element()
+                            } else {
+                                StyledText::new(line.to_owned())
+                                    .with_highlights(spans)
+                                    .into_any_element()
+                            };
+                            h_flex()
+                                .id(("iac-line", ix))
+                                .w_full()
+                                .h_6()
+                                .items_center()
+                                .when(selected, |row| row.bg(p.selected))
+                                .hover(|row| row.bg(p.hover))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    s.selected_line = Some(ix);
+                                    cx.notify();
+                                }))
+                                .child(
+                                    div()
+                                        .w(rems(3.75))
+                                        .flex_none()
+                                        .h_full()
+                                        .pr_4()
+                                        .flex()
+                                        .items_center()
+                                        .justify_end()
+                                        .font_family(mono.clone())
+                                        .text_xs()
+                                        .text_color(if selected { p.accent } else { p.secondary })
+                                        .child((ix + 1).to_string()),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .pr_6()
+                                        .font_family(mono.clone())
+                                        .text_xs()
+                                        .text_color(p.text)
+                                        .whitespace_nowrap()
+                                        .child(text),
+                                )
+                        })
+                        .collect()
+                }),
+            )
+            .size_full()
+            .track_scroll(&self.code_scroll),
+        );
 
         // 5. Crisp IDE status bar at the bottom of the editor.
         let notes_tooltip = self.bundle.notes.join("\n");
         let editor_status = h_flex()
             .flex_none()
             .h_7()
-            .px_3()
+            .px_4()
             .gap_3()
             .items_center()
-            .bg(p.panel)
-            .border_t_1()
+            .border_t(HAIR)
             .border_color(p.line)
             .text_xs()
             .text_color(p.secondary)
@@ -854,7 +789,7 @@ impl Render for IacWorkspace {
                         .icon(
                             Icon::new(IconName::TriangleAlert)
                                 .small()
-                                .text_color(p.warning),
+                                .text_color(p.warning_text),
                         )
                         .label(format!("{n} TODO"))
                         .on_click(cx.listener(|s, _, _, cx| s.jump_next_todo(cx))),
@@ -864,9 +799,10 @@ impl Render for IacWorkspace {
                 bar.child(
                     h_flex()
                         .id("iac-notes-badge")
+                        .min_w_0()
                         .gap_1p5()
                         .items_center()
-                        .text_color(p.warning)
+                        .text_color(p.warning_text)
                         .tooltip(move |win, cx| {
                             gpui_kit::component::tooltip::Tooltip::new(notes_tooltip.clone())
                                 .build(win, cx)
@@ -874,10 +810,11 @@ impl Render for IacWorkspace {
                         .child(
                             Icon::new(IconName::TriangleAlert)
                                 .small()
-                                .text_color(p.warning),
+                                .text_color(p.warning_text),
                         )
                         .child(
                             div()
+                                .min_w_0()
                                 .max_w(rems(32.))
                                 .truncate()
                                 .child(self.bundle.notes[0].clone()),
@@ -889,7 +826,7 @@ impl Render for IacWorkspace {
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .bg(p.canvas)
+            .bg(p.sheet)
             .child(tab_bar)
             .child(code_header)
             .child(code_body)
@@ -927,7 +864,7 @@ fn highlight_line(
 fn style_comment(comment: &str, p: crate::theme::Palette) -> HighlightStyle {
     let is_todo = comment.contains("TODO");
     HighlightStyle {
-        color: Some(if is_todo { p.warning } else { p.secondary }),
+        color: Some(if is_todo { p.warning_text } else { p.secondary }),
         font_style: Some(FontStyle::Italic),
         font_weight: is_todo.then_some(FontWeight::MEDIUM),
         ..Default::default()
@@ -944,7 +881,7 @@ fn style_keyword(p: crate::theme::Palette) -> HighlightStyle {
 
 fn style_string(p: crate::theme::Palette) -> HighlightStyle {
     HighlightStyle {
-        color: Some(p.success),
+        color: Some(p.success_text),
         ..Default::default()
     }
 }
@@ -958,7 +895,7 @@ fn style_key(p: crate::theme::Palette) -> HighlightStyle {
 
 fn style_number(p: crate::theme::Palette) -> HighlightStyle {
     HighlightStyle {
-        color: Some(p.warning),
+        color: Some(p.warning_text),
         ..Default::default()
     }
 }
@@ -1211,7 +1148,7 @@ mod tests {
         );
         assert!(b_spans.iter().any(|(r, s)| &bicep[r.clone()]
             == "'Microsoft.Network/virtualNetworks@2024-01-01'"
-            && s.color == Some(p.success)));
+            && s.color == Some(p.success_text)));
         assert!(
             b_spans
                 .iter()
@@ -1222,7 +1159,7 @@ mod tests {
         let t_spans = highlight_bicep_line(todo, p);
         assert!(t_spans.iter().any(
             |(r, s)| &todo[r.clone()] == "// TODO: supply admin password"
-                && s.color == Some(p.warning)
+                && s.color == Some(p.warning_text)
         ));
 
         let hcl = "  location = \"uksouth\" # region";
@@ -1235,7 +1172,7 @@ mod tests {
         assert!(
             h_spans
                 .iter()
-                .any(|(r, s)| &hcl[r.clone()] == "\"uksouth\"" && s.color == Some(p.success))
+                .any(|(r, s)| &hcl[r.clone()] == "\"uksouth\"" && s.color == Some(p.success_text))
         );
         assert!(
             h_spans
@@ -1258,12 +1195,12 @@ mod tests {
         assert!(
             s_spans
                 .iter()
-                .any(|(r, s)| &bash[r.clone()] == "'rg-app'" && s.color == Some(p.success))
+                .any(|(r, s)| &bash[r.clone()] == "'rg-app'" && s.color == Some(p.success_text))
         );
         assert!(
             s_spans
                 .iter()
-                .any(|(r, s)| &bash[r.clone()] == "$LOC" && s.color == Some(p.warning))
+                .any(|(r, s)| &bash[r.clone()] == "$LOC" && s.color == Some(p.warning_text))
         );
     }
 }

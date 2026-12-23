@@ -12,7 +12,7 @@ reads.
 | Configuration `azdocs.toml` | macOS `~/Library/Application Support/azdocs/`, Linux `~/.config/azdocs/`, Windows `%APPDATA%\azdocs\config\` | Named tenants, defaults, branding; secrets by reference only |
 | Snapshot database `azdocs.db` (+ `-wal`, `-shm`) | macOS `~/Library/Application Support/azdocs/`, Linux `~/.local/share/azdocs/`, Windows `%APPDATA%\azdocs\data\` | Every snapshot: resources, findings, relationships, query rows, exact executed queries, website screenshots as PNG blobs |
 | Migration backups `azdocs.toml.backup-<id>` | beside the configuration | Written when a legacy file is migrated; may contain a plaintext secret from that legacy file |
-| Appearance `gpui-theme` | beside the configuration | Light, dark or system |
+| Appearance `gpui-theme`, `gpui-glass` | beside the configuration | Light, dark or system; the glass opacity, if you changed it |
 | Client secrets | the OS credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service), entries named `azdocs/<tenant reference>` | Only for profiles with `secret_ref`; `secret_env` profiles store nothing |
 | Exports | `./output/` for the CLI, the folder you pick in the desktop | Reports, diagrams, CSV and XLSX; regenerate them from the database at any time |
 
@@ -45,7 +45,7 @@ See [SECURITY.md](../../SECURITY.md).
    - Linux: `apt remove azdocs`, or delete the files you unpacked
 2. Remove the data if you no longer need the history: the configuration
    directory, the database with its `-wal`/`-shm` files, the backups and
-   `gpui-theme` from the table above, and any `output/` folders.
+   `gpui-theme` and `gpui-glass` from the table above, and any `output/` folders.
 3. Remove stored secrets from the credential store: search for entries
    beginning `azdocs/`. Keychain Access on macOS, Credential Manager on
    Windows, Seahorse or `secret-tool` on Linux.

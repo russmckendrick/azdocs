@@ -7,53 +7,52 @@ impl Review {
         let c = &w.common.columns;
         let e = &self.estate;
         let p = palette(cx);
-        let mut ledger = section(cx).child(
-            h_flex()
-                .justify_between()
-                .child(h.snapshots.clone())
-                .child(count(e.history.len(), cx)),
-        );
+        let mut ledger = Vec::with_capacity(e.history.len());
         for (i, o) in e.history.iter().enumerate() {
             let active = e.snapshot().id == o.id;
             let path = e.path.clone();
             let id = o.id.clone();
             let owner = self.owner.clone();
-            let row = v_flex()
-                .gap_1()
+            let quiet = on_row(active, p.secondary, cx);
+            let content = v_flex()
+                .items_start()
+                .gap_0p5()
                 .w_full()
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(o.date.clone()),
-                )
+                .child(div().font_weight(FontWeight::MEDIUM).child(o.date.clone()))
                 .when_some(o.notes.clone(), |v, n| {
-                    v.child(div().text_xs().truncate().text_color(p.secondary).child(n))
+                    v.child(div().text_xs().truncate().text_color(quiet).child(n))
                 })
                 .child(
                     h_flex()
                         .text_xs()
-                        .gap_2()
+                        .text_color(quiet)
+                        .gap_x_2()
                         .flex_wrap()
                         .child(label(&h.resources, &[("count", &o.resources)]))
                         .child(label(&d.findings.count, &[("count", &o.findings)]))
                         .child(label(&h.subscriptions, &[("count", &o.subscriptions)]))
                         .child(
                             div()
-                                .text_color(if o.status == "complete" {
-                                    p.success
-                                } else {
-                                    p.warning
-                                })
+                                .text_color(on_row(
+                                    active,
+                                    if o.status == "complete" {
+                                        p.success_text
+                                    } else {
+                                        p.warning_text
+                                    },
+                                    cx,
+                                ))
                                 .child(o.status.clone()),
                         ),
                 );
-            ledger = ledger.child(
-                choice(("snapshot-row", i), active, cx)
-                    .p_2()
+            ledger.push(
+                row(("snapshot-row", i), active, cx)
+                    .px_2()
+                    .py_1p5()
                     .w_full()
                     .h_auto()
                     .accessibility_label(o.date.clone())
-                    .child(row)
+                    .child(content)
                     .when(!active && path.is_some(), |v| {
                         v.on_click(move |_, win, cx| {
                             let _ = owner.update(cx, |s, cx| {
@@ -67,7 +66,8 @@ impl Review {
                                 )
                             });
                         })
-                    }),
+                    })
+                    .into_any_element(),
             );
         }
         let trend = e
@@ -107,49 +107,53 @@ impl Review {
             )
             .size_full(),
         );
-        let aside = v_flex().child(ledger).child(
-            section(cx)
-                .child(caption(&d.overview.growth_aria, cx))
-                .child(reveal("trend-graph", graph))
-                .child(
-                    h_flex()
-                        .justify_between()
-                        .text_xs()
-                        .text_color(p.secondary)
-                        .when_some(trend.last(), |v, o| {
-                            v.child(o.date.split(" · ").next().unwrap_or_default().to_owned())
-                        })
-                        .when(trend.len() > 1, |v| {
-                            v.child(
-                                trend[0]
-                                    .date
-                                    .split(" · ")
-                                    .next()
-                                    .unwrap_or_default()
-                                    .to_owned(),
-                            )
-                        }),
-                ),
-        );
-        let mut body = v_flex()
+        let growth = group(cx)
+            .py_3()
             .gap_3()
-            .p_4()
-            .child(div().mt_4().text_lg().child(h.trend.clone()))
+            .child(reveal("trend-graph", graph))
             .child(
-                div()
+                h_flex()
+                    .justify_between()
                     .text_xs()
                     .text_color(p.secondary)
-                    .child(h.trend_note.clone()),
-            )
-            .child(
-                h_flex().gap_2().bg(p.node).p_2().children(
-                    [&h.captured, &c.status, &c.resources, &c.findings]
-                        .map(|k| caption(k, cx).flex_1()),
-                ),
+                    .when_some(trend.last(), |v, o| {
+                        v.child(o.date.split(" · ").next().unwrap_or_default().to_owned())
+                    })
+                    .when(trend.len() > 1, |v| {
+                        v.child(
+                            trend[0]
+                                .date
+                                .split(" · ")
+                                .next()
+                                .unwrap_or_default()
+                                .to_owned(),
+                        )
+                    }),
             );
-        for o in trend.iter().rev() {
-            body = body.child(
-                h_flex().gap_2().px_2().text_xs().children(
+        let aside = v_flex()
+            .px_3()
+            .py_4()
+            .gap_4()
+            .child(titled(
+                &h.snapshots,
+                Some(e.history.len()),
+                group(cx).p_1().children(ledger),
+                cx,
+            ))
+            .child(titled(&d.overview.growth_aria, None, growth, cx));
+        let heads = h_flex()
+            .py_2()
+            .gap_2()
+            .children(
+                [&h.captured, &c.status, &c.resources, &c.findings]
+                    .map(|k| caption(k, cx).flex_1()),
+            )
+            .into_any_element();
+        let readings = trend.iter().rev().map(|o| {
+            h_flex()
+                .py_2()
+                .gap_2()
+                .children(
                     [
                         o.date.clone(),
                         o.status.clone(),
@@ -157,28 +161,42 @@ impl Review {
                         o.findings.to_string(),
                     ]
                     .map(|v| div().flex_1().truncate().child(v)),
-                ),
-            );
-        }
-        body = body.child(
-            Button::new("query-health")
-                .ghost()
-                .label(h.health.clone())
-                .child(label(
-                    &h.health_summary,
-                    &[
-                        (
-                            "succeeded",
-                            &e.runs.iter().filter(|r| r.error.is_none()).count(),
+                )
+                .into_any_element()
+        });
+        let mut health = group(cx).px_1().child(
+            record::row_button("query-health", cx)
+                .accessibility_label(h.health.clone())
+                .child(
+                    h_flex()
+                        .w_full()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex_1()
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(h.health.clone()),
+                        )
+                        .child(div().text_color(p.secondary).child(label(
+                            &h.health_summary,
+                            &[
+                                (
+                                    "succeeded",
+                                    &e.runs.iter().filter(|r| r.error.is_none()).count(),
+                                ),
+                                ("total", &e.runs.len()),
+                            ],
+                        )))
+                        .child(
+                            Icon::new(if self.health {
+                                IconName::ChevronDown
+                            } else {
+                                IconName::ChevronRight
+                            })
+                            .size(px(13.))
+                            .text_color(p.secondary),
                         ),
-                        ("total", &e.runs.len()),
-                    ],
-                ))
-                .child(Icon::new(if self.health {
-                    IconName::ChevronDown
-                } else {
-                    IconName::ChevronRight
-                }))
+                )
                 .on_click(cx.listener(|s, _, _, cx| {
                     s.health ^= true;
                     cx.notify()
@@ -187,50 +205,73 @@ impl Review {
         if self.health {
             let mut runs: Vec<_> = e.runs.iter().collect();
             runs.sort_by_key(|r| (r.error.is_none(), r.query_name.as_str()));
-            body = body.child(reveal(
-                "health",
-                v_flex().gap_2().children(runs.into_iter().map(|r| {
-                    let failed = r.error.is_some();
-                    let detail = r.error.clone().unwrap_or_else(|| {
-                        label(
-                            &h.run_detail,
-                            &[
-                                ("rows", &r.row_count.unwrap_or_default()),
-                                ("ms", &r.duration_ms.unwrap_or_default()),
-                            ],
-                        )
-                    });
-                    h_flex()
-                        .w_full()
-                        .gap_2()
-                        .items_center()
-                        .text_xs()
-                        .child(dot(if failed { p.danger } else { p.success }))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_color(if failed { p.danger } else { p.secondary })
-                                .child(display_key(&r.query_name, cx)),
-                        )
-                        .child(
-                            div()
-                                .max_w(relative(0.55))
-                                .text_right()
-                                .text_color(if failed { p.danger } else { p.text })
-                                .child(detail),
-                        )
-                })),
-            ));
+            let runs = runs.into_iter().map(|r| {
+                let failed = r.error.is_some();
+                let detail = r.error.clone().unwrap_or_else(|| {
+                    label(
+                        &h.run_detail,
+                        &[
+                            ("rows", &r.row_count.unwrap_or_default()),
+                            ("ms", &r.duration_ms.unwrap_or_default()),
+                        ],
+                    )
+                });
+                h_flex()
+                    .w_full()
+                    .py_1p5()
+                    .gap_2()
+                    .items_center()
+                    .child(dot(if failed { p.danger } else { p.success }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(if failed { p.danger_text } else { p.secondary })
+                            .child(display_key(&r.query_name, cx)),
+                    )
+                    .child(
+                        div()
+                            .max_w(relative(0.55))
+                            .text_right()
+                            .text_color(if failed { p.danger_text } else { p.text })
+                            .child(detail),
+                    )
+                    .into_any_element()
+            });
+            health = health.child(reveal("health", rows(runs, (16., 0.), cx).px_2()));
         }
+        let body = v_flex()
+            .w_full()
+            .max_w(px(760.))
+            .mx_auto()
+            .px_4()
+            .py_4()
+            .gap_4()
+            .child(
+                titled(
+                    &h.trend,
+                    None,
+                    group(cx).child(rows(std::iter::once(heads).chain(readings), (0., 0.), cx)),
+                    cx,
+                )
+                .child(
+                    div()
+                        .px_3()
+                        .text_xs()
+                        .text_color(p.secondary)
+                        .child(h.trend_note.clone()),
+                ),
+            )
+            .child(health);
         h_flex()
             .items_stretch()
             .flex_1()
             .min_h_0()
+            .bg(p.canvas)
             .child(
                 rail("ledger", 0.35, 290., aside)
-                    .border_r_1()
+                    .border_r(HAIR)
                     .border_color(p.line),
             )
             .child(
@@ -269,10 +310,9 @@ impl Review {
                     .min_w_0()
                     .flex_1()
                     .gap_2()
-                    .text_xs()
                     .child(caption(&h.base, cx))
                     .child(picker(
-                        Button::new("base").small().label(title).max_w(px(270.)),
+                        plain("base").label(title).max_w(px(270.)),
                         bases,
                         cx.processor(|s, id, _, cx| s.fetch(id, cx)),
                     ))
