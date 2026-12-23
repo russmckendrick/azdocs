@@ -83,14 +83,14 @@ CATEGORIES = [
 # docs/marks/USAGE.md). The paths come from docs/marks/manifest.json so a
 # renamed asset fails here rather than rendering a broken image.
 MARK_ASSETS = [
-    ("markPrimary", "Mark", "canvas", "24px tall"),
-    ("markReversed", "Reversed", "sidebar", "24px tall"),
+    ("markPrimary", "Mark", "canvas", "28px tall"),
+    ("markReversed", "Reversed", "dark", "28px tall"),
     ("markMonoInk", "Mono ink", "canvas", "one colour"),
-    ("appIconLight", "App icon", "surface", "32px square"),
+    ("appIconLight", "App icon", "surface", "48px square"),
 ]
 LOCKUP_ASSETS = [
     ("lockupPrimary", "Lockup", "canvas", "140px wide"),
-    ("lockupReversed", "Lockup reversed", "sidebar", "140px wide"),
+    ("lockupReversed", "Lockup reversed", "dark", "140px wide"),
 ]
 
 SEVERITIES = [
@@ -252,6 +252,8 @@ def render() -> str:
         "canvas": (resolve(light, "az-canvas"), resolve(light, "az-border")),
         "sidebar": (resolve(light, "az-sidebar"), resolve(light, "az-sidebar")),
         "surface": (resolve(light, "az-surface-3"), resolve(light, "az-border")),
+        # The reversed artwork is for dark surfaces, so show it on dark mode's.
+        "dark": (resolve(dark, "az-canvas"), resolve(dark, "az-canvas")),
     }
 
     def mark_tile(key: str, caption: str, field: str, note: str, height: int) -> str:
@@ -420,14 +422,14 @@ def render() -> str:
         <div class="sec-note" style="margin-top: 6px">The top slots of the app's <span class="mono" style="font-size: 11px">category_color()</span> set, never cycled. Charts fold the tail into Other; bars are always direct-labelled. *storage deepens to <span class="mono" style="font-size: 11px">{dark_storage}</span> in dark.</div>
       </div>
 
-      <div style="display: flex; align-items: baseline; gap: 12px; margin-top: 4px"><h2 class="sec-title">Mark</h2><span class="sec-note">a rounded topology A — three nodes and the connectors between them</span></div>
+      <div style="display: flex; align-items: baseline; gap: 12px; margin-top: 4px"><h2 class="sec-title">Mark</h2><span class="sec-note">three sheets leaning into an A: snapshots over time, and the finding they share</span></div>
       <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px">
 {mark_tiles}
       </div>
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px">
 {lockup_tiles}
       </div>
-      <div class="sec-note">The reversed mark sits on the navy frame in both modes at 30px. The node diameter is the clear-space unit <span class="mono" style="font-size: 11px">x</span> — keep at least one <span class="mono" style="font-size: 11px">x</span> clear on every side, never crop the mark. Full rules: <a href="../marks/USAGE.md">marks/USAGE.md</a>. Native app icons in packaging/ are derived from the light app icon, not drawn by hand.</div>
+      <div class="sec-note">The reversed mark is for dark surfaces. Under 28px, use the two-sheet marks. The dot's diameter is the clear-space unit <span class="mono" style="font-size: 11px">x</span> — keep at least one <span class="mono" style="font-size: 11px">x</span> clear on every side, never crop the mark. Full rules: <a href="../marks/USAGE.md">marks/USAGE.md</a>. Native app icons in packaging/ are derived from the light app icon, not drawn by hand.</div>
     </div>
 
     <!-- RIGHT: type + structure -->

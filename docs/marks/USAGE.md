@@ -2,145 +2,99 @@
 
 ## Choosing an asset
 
-Use the horizontal lockup when the audience needs the product name. Use the
-standalone mark when azdocs is already named by the surrounding interface or
-document. The app icons contain their own rounded-square paper or charcoal
-tile, with a transparent margin outside it. Preserve that margin when exporting
-native launcher assets; do not add another badge or flatten the corners to white.
-
-| Context | Preferred asset |
+| Context | Asset |
 |---|---|
-| Desktop masthead, website header | `azdocs-lockup-primary.svg` |
-| Dark masthead or footer | `azdocs-lockup-reversed.svg` |
-| Application launcher, avatar | Matching `azdocs-app-icon-*.svg` tile |
-| Favicon or compact navigation | Matching standalone mark |
-| PDF/DOCX cover | `azdocs-mark-primary.svg` on paper; `azdocs-mark-mono-paper.svg` on a dark cover block |
-| Slide or social background | Matching `azdocs-background-*.svg` motif |
-| Single-colour print or fabrication | Matching `azdocs-mark-mono-*.svg` mark |
+| Website header, README, slide | `azdocs-lockup-primary.svg`, or `-reversed` on dark |
+| Desktop sidebar, toolbar, footer | `azdocs-mark-small-primary.svg` in light mode, `-reversed` in dark |
+| Desktop About and empty states | `azdocs-mark-primary.svg` in light mode, `azdocs-mark-reversed.svg` in dark |
+| Browser tab, avatar, small tile | `azdocs-favicon.svg` |
+| Dock, Start menu, launcher | `azdocs-app-icon-light.svg` |
+| PDF and Word cover | `azdocs-mark-primary.svg` on light, `azdocs-mark-mono-paper.svg` on a dark cover |
+| Slide or social background | Matching `azdocs-background-*.svg` |
+| One-colour print | Matching `azdocs-mark-mono-*.svg` |
+
+Use the lockup when the reader needs the name. Use the mark alone when azdocs is
+already named nearby.
 
 ## Construction
 
-The simplified identity has three load-bearing parts:
+1. A front sheet that leans right, and two that lean left behind it, together
+   forming a capital **A**.
+2. One round dot, the signal, between the feet of the A.
+3. A soft shadow where one sheet lies over the next.
 
-1. One broad, symmetric, rounded triangular **A** silhouette.
-2. Exactly three equal circular topology nodes in white negative space.
-3. One Y-shaped connector joining the three nodes at the optical centre.
+The small mark has two sheets and a bigger dot. It is a separate drawing, not a
+scaled copy: under about 28 pixels the third sheet blurs into the second.
 
-Do not add facets, a page fold, separate legs, extra nodes or a conventional
-crossbar, and do not substitute the official Azure artwork. The topology is the
-counter of the A rather than an independent foreground badge.
+## Clear space and smallest sizes
 
-Only the app-icon variants add a rounded-square container. On their 512-unit
-canvas, its bounds are `(40,40)` to `(472,472)`, leaving an 80-pixel outer
-margin at a 1024-pixel export. The outline is an original fourth-order
-superellipse. The intact A uses `translate(71.68 58) scale(0.72)` for optical
-balance. Keep this construction in the generator, not in platform-specific
-copies of the artwork.
+The dot's diameter is the clear-space unit, **x**. Keep one x clear on every side.
 
-## Clear space and minimum size
+| Asset | Smallest size |
+|---|---|
+| Mark | 28px |
+| Small mark | 16px |
+| App icon | 48px |
+| Favicon | 16px |
+| Lockup | 140px wide |
 
-The node diameter is the clear-space unit, **x**. Keep at least one x clear on
-every side of a standalone mark or lockup. The app-icon SVG already contains
-its required internal padding.
-
-- Standalone mark: at least **24 CSS px** high.
-- App icon: at least **32 CSS px** square.
-- Horizontal lockup: at least **140 CSS px** wide.
-- Below these sizes, inspect the target raster rather than assuming the three
-  connectors will survive hinting.
-
-Never crop the mark itself. Cropping is allowed only in the supplied background
-motifs, where it is an intentional part of the composition.
+Never crop the mark. Only the supplied backgrounds do that.
 
 ## Colour
 
-| Role | Value | Source |
-|---|---|---|
-| Mark blue | `#168fe5` → `#0078d4` | Rounded A silhouette |
-| Topology | `#ffffff` | Nodes and connector on light launch surfaces |
-| Reversed topology | `#faf8f4` | Nodes and connector on dark surfaces |
-| Ink | `#1c2430` | Neutral supporting text |
-| Paper | `#faf8f4` | Light surface and reversed artwork |
-| Warm charcoal | `#14181d` | Dark icon/background surface |
-| Hairline | `#d8d2c6` | Light background construction rules |
-| Dark hairline | `#3a4048` | Dark background construction rules |
+| Part | On light | On dark | On the blue tile |
+|---|---|---|---|
+| Front sheet | `#2f8dff` → `#0a49c9` | `#ffffff` → `#e3efff` | `#ffffff` → `#e3efff` |
+| Middle sheet | `#1573dd` → `#5ad0ff` | `#a8d0ff` → `#78b0ff` | `#cfe5ff` → `#a3c4f7` |
+| Back sheet | `#8fcaff` → `#c5e9ff` | `#4c86dc` → `#3a6cc0` | `#96c8fc` → `#6c98ea` |
+| Signal | `#ff7a3d` | `#ffb35c` | `#ffb35c` |
 
-These values align with the desktop's Field Report tokens. The only permitted
-gradient is the restrained blue transition across the outer silhouette. Do not
-add a glow, bevel, texture or drop shadow; the white topology must remain flat
-and optically centred.
+The tile runs from `#4bb0ff` to `#0a4fd2`, or `#2c2e35` to `#0f1013` when dark.
+The name is `#1d1d1f` on light and `#f5f5f7` on dark.
+
+These colours belong to the artwork. They are not interface colours, so they do
+not go in `tokens.css`, and the mark is never tinted to match a theme. The dot
+does not show severity: it stays the same whatever an estate contains.
 
 ## Backgrounds
 
-- Use the primary artwork on `#faf8f4`, white, or similarly quiet light
-  surfaces.
-- Use reversed artwork on `#14181d` or similarly quiet dark surfaces.
-- Do not place the colour mark on saturated blue; use an appropriate
-  monochrome version instead.
-- Avoid photography or diagrams behind the mark. If unavoidable, place it on a
-  plain paper or charcoal field with the required clear space.
-- Keep titles and body copy out of the oversized mark crop in the supplied
-  backgrounds. The left two-thirds are the intended content area.
+- Put the primary mark on white or a quiet light surface, and the reversed one on
+  a quiet dark surface.
+- On a strong colour, including a customer's brand colour, use a mono mark.
+- Keep the mark off photographs and diagrams.
+- In the supplied backgrounds, keep text in the left half.
 
 ## Wordmark
 
-The lockup uses the topology mark itself as the initial **A**, followed closely
-by `zdocs` in IBM Plex Sans Bold converted to SVG outlines. The text is deep
-blue on light surfaces and warm paper on dark surfaces. This is one word shape,
-not a symbol beside a repeated `azdocs`. Use the supplied lockup rather than
-recreating the outlined text or placing a tagline between the mark and `zdocs`.
-
-When nearby text already says “azdocs”, use the standalone mark and avoid
-repeating the wordmark.
+The lockup sets the mark beside the full name, `azdocs`, in Inter at weight 680,
+drawn as outlines. The first mark stood in for the letter A and was followed by
+`zdocs`. This one does not: always write the whole name.
 
 ## Accessibility
 
-- If visible text already names azdocs, treat the mark as decorative with an
-  empty alt value.
-- If the mark is the only product identifier, use `alt="azdocs"`.
-- Do not rely on the blue gradient alone to communicate meaning. The silhouette
-  and node geometry must remain present in monochrome.
-- Check the final raster at its real display size, especially at 24–32 px.
+- Where visible text already names azdocs, give the mark an empty alt value.
+- Where the mark is the only name, use `alt="azdocs"`.
 
-## Misuse
+## Do not
 
-Do not:
+- stretch, rotate, tint or outline the mark;
+- remove the dot, move it, or recolour it to show a status;
+- add sheets, a crossbar, a cloud, a shield or a tick;
+- add a second tile behind an app icon;
+- redraw it as the official Azure logo, or remove the dot so that it resembles it.
 
-- redraw the outer shape as the official Azure A;
-- replace the exact rounded geometry with an automatic raster trace;
-- add facets, folds, bevels or shadows;
-- add cloud, shield, checkmark or magnifying-glass symbols;
-- use more or fewer than three topology nodes;
-- stretch, shear, rotate or add perspective;
-- change individual elements to severity or category colours;
-- typeset a replacement wordmark;
-- use the generated PNG concept boards as final artwork.
+## App packages
 
-## Export and implementation
+`packaging/` holds the formats each system needs, made by
+`tools/build_icons.py` from the same SVGs: `macos/AppIcon.icns`,
+`windows/AppIcon.ico` and `linux/icon.png`.
 
-Keep the SVG `viewBox` when exporting. The supplied PNGs are already rendered
-at 2048×2048 for marks and icons, 2560×1024 for lockups, and 3840×2160 for
-backgrounds. Generate platform PNG/ICO/ICNS assets from the light or dark
-app-icon SVG at the final required sizes; do not upscale from a small raster.
-Keep transparency for standalone marks, lockups and the app icons' outer margins.
-
-The current SVGs are the design sources in `docs/marks/`; desktop consumers
-should reference or derive from them rather than maintaining separate artwork.
-
-The desktop title bar embeds its SVG from `docs/marks/assets/`. Native packages need
-platform formats, which are committed in `packaging/`: `macos/AppIcon.icns`,
-`windows/AppIcon.ico` and `linux/icon.png` (512px). All three come from
-`azdocs-app-icon-light.svg`. When that changes, export the PNG sizes again and
-rebuild the `.icns` with `iconutil` and the `.ico` with an icon tool.
-
-At the desktop masthead's constrained height, use the standalone mark followed
-by a bold live-text `zdocs`. This preserves the A as the initial letter while
-keeping the small signature crisp. Reserve the outlined integrated lockup for
-larger headers, covers and marketing placements.
+macOS gets no 16 or 32 pixel drawing on purpose. Recent versions put those on a
+grey plate, and scale a larger drawing down cleanly when they are missing.
 
 ## Brand distinction
 
-This is an original azdocs identity intended to evoke Azure estate work without
-presenting azdocs as a Microsoft product. Do not combine it with the Microsoft
-wordmark or describe it as an official Azure mark. Arrange an appropriate brand
-or trademark review before a public commercial release.
+This is an original azdocs mark. It hints at Azure, because azdocs documents Azure
+estates, but azdocs is not a Microsoft product. Never use the mark beside the
+Microsoft wordmark or describe it as an official Azure mark. No trademark search
+has been done: arrange one before relying on the mark commercially.

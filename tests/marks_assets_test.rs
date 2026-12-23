@@ -15,7 +15,7 @@ fn unit_rasterises_every_mark_asset_when_svg_is_valid() {
         .collect::<Vec<_>>();
     assets.sort();
 
-    assert_eq!(assets.len(), 10, "all documented SVG variants are present");
+    assert_eq!(assets.len(), 13, "all documented SVG variants are present");
 
     let preview_dir = env::var_os("AZDOCS_MARK_PREVIEW_DIR").map(PathBuf::from);
     if let Some(directory) = &preview_dir {
@@ -28,16 +28,17 @@ fn unit_rasterises_every_mark_asset_when_svg_is_valid() {
 
     for asset in assets {
         let svg = fs::read_to_string(&asset).unwrap();
-        // App icons need transparent canvas margins around their rounded tile.
+        // Everything but the backgrounds sits on somebody else's surface. On
+        // white, the marks for dark surfaces would vanish.
         let rasterise = if asset
             .file_stem()
             .unwrap()
             .to_string_lossy()
-            .starts_with("azdocs-app-icon-")
+            .starts_with("azdocs-background-")
         {
-            png::from_svg_transparent
-        } else {
             png::from_svg
+        } else {
+            png::from_svg_transparent
         };
         let rendered = rasterise(&svg, preview_scale)
             .unwrap_or_else(|error| panic!("{} did not rasterise: {error}", asset.display()));
@@ -53,29 +54,66 @@ fn unit_rasterises_every_mark_asset_when_svg_is_valid() {
     }
 }
 
-#[test]
-fn unit_production_mark_keeps_exact_simple_topology_geometry() {
+/// The outlines of the sheets, which the generator writes the same way in every
+/// file. A hand edit to one file, or a change to the drawing, shows up here.
+const FRONT: &str = "M30.25 15.41A7 7 0 0 1 36.75 11L45.98 11";
+const MIDDLE: &str = "M34.3 17.64A5 5 0 0 1 39.02 11L48.25 11";
+const BACK: &str = "M50.3 17.64A5 5 0 0 1 55.02 11L64.25 11";
+const SIGNAL: &str = "<circle cx=\"42.5\" cy=\"80\" r=\"9\"";
+
+fn asset(filename: &str) -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/marks/assets");
+    fs::read_to_string(root.join(filename)).unwrap()
+}
+
+#[test]
+fn unit_mark_keeps_three_sheets_and_the_signal_when_drawn_large() {
     for filename in [
         "azdocs-mark-primary.svg",
         "azdocs-mark-reversed.svg",
+        "azdocs-mark-mono-ink.svg",
+        "azdocs-mark-mono-paper.svg",
         "azdocs-app-icon-light.svg",
         "azdocs-app-icon-dark.svg",
+        "azdocs-lockup-primary.svg",
+        "azdocs-lockup-reversed.svg",
+        "azdocs-background-light.svg",
+        "azdocs-background-dark.svg",
     ] {
-        let svg = fs::read_to_string(root.join(filename)).unwrap();
-        assert!(
-            svg.contains("M232 58 C242 38 270 38 280 58 L480 414"),
-            "{filename} changed the rounded triangular silhouette"
-        );
-        assert!(
-            svg.contains("M256 198 V330 L156 382 M256 330 L356 382"),
-            "{filename} changed the three-way connector geometry"
-        );
-        assert!(
-            svg.contains("<circle cx=\"256\" cy=\"198\" r=\"40\"")
-                && svg.contains("<circle cx=\"156\" cy=\"382\" r=\"40\"")
-                && svg.contains("<circle cx=\"356\" cy=\"382\" r=\"40\""),
-            "{filename} changed the three topology nodes"
-        );
+        let svg = asset(filename);
+        for (part, outline) in [
+            ("front sheet", FRONT),
+            ("middle sheet", MIDDLE),
+            ("back sheet", BACK),
+            ("signal", SIGNAL),
+        ] {
+            assert!(svg.contains(outline), "{filename} changed the {part}");
+        }
+    }
+}
+
+#[test]
+fn unit_mark_drops_the_back_sheet_when_drawn_small() {
+    for filename in [
+        "azdocs-mark-small-primary.svg",
+        "azdocs-mark-small-reversed.svg",
+        "azdocs-favicon.svg",
+    ] {
+        let svg = asset(filename);
+        assert!(svg.contains("sheet-front") && svg.contains("sheet-middle"));
+        assert!(!svg.contains("sheet-back"), "{filename} has a third sheet");
+    }
+}
+
+/// A blur becomes a bitmap in PDF, and a font would have to be installed.
+#[test]
+fn unit_marks_use_no_filters_or_live_text_when_generated() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/marks/assets");
+    for entry in fs::read_dir(root).unwrap() {
+        let path = entry.unwrap().path();
+        let svg = fs::read_to_string(&path).unwrap();
+        for element in ["<filter", "<text", "<image"] {
+            assert!(!svg.contains(element), "{} has {element}", path.display());
+        }
     }
 }

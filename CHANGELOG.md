@@ -20,6 +20,8 @@ are cut from the Unreleased section at tag time; see
 
 ### Changed
 
+- A new logo: three snapshots leaning into an A, with a warm dot for the finding
+  they share. It is in the app icons, reports and draw.io files.
 - The desktop app is now native, drawn with GPUI, and replaces the Tauri version.
   Snapshots, configuration and stored secrets carry over.
 - The desktop app has five places, Overview, Estate, Review, Publish and Snapshots,

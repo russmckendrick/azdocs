@@ -1,27 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 1920 1080" width="3840" height="2160">
-  <title>azdocs background dark</title>
-  <defs><linearGradient id="mark-blue" x1="0.18" y1="0" x2="0.72" y2="1">
-      <stop offset="0" stop-color="#168fe5"/>
-      <stop offset="0.52" stop-color="#0b84dc"/>
-      <stop offset="1" stop-color="#0078d4"/>
-    </linearGradient></defs>
-<rect width="1920" height="1080" fill="#14181d"/>
-  <g transform="translate(1110 -55) scale(2.25)" opacity="0.075">
-    <g>
-    <path d="M232 58 C242 38 270 38 280 58 L480 414
-      C495 441 476 472 444 472 H68 C36 472 17 441 32 414 Z"
-      fill="url(#mark-blue)"/>
-    <g fill="#faf8f4" stroke="#faf8f4">
-      <path d="M256 198 V330 L156 382 M256 330 L356 382"
-        fill="none" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="256" cy="198" r="40" stroke="none"/>
-      <circle cx="156" cy="382" r="40" stroke="none"/>
-      <circle cx="356" cy="382" r="40" stroke="none"/>
-    </g>
+  <title>azdocs</title>
+  <rect width="1920" height="1080" fill="#1c1c1e"/>
+  <g opacity="0.05">
+  <g transform="translate(1010 -70) scale(12.2000)">
+    <path d="M50.3 17.64A5 5 0 0 1 55.02 11L64.25 11A7 7 0 0 1 70.75 15.41L95.65 78.05A8 8 0 0 1 88.21 89L79.27 89A6 6 0 0 1 73.6 84.96Z" fill="#ffffff" fill-opacity="0.24"/>
+    <path d="M34.3 17.64A5 5 0 0 1 39.02 11L48.25 11A7 7 0 0 1 54.75 15.41L79.65 78.05A8 8 0 0 1 72.21 89L63.27 89A6 6 0 0 1 57.6 84.96Z" fill="#ffffff" fill-opacity="0.5"/>
+    <path d="M30.25 15.41A7 7 0 0 1 36.75 11L45.98 11A5 5 0 0 1 50.7 17.64L27.4 84.96A6 6 0 0 1 21.73 89L12.79 89A8 8 0 0 1 5.35 78.05Z" fill="#ffffff"/>
+    <circle cx="42.5" cy="80" r="9" fill="#ffffff"/>
   </g>
   </g>
-  <path d="M0 890 H1050 V770 H1260" fill="none" stroke="#3a4048" stroke-width="3"/>
-  <circle cx="1050" cy="890" r="8" fill="#3a4048"/>
-  <circle cx="1260" cy="770" r="8" fill="#3a4048"/>
 </svg>

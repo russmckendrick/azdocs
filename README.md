@@ -1,4 +1,9 @@
-# azdocs
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/marks/assets/azdocs-lockup-reversed.svg">
+    <img src="docs/marks/assets/azdocs-lockup-primary.svg" alt="azdocs" width="360">
+  </picture>
+</h1>
 
 Audit, explore, and document an Azure estate. One program is a desktop app, a
 command, and an MCP server for AI assistants. `azdocs` runs a pack of Azure Resource Graph queries with a
