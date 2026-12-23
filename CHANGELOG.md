@@ -58,6 +58,11 @@ are cut from the Unreleased section at tag time; see
 - Writing a report could end the program on Windows, which gave it a smaller stack
   than macOS and Linux do.
 
+### Security
+
+- Libraries with published security notices are updated, among them the ones for
+  TLS, SQLite and website screenshots.
+
 ## [0.4.1] - 2026-09-23
 
 ### Changed
