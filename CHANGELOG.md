@@ -53,6 +53,11 @@ are cut from the Unreleased section at tag time; see
 - Editing some advanced branding overrides for a single tenant in the app. They
   still work from the TOML file.
 
+### Fixed
+
+- Writing a report could end the program on Windows, which gave it a smaller stack
+  than macOS and Linux do.
+
 ## [0.4.1] - 2026-09-23
 
 ### Changed

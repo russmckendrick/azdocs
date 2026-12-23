@@ -828,13 +828,14 @@ fn unit_glass_opacity_reaches_every_window_and_returns_to_standard(cx: &mut Test
         assert_eq!(win.try_find("glass-reset").is_some(), seen);
     })
     .unwrap();
+    // A solid sidebar has no slider to follow the level.
+    if cx.update(|_| material()) == WindowBackgroundAppearance::Opaque {
+        return;
+    }
     cx.update(|cx| {
         let level = GlassOpacity::get(cx).0.map(f32::from);
         assert_eq!(level, Some(glass(&shell, cx).read(cx).value().end()));
     });
-    if cx.update(|_| material()) == WindowBackgroundAppearance::Opaque {
-        return;
-    }
     cx.update(|cx| {
         assert_eq!(glass(&other, cx).read(cx).value().end(), standard - 5.);
     });

@@ -93,10 +93,6 @@ mod system {
 mod system {
     use super::*;
 
-    pub(crate) fn available() -> bool {
-        false
-    }
-
     /// Never made: the other systems have no such view.
     pub(crate) enum Glass {}
 
@@ -111,4 +107,6 @@ mod system {
     }
 }
 
-pub(crate) use system::{Glass, available};
+pub(crate) use system::Glass;
+#[cfg(target_os = "macos")]
+pub(crate) use system::available;
