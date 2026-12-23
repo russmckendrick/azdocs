@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=azdocs
+GenericName=Azure estate explorer
+Comment=Audit, explore and document Azure estates
+Exec=azdocs app
+Icon=dev.azdocs.desktop
+Categories=Development;Network;
+Keywords=Azure;cloud;audit;inventory;documentation;
+Terminal=false
+StartupWMClass=dev.azdocs.desktop

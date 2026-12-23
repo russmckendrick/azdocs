@@ -1,11 +1,26 @@
 [workspace]
-members = ["desktop/src-tauri"]
+members = ["cli", "desktop/capture", "desktop/gpui"]
+# Plain `cargo build`, `run` and `test` cover the library and the command. The
+# desktop window takes longer to build and needs graphics libraries on Linux;
+# `--features app` adds it to the command, and `-p azdocs-gpui` tests it alone.
+default-members = [".", "cli"]
+
+[workspace.package]
+version = "0.4.1"
+edition = "2024"
+# Edition 2024, let chains and File::try_lock; CI's msrv job checks this floor still builds.
+rust-version = "1.92"
+license = "MIT"
+repository = "https://github.com/russmckendrick/azdocs"
 
 # Shared across the CLI and the desktop app. Declaring them once is what keeps
 # the two crates on a single resolution graph: before this, two lockfiles drifted
 # to 51 different crate versions, so `cargo test` validated a different azdocs
 # core than the desktop actually linked and shipped.
 [workspace.dependencies]
+azdocs = { path = "." }
+anyhow = "1.0.104"
+tempfile = "3.27.0"
 serde = { version = "1.0.229", features = ["derive"] }
 # preserve_order is load-bearing (column order in reports and query output, which
 # the golden tests pin). The desktop crate must inherit it rather than declare a
@@ -16,17 +31,23 @@ tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "time", "
 
 [package]
 name = "azdocs"
-version = "0.4.1"
-edition = "2024"
-# Edition 2024, let chains and File::try_lock; CI's msrv job checks this floor still builds.
-rust-version = "1.92"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 description = "Audit, explore and document Azure estates from local SQLite snapshots"
-license = "MIT"
-repository = "https://github.com/russmckendrick/azdocs"
+license.workspace = true
+repository.workspace = true
+publish = false
 readme = "README.md"
 
+# Which commands the program offers. The code behind both is in `cli/`; here
+# they only decide whether the argument parser knows about them.
+[features]
+app = []
+mcp = []
+
 [dependencies]
-anyhow = "1.0.104"
+anyhow = { workspace = true }
 base64 = "0.23.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 clap = { version = "4.6.7", features = ["derive", "env", "wrap_help"] }
@@ -60,10 +81,8 @@ thiserror = { workspace = true }
 tokio = { workspace = true }
 toml = "1.1.6"
 toml_edit = "0.25.15"
-tempfile = "3.27.0"
-ts-rs = { version = "12.0.1", features = ["serde-json-impl", "no-serde-warnings"] }
+tempfile = { workspace = true }
 tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 typst = "0.15.1"
 typst-assets = { version = "0.15.1", features = ["fonts"] }
 typst-layout = "0.15.1"
@@ -105,7 +124,7 @@ opt-level = 2
 opt-level = 2
 
 # Print reports compose hundreds of resources and figures. Keep the embedded
-# compiler's layout, evaluation and memoization hot paths usable in tauri dev,
+# compiler's layout, evaluation and memoization hot paths usable in local builds,
 # while retaining unoptimized application code and its normal debug symbols.
 [profile.dev.package.typst]
 opt-level = 2
@@ -122,4 +141,24 @@ opt-level = 2
 [profile.dev.package.typst-pdf]
 opt-level = 2
 [profile.dev.package.comemo]
+opt-level = 2
+
+# The desktop window. Optimising every dependency lightly keeps Apple's linker
+# under its 16 MB compact unwind limit and local frames responsive; leaving
+# their debug information out keeps `target/` to a size a laptop can hold.
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+[profile.dev.package.azdocs-gpui]
+opt-level = 1
+debug = false
+[profile.dev.package.gpui]
+opt-level = 2
+[profile.dev.package.gpui_platform_macos]
+opt-level = 2
+[profile.dev.package.gpui-component]
+opt-level = 2
+[profile.dev.package.taffy]
+opt-level = 2
+[profile.dev.package.lyon_path]
 opt-level = 2

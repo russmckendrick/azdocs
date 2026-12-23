@@ -252,18 +252,12 @@ pub(super) fn capture(
     cancel: &CancelToken,
     w: &Labels,
 ) -> anyhow::Result<(String, Completion)> {
-    let name = format!("gpui_capture{}", std::env::consts::EXE_SUFFIX);
-    let mut helper = std::env::current_exe()?.with_file_name(&name);
-    if !helper.is_file() && cfg!(debug_assertions) {
-        helper = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../target/debug/examples")
-            .join(name);
-    }
-    let mut process = Command::new(helper)
+    // The same program in another mode: a webview needs its own main thread.
+    let mut process = Command::new(std::env::current_exe()?)
+        .arg("capture-host")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .spawn()
-        .context(w.gpui.capture_helper.clone())?;
+        .spawn()?;
     let mut pipe = process.stdin.take();
     let request = serde_json::json!([path,{"snapshotId":id,"urls":url.into_iter().collect::<Vec<_>>(),"retryOnly":retry}]);
     if let Some(stream) = pipe.as_mut() {
@@ -306,6 +300,7 @@ pub(super) fn capture(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::work::{deep, tests::on_a_system_thread};
 
     #[core::prelude::v1::test]
     fn unit_connection_result_uses_readable_counts_and_reports_only_actual_issues() {
@@ -374,63 +369,7 @@ mod tests {
     }
 
     #[core::prelude::v1::test]
-    #[ignore = "requires the gpui_capture helper and a graphical session"]
-    fn unit_capture_saves_a_png_when_given_a_local_snapshot_endpoint() {
-        use azdocs::model::websites::{EndpointStatus, WebsiteEndpoint};
-        use std::{io::Read, net::TcpListener};
-        let server = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/", server.local_addr().unwrap());
-        std::thread::spawn(move || {
-            for mut conn in server.incoming().flatten() {
-                let _ = conn.read(&mut [0; 4096]);
-                let _ = conn.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<h1>Snapshot</h1>");
-            }
-        });
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("capture.db");
-        let store = Store::open(&path).unwrap();
-        let snap = store.create_snapshot("test", None).unwrap();
-        store
-            .set_snapshot_status(&snap.id, azdocs::model::SnapshotStatus::Complete)
-            .unwrap();
-        store
-            .save_website_inventory(
-                &snap.id,
-                &[WebsiteEndpoint {
-                    resource_id: "/test/site".into(),
-                    resource_name: "test".into(),
-                    source: "/".into(),
-                    hostname: Some("127.0.0.1".into()),
-                    url: Some(url.clone()),
-                    status: EndpointStatus::Ready,
-                }],
-                &[],
-            )
-            .unwrap();
-        drop(store);
-        let (result, _) = capture(
-            &path,
-            &snap.id,
-            false,
-            Some(url),
-            &CancelToken::default(),
-            &Labels::builtin().unwrap(),
-        )
-        .unwrap();
-        let rows = Store::open_read_only(&path)
-            .unwrap()
-            .website_captures(&snap.id, true)
-            .unwrap();
-        assert_eq!(rows.len(), 1, "{result}");
-        assert!(
-            rows[0].png.starts_with(b"\x89PNG\r\n\x1a\n"),
-            "{result} {:?}",
-            rows[0].error
-        );
-    }
-
-    #[core::prelude::v1::test]
-    fn unit_export_writes_workbooks_and_documents_from_read_only_snapshot() {
+    fn unit_export_writes_every_format_when_started_from_a_system_thread() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("fixture.db");
         let store = Store::open(&path).unwrap();
@@ -443,23 +382,30 @@ mod tests {
         drop(store);
         let before = std::fs::read(&path).unwrap();
         let w = Labels::builtin().unwrap();
-        let e = Estate::load(
-            Source {
-                path: Some(path.clone()),
-                snapshot: None,
-            },
-            &w,
-        )
-        .unwrap();
-        let doc = ConfigDocument::parse("", None).unwrap();
+        let e = Arc::new(
+            Estate::load(
+                Source {
+                    path: Some(path.clone()),
+                    snapshot: None,
+                },
+                &w,
+            )
+            .unwrap(),
+        );
+        let doc = Arc::new(ConfigDocument::parse("", None).unwrap());
         for preset in Preset::ALL {
             let job = Export {
                 preset,
                 destination: Some(dir.path().to_owned()),
                 ..Default::default()
             };
-            let Outcome::Files(files) = job.write(&e, &doc, &w, &CancelToken::default()).unwrap()
-            else {
+            // The same way the window runs it: on macOS an export once ran out of
+            // stack here and closed the app.
+            let (e, doc, w) = (e.clone(), doc.clone(), w.clone());
+            let done = on_a_system_thread(move || {
+                deep(move || job.write(&e, &doc, &w, &CancelToken::default()))
+            });
+            let Outcome::Files(files) = done.unwrap() else {
                 panic!()
             };
             assert!(!files.is_empty());

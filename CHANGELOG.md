@@ -8,7 +8,37 @@ are cut from the Unreleased section at tag time; see
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- One program for everything. `azdocs` is now the desktop app (`azdocs app`), the
+  command and an MCP server (`azdocs mcp`) in a single executable.
+- `azdocs mcp` lets AI assistants search stored snapshots, follow connections,
+  list findings, compare snapshots and write exports. It cannot reach Azure or
+  read credentials.
+- Infrastructure as Code: starter Bicep, Terraform and Azure CLI files from a
+  snapshot, with `azdocs iac` and in the desktop app.
+
+### Changed
+
+- The desktop app is now native, drawn with GPUI, and replaces the Tauri version.
+  Snapshots, configuration and stored secrets carry over.
+- The desktop app has five places, Overview, Estate, Review, Publish and Snapshots,
+  each with its views in one bar.
+- **Find anything** searches views and resources together and replaces the
+  workspace menu.
+- Collecting and website screenshots have moved from Settings to Snapshots.
+- Command or Control 1 to 5 now open the five places.
+- Homebrew has one cask, `azdocs`, in place of the formula and the
+  `azdocs-desktop` cask. Existing installs are moved on upgrade.
+- The Windows installer puts `azdocs` on `PATH`.
+- Installing from source is `cargo install --path cli`.
+
+### Removed
+
+- The Windows setup `.exe`, and the Linux AppImage and RPM packages. Use the MSI,
+  the DEB or the new archive.
+- Editing some advanced branding overrides for a single tenant in the app. They
+  still work from the TOML file.
 
 ## [0.4.1] - 2026-09-23
 

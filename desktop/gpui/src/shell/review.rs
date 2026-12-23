@@ -67,7 +67,6 @@ struct Drill {
     position: usize,
     subject: Option<String>,
     tag: TagFilter,
-    ledger: bool,
     marking: bool,
     pane: Tab,
 }
@@ -489,7 +488,7 @@ impl Review {
             .collect()
     }
     pub(super) fn activate(&mut self, cx: &mut Context<Self>) {
-        if self.base.is_some() || self.pending.is_some() {
+        if self.base.is_some() || self.pending.is_some() || self.route == Route::Timeline {
             return;
         }
         if self.route == Route::Changes {
@@ -515,17 +514,19 @@ impl Review {
             self.drill.tag = TagFilter::Gaps;
         }
         let job = cx.background_spawn(async move {
-            let mut rows = match route {
-                Route::Findings => findings(&e, &w),
-                Route::Governance => register(&e, &w),
-                _ => changes(&e, &id, &w)?,
-            };
-            let mut totals = BTreeMap::new();
-            for r in &mut rows {
-                r.index();
-                *totals.entry(r.category.clone()).or_insert(0usize) += 1;
-            }
-            Ok::<_, anyhow::Error>((rows, totals))
+            crate::work::deep(move || {
+                let mut rows = match route {
+                    Route::Findings => findings(&e, &w),
+                    Route::Governance => register(&e, &w),
+                    _ => changes(&e, &id, &w)?,
+                };
+                let mut totals = BTreeMap::new();
+                for r in &mut rows {
+                    r.index();
+                    *totals.entry(r.category.clone()).or_insert(0usize) += 1;
+                }
+                Ok::<_, anyhow::Error>((rows, totals))
+            })
         });
         self.pending = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
@@ -560,10 +561,6 @@ impl Review {
     }
     pub(super) fn show_health(&mut self, cx: &mut Context<Self>) {
         self.health = true;
-        self.show_history(cx);
-    }
-    pub(super) fn show_history(&mut self, cx: &mut Context<Self>) {
-        self.drill.ledger = true;
         cx.notify();
     }
     pub(super) fn show_changes(
@@ -1235,14 +1232,12 @@ impl Review {
             .border_color(p.border)
     }
     pub(super) fn focus_results(&self, win: &mut Window, cx: &mut App) {
-        if !self.visible.is_empty() && !self.drill.ledger {
+        if !self.visible.is_empty() {
             self.focus.focus(win, cx);
         }
     }
     pub(super) fn close(&mut self, cx: &mut Context<Self>) {
-        if self.drill.ledger {
-            self.drill.ledger = false
-        } else if self.raw {
+        if self.raw {
             self.raw = false
         } else if self.drill.marking {
             self.drill.marking = false;
@@ -1260,13 +1255,13 @@ impl Render for Review {
         let d = &w.desktop;
         let c = &w.common.columns;
         let mut page = v_flex().flex_1().min_w_0().min_h_0().bg(p.panel);
+        if self.route == Route::Timeline {
+            return page.child(self.history(cx));
+        }
         let changes = self.route == Route::Changes;
         let gov = self.route == Route::Governance;
         if changes {
             page = page.child(self.dates(cx).border_b_1().border_color(p.line));
-            if self.drill.ledger {
-                return page.child(self.history(cx));
-            }
             if let Some(error) = &self.error {
                 return page.child(empty(&d.history.base, error, cx));
             }

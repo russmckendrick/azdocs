@@ -27,25 +27,17 @@ jobs:
     steps:
       - name: "📥 Check out source"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: "🏷️ Match tag, package versions and release notes"
+      - name: "🏷️ Match tag, version and release notes"
         id: version
         shell: bash
         run: |
           set -euo pipefail
           TAG_VERSION="${GITHUB_REF_NAME#v}"
           ROOT_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
-          DESKTOP_CARGO_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/src-tauri/Cargo.toml | head -n 1)
-          DESKTOP_PACKAGE_VERSION=$(node -p "require('./desktop/package.json').version")
-          TAURI_VERSION=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")
-
-          for ENTRY in "Cargo.toml:${ROOT_VERSION}" "desktop/src-tauri/Cargo.toml:${DESKTOP_CARGO_VERSION}" "desktop/package.json:${DESKTOP_PACKAGE_VERSION}" "desktop/src-tauri/tauri.conf.json:${TAURI_VERSION}"; do
-            FILE="${ENTRY%%:*}"
-            VERSION="${ENTRY#*:}"
-            if [ "${VERSION}" != "${TAG_VERSION}" ]; then
-              echo "${FILE} version ${VERSION} does not match ${GITHUB_REF_NAME}" >&2
-              exit 1
-            fi
-          done
+          if [ "${ROOT_VERSION}" != "${TAG_VERSION}" ]; then
+            echo "Cargo.toml version ${ROOT_VERSION} does not match ${GITHUB_REF_NAME}" >&2
+            exit 1
+          fi
 
           test -s "docs/releases/${TAG_VERSION}.md"
           echo "version=${TAG_VERSION}" >> "${GITHUB_OUTPUT}"
@@ -97,10 +89,10 @@ jobs:
           tool: cargo-about@0.9.2
       - name: "📦 Fetch locked dependencies"
         run: cargo fetch --locked
-      - name: "⚖️ Generate notices from the locked CLI dependency graph"
+      - name: "⚖️ Generate notices from the locked dependency graph"
         run: |
           mkdir -p output/licenses
-          cargo about generate --offline --locked --fail docs/licenses/about.hbs -o output/licenses/dependency-licenses.html
+          cargo about generate --offline --locked --fail --manifest-path cli/Cargo.toml --features app docs/licenses/about.hbs -o output/licenses/dependency-licenses.html
       - name: "⬆️ Upload dependency notices"
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
@@ -160,7 +152,7 @@ jobs:
       - name: "⚡ Restore Rust cache"
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
       - name: "🏗️ Build release CLI"
-        run: cargo build --release --locked --target ${{ matrix.target }}
+        run: cargo build --release --locked -p azdocs-cli --target ${{ matrix.target }}
       - name: "🔏 Open the SimplySign session"
         if: runner.os == 'Windows' && env.SIGN_WINDOWS == 'true'
         shell: pwsh
@@ -184,7 +176,7 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
           name: dependency-notices
-          path: target/${{ matrix.target }}/release/package
+          path: output/licenses
       - name: "🧳 Stage executable and notices"
         shell: bash
         run: |
@@ -193,11 +185,8 @@ jobs:
           BINARY=azdocs
           if [ "${RUNNER_OS}" = "Windows" ]; then BINARY=azdocs.exe; fi
 
-          mkdir -p "${PACKAGE}/data/fonts" "${PACKAGE}/docs/licenses"
+          ./scripts/notices.sh "${PACKAGE}/notices"
           cp "target/${{ matrix.target }}/release/${BINARY}" "${PACKAGE}/"
-          cp LICENSE THIRD_PARTY_NOTICES.md "${PACKAGE}/"
-          cp data/fonts/OFL.txt "${PACKAGE}/data/fonts/"
-          cp docs/licenses/Microsoft-MIT.txt docs/licenses/typst-assets-NOTICE.txt "${PACKAGE}/docs/licenses/"
       - name: "📦 Package and checksum · Unix"
         if: runner.os != 'Windows'
         shell: bash
@@ -258,38 +247,11 @@ jobs:
           targets: aarch64-apple-darwin
       - name: "⚡ Restore Rust cache"
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
-      - name: "📦 Set up pnpm"
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 12.4.2
-          run_install: false
-      - name: "🟢 Set up Node.js"
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: desktop/pnpm-lock.yaml
-      - name: "📦 Install desktop dependencies"
-        working-directory: desktop
-        run: pnpm install --frozen-lockfile
       - name: "⬇️ Download dependency notices"
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
           name: dependency-notices
           path: output/licenses
-      - name: "⚖️ Check the frontend licence report is current"
-        working-directory: desktop
-        run: node scripts/frontend-licenses.mjs --check
-      # The bundle carries the generated Rust dependency report next to the
-      # checked-in frontend one. tauri.conf.json cannot name the generated
-      # file because a local build has no cargo-about, so it is merged in
-      # from a file: an inline JSON argument loses its quotes in PowerShell.
-      - name: "📎 Write the notices bundle config"
-        shell: bash
-        run: |
-          cat > output/licenses/notices.json <<'JSON'
-          {"bundle":{"resources":{"../../output/licenses/dependency-licenses.html":"notices/dependency-licenses.html"}}}
-          JSON
       - name: "🔏 Import Apple Developer certificate"
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -318,7 +280,7 @@ jobs:
             exit 1
           fi
 
-          echo "APPLE_SIGNING_IDENTITY=${CERT_ID}" >> "${GITHUB_ENV}"
+          echo "SIGN_IDENTITY=${CERT_ID}" >> "${GITHUB_ENV}"
       - name: "🔑 Configure App Store Connect API key"
         env:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
@@ -342,15 +304,15 @@ jobs:
           echo "APPLE_API_ISSUER=${APPLE_API_ISSUER}" >> "${GITHUB_ENV}"
           echo "APPLE_API_KEY=${APPLE_API_KEY}" >> "${GITHUB_ENV}"
           echo "APPLE_API_KEY_PATH=${API_KEY_PATH}" >> "${GITHUB_ENV}"
-      - name: "🏗️ Build signed and notarized DMG"
-        working-directory: desktop
-        run: pnpm tauri build --target aarch64-apple-darwin --bundles dmg --ci --config ../output/licenses/notices.json
+      - name: "🏗️ Build the signed app"
+        run: ./scripts/bundle-macos.sh release
+      - name: "📦 Package and notarise"
+        run: ./scripts/package-macos.sh "${DESKTOP_DMG}"
       - name: "✅ Verify signed and notarized app"
         shell: bash
         run: |
           set -euo pipefail
-          DMG=$(find target/aarch64-apple-darwin/release/bundle/dmg -name '*.dmg' -type f | head -n 1)
-          test -n "${DMG}"
+          DMG="${DESKTOP_DMG}"
           codesign --verify --verbose=2 "${DMG}"
 
           MOUNT_DIR=$(mktemp -d "${RUNNER_TEMP}/azdocs-dmg.XXXXXX")
@@ -366,12 +328,11 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "${APP}"
           xcrun stapler validate "${APP}"
           spctl -a -vv -t execute "${APP}"
-      - name: "🧹 Normalize desktop artifact"
+          test "$("${APP}/Contents/MacOS/azdocs" --version)" = "azdocs ${GITHUB_REF_NAME#v}"
+      - name: "🧮 Checksum"
         shell: bash
         run: |
           set -euo pipefail
-          DMG=$(find target/aarch64-apple-darwin/release/bundle/dmg -name '*.dmg' -type f | head -n 1)
-          cp "${DMG}" "${DESKTOP_DMG}"
           shasum -a 256 "${DESKTOP_DMG}" > "${DESKTOP_DMG}.sha256"
       - name: "🔏 Attest build provenance"
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -401,10 +362,9 @@ jobs:
       group: certum-simplysign
       cancel-in-progress: false
     env:
-      DESKTOP_SETUP: azdocs-desktop-windows-amd64-setup.exe
       DESKTOP_MSI: azdocs-desktop-windows-amd64.msi
-      # Certum signing is optional: when the secrets are unset the installers
-      # ship unsigned and SmartScreen warns, which the installation guide
+      # Certum signing is optional: when the secrets are unset the installer
+      # ships unsigned and SmartScreen warns, which the installation guide
       # explains. Setting the three CERTUM_* secrets turns signing on. A
       # flag, never the seed itself: job env is visible to every step.
       SIGN_WINDOWS: ${{ secrets.CERTUM_OTP_URI != '' }}
@@ -415,42 +375,19 @@ jobs:
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
       - name: "⚡ Restore Rust cache"
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
-      - name: "📦 Set up pnpm"
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 12.4.2
-          run_install: false
-      - name: "🟢 Set up Node.js"
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: desktop/pnpm-lock.yaml
-      - name: "📦 Install desktop dependencies"
-        working-directory: desktop
-        run: pnpm install --frozen-lockfile
       - name: "⬇️ Download dependency notices"
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
           name: dependency-notices
           path: output/licenses
-      - name: "⚖️ Check the frontend licence report is current"
-        working-directory: desktop
-        run: node scripts/frontend-licenses.mjs --check
-      # The bundle carries the generated Rust dependency report next to the
-      # checked-in frontend one. tauri.conf.json cannot name the generated
-      # file because a local build has no cargo-about, so it is merged in
-      # from a file: an inline JSON argument loses its quotes in PowerShell.
-      - name: "📎 Write the notices bundle config"
+      - name: "🏗️ Build the app and its launcher"
         shell: bash
         run: |
-          cat > output/licenses/notices.json <<'JSON'
-          {"bundle":{"resources":{"../../output/licenses/dependency-licenses.html":"notices/dependency-licenses.html"}}}
-          JSON
-      # Tauri signs as it bundles: the app executable, the NSIS uninstaller
-      # and both installers, with the certificate SimplySign put in the
-      # user's store. Merged into the notices config, which is already the
-      # one file passed to --config.
+          set -euo pipefail
+          cargo build --release --locked -p azdocs-cli --features app,launcher
+          mkdir -p output/windows
+          cp target/release/azdocs.exe target/release/azdocs-launcher.exe output/windows/
+          ./scripts/notices.sh output/notices
       - name: "🔏 Open the SimplySign session"
         if: env.SIGN_WINDOWS == 'true'
         shell: pwsh
@@ -459,89 +396,64 @@ jobs:
           CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
           CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
         run: ./.github/scripts/Connect-SimplySign.ps1
-      - name: "📎 Add signing to the bundle config"
+      - name: "🔏 Sign the programs"
         if: env.SIGN_WINDOWS == 'true'
         shell: pwsh
         env:
           CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
         run: |
-          $path = "output/licenses/notices.json"
-          $config = Get-Content $path -Raw | ConvertFrom-Json
-          $config.bundle | Add-Member -NotePropertyName windows -NotePropertyValue ([ordered]@{
-            certificateThumbprint = $env:CERTUM_CERT_SHA1
-            digestAlgorithm = "sha256"
-            timestampUrl = "http://time.certum.pl"
-            tsp = $true
-          })
-          $config | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $path
-      - name: "🏗️ Build desktop installers"
-        working-directory: desktop
-        run: pnpm tauri build --bundles nsis,msi --ci --config ../output/licenses/notices.json
-      - name: "✅ Verify signatures"
+          foreach ($exe in Get-ChildItem output/windows -Filter *.exe) {
+            signtool sign /sha1 $env:CERTUM_CERT_SHA1 /fd SHA256 /tr http://time.certum.pl /td SHA256 $exe.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool could not sign $($exe.Name)" }
+          }
+      - name: "📦 Make the installer"
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -Folder output/windows -Notices output/notices -Out $env:DESKTOP_MSI
+      - name: "🔏 Sign the installer"
         if: env.SIGN_WINDOWS == 'true'
         shell: pwsh
+        env:
+          CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
         run: |
-          # Tauri signs the app executable once per installer and packs the
-          # signed copy, then restores the unsigned original in
-          # target/release on purpose. So check the installers themselves
-          # and every executable unpacked from them, not target/release.
-          function Assert-Signed($path) {
-            signtool verify /pa $path
-            if ($LASTEXITCODE -ne 0) { throw "$(Split-Path $path -Leaf) does not carry a valid signature" }
+          signtool sign /sha1 $env:CERTUM_CERT_SHA1 /fd SHA256 /tr http://time.certum.pl /td SHA256 $env:DESKTOP_MSI
+          if ($LASTEXITCODE -ne 0) { throw "signtool could not sign the installer" }
+      - name: "✅ Install it and check what it installed"
+        shell: pwsh
+        run: |
+          $msi = (Resolve-Path $env:DESKTOP_MSI).Path
+          $install = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @("/i", "`"$msi`"", "/qn", "/l*v", "install.log")
+          if ($install.ExitCode -ne 0) { Get-Content install.log -Tail 50; throw "the installer failed ($($install.ExitCode))" }
+          $folder = "$env:ProgramFiles\azdocs"
+          $version = & "$folder\azdocs.exe" --version
+          if ($version -ne "azdocs $("${{ github.ref_name }}".TrimStart('v'))") { throw "the installed program says $version" }
+          if (-not ([Environment]::GetEnvironmentVariable("PATH", "Machine") -split ";" -contains "$folder\")) { throw "azdocs is not on PATH" }
+          if ($env:SIGN_WINDOWS -eq "true") {
+            foreach ($file in @($msi, "$folder\azdocs.exe", "$folder\azdocs-launcher.exe")) {
+              signtool verify /pa $file
+              if ($LASTEXITCODE -ne 0) { throw "$(Split-Path $file -Leaf) does not carry a valid signature" }
+            }
           }
-          $setup = Get-ChildItem "target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
-          $msi = Get-ChildItem "target/release/bundle/msi" -Filter "*.msi" | Select-Object -First 1
-          Assert-Signed $setup.FullName
-          Assert-Signed $msi.FullName
-
-          $unpacked = Join-Path $env:RUNNER_TEMP "installer-contents"
-          7z x $setup.FullName "-o$(Join-Path $unpacked nsis)" -y | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw "7-Zip could not unpack $($setup.Name)" }
-          $admin = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @(
-            "/a", "`"$($msi.FullName)`"", "/qn", "TARGETDIR=`"$(Join-Path $unpacked msi)`"")
-          if ($admin.ExitCode -ne 0) { throw "msiexec could not unpack $($msi.Name) (exit code $($admin.ExitCode))" }
-
-          foreach ($kind in @("nsis", "msi")) {
-            $exes = @(Get-ChildItem (Join-Path $unpacked $kind) -Recurse -Filter "*.exe" -File |
-              Where-Object { $_.FullName -notlike '*$PLUGINSDIR*' })
-            if ($exes.Count -eq 0) { throw "No executable found inside the $kind installer" }
-            foreach ($exe in $exes) { Assert-Signed $exe.FullName }
-          }
-      - name: "⚠️ Note unsigned installers"
+      - name: "⚠️ Note an unsigned installer"
         if: env.SIGN_WINDOWS != 'true'
         shell: bash
         run: |
-          echo "::notice::Windows installers are unsigned: the CERTUM_* secrets are not configured. SmartScreen will warn on first run."
-          echo "Windows installers in this release are **unsigned** (no Certum signing secrets configured); SmartScreen will warn on first run. See docs/usage/installation.md." >> "$GITHUB_STEP_SUMMARY"
-      - name: "🧹 Normalize desktop artifacts"
+          echo "::notice::The Windows installer is unsigned: the CERTUM_* secrets are not configured. SmartScreen will warn on first run."
+          echo "The Windows installer in this release is **unsigned** (no Certum signing secrets configured); SmartScreen will warn on first run. See docs/usage/installation.md." >> "$GITHUB_STEP_SUMMARY"
+      - name: "🧮 Checksum"
         shell: pwsh
         run: |
-          $setup = Get-ChildItem -Path "target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
-          $msi = Get-ChildItem -Path "target/release/bundle/msi" -Filter "*.msi" | Select-Object -First 1
-          if (-not $setup -or -not $msi) {
-            throw "Tauri did not produce both NSIS and MSI installers"
-          }
-
-          Copy-Item $setup.FullName "${{ env.DESKTOP_SETUP }}"
-          Copy-Item $msi.FullName "${{ env.DESKTOP_MSI }}"
-          foreach ($file in @("${{ env.DESKTOP_SETUP }}", "${{ env.DESKTOP_MSI }}")) {
-            $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLower()
-            "$hash  $file" | Out-File -Encoding ascii "$file.sha256"
-          }
+          $hash = (Get-FileHash -Algorithm SHA256 $env:DESKTOP_MSI).Hash.ToLower()
+          "$hash  $env:DESKTOP_MSI" | Out-File -Encoding ascii "$env:DESKTOP_MSI.sha256"
       - name: "🔏 Attest build provenance"
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: |
-            ${{ env.DESKTOP_SETUP }}
-            ${{ env.DESKTOP_MSI }}
-      - name: "⬆️ Upload Windows desktop packages"
+          subject-path: ${{ env.DESKTOP_MSI }}
+      - name: "⬆️ Upload Windows desktop package"
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: release-desktop-windows-amd64
           if-no-files-found: error
           path: |
-            ${{ env.DESKTOP_SETUP }}
-            ${{ env.DESKTOP_SETUP }}.sha256
             ${{ env.DESKTOP_MSI }}
             ${{ env.DESKTOP_MSI }}.sha256
 
@@ -567,78 +479,44 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: "🦀 Set up Rust"
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-      - name: "🧰 Install Tauri Linux packaging dependencies"
-        run: |
-          sudo apt-get update
-          # xdg-utils: the AppImage bundler needs xdg-open, which the arm64
-          # image does not ship.
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm xdg-utils
+      - name: "🧰 Install desktop libraries"
+        uses: ./.github/actions/linux-desktop-deps
       - name: "⚡ Restore Rust cache"
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
-      - name: "📦 Set up pnpm"
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 12.4.2
-          run_install: false
-      - name: "🟢 Set up Node.js"
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: desktop/pnpm-lock.yaml
-      - name: "📦 Install desktop dependencies"
-        working-directory: desktop
-        run: pnpm install --frozen-lockfile
       - name: "⬇️ Download dependency notices"
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
           name: dependency-notices
           path: output/licenses
-      - name: "⚖️ Check the frontend licence report is current"
-        working-directory: desktop
-        run: node scripts/frontend-licenses.mjs --check
-      # The bundle carries the generated Rust dependency report next to the
-      # checked-in frontend one. tauri.conf.json cannot name the generated
-      # file because a local build has no cargo-about, so it is merged in
-      # from a file: an inline JSON argument loses its quotes in PowerShell.
-      - name: "📎 Write the notices bundle config"
-        shell: bash
-        run: |
-          cat > output/licenses/notices.json <<'JSON'
-          {"bundle":{"resources":{"../../output/licenses/dependency-licenses.html":"notices/dependency-licenses.html"}}}
-          JSON
-      - name: "🏗️ Build desktop packages"
-        working-directory: desktop
-        run: pnpm tauri build --bundles appimage,deb,rpm --ci --config ../output/licenses/notices.json
-      - name: "🧹 Normalize desktop artifacts"
+      - name: "🏗️ Build the app"
+        run: cargo build --release --locked -p azdocs-cli --features app
+      - name: "📦 Package and checksum"
         shell: bash
         run: |
           set -euo pipefail
-          APPIMAGE=$(find target/release/bundle/appimage -name '*.AppImage' -type f | head -n 1)
-          DEB=$(find target/release/bundle/deb -name '*.deb' -type f | head -n 1)
-          RPM=$(find target/release/bundle/rpm -name '*.rpm' -type f | head -n 1)
-          test -n "${APPIMAGE}" && test -n "${DEB}" && test -n "${RPM}"
-
-          cp "${APPIMAGE}" "azdocs-desktop-linux-${{ matrix.arch }}.AppImage"
-          cp "${DEB}" "azdocs-desktop-linux-${{ matrix.arch }}.deb"
-          cp "${RPM}" "azdocs-desktop-linux-${{ matrix.arch }}.rpm"
-          sha256sum "azdocs-desktop-linux-${{ matrix.arch }}.AppImage" "azdocs-desktop-linux-${{ matrix.arch }}.deb" "azdocs-desktop-linux-${{ matrix.arch }}.rpm" > "azdocs-desktop-linux-${{ matrix.arch }}.sha256"
+          NAME="azdocs-desktop-linux-${{ matrix.arch }}"
+          ./scripts/package-linux.sh target/release/azdocs "${PWD}/${NAME}"
+          sha256sum "${NAME}.deb" "${NAME}.tar.gz" > "${NAME}.sha256"
+      - name: "✅ Install it and check what it installed"
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y "./azdocs-desktop-linux-${{ matrix.arch }}.deb"
+          test "$(/usr/bin/azdocs --version)" = "azdocs ${GITHUB_REF_NAME#v}"
       - name: "🔏 Attest build provenance"
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            azdocs-desktop-linux-${{ matrix.arch }}.AppImage
             azdocs-desktop-linux-${{ matrix.arch }}.deb
-            azdocs-desktop-linux-${{ matrix.arch }}.rpm
+            azdocs-desktop-linux-${{ matrix.arch }}.tar.gz
       - name: "⬆️ Upload Linux desktop packages"
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: release-desktop-linux-${{ matrix.arch }}
           if-no-files-found: error
           path: |
-            azdocs-desktop-linux-${{ matrix.arch }}.AppImage
             azdocs-desktop-linux-${{ matrix.arch }}.deb
-            azdocs-desktop-linux-${{ matrix.arch }}.rpm
+            azdocs-desktop-linux-${{ matrix.arch }}.tar.gz
             azdocs-desktop-linux-${{ matrix.arch }}.sha256
 
   publish:
@@ -675,16 +553,13 @@ jobs:
             azdocs-*.tar.gz
             azdocs-*.zip
             azdocs-desktop-*.dmg
-            azdocs-desktop-*.exe
             azdocs-desktop-*.msi
-            azdocs-desktop-*.AppImage
             azdocs-desktop-*.deb
-            azdocs-desktop-*.rpm
             *.sha256
             *.spdx.json
 
   update-tap:
-    name: "🍺 Publish Homebrew formula and cask"
+    name: "🍺 Publish the Homebrew cask"
     needs: publish
     permissions:
       contents: read

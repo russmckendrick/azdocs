@@ -46,6 +46,10 @@ impl Preset {
         }
     }
 
+    fn labels(self, w: &Labels) -> &azdocs::labels::ExportPresetLabels {
+        &w.desktop.exports.presets[self.id()]
+    }
+
     fn supports_reference(self) -> bool {
         matches!(self, Self::Assessment | Self::Word)
     }
@@ -181,7 +185,36 @@ impl Tools {
         if self.document.is_none() && !self.running() {
             self.load(None, win, cx);
         }
+        let pane = match route {
+            Route::Collect => Pane::Collection,
+            Route::Websites => Pane::Websites,
+            Route::Settings if matches!(self.pane, Pane::Collection | Pane::Websites) => {
+                Pane::Appearance
+            }
+            Route::Settings => {
+                // Coming back is the answer to the question about unsaved changes.
+                self.pending = None;
+                self.pane
+            }
+            _ => self.pane,
+        };
+        if self.pane != pane {
+            self.request(settings::Pending::Pane(pane), win, cx);
+        }
         cx.notify();
+    }
+    /// Another view of the same tools. Deferred, because the shell calls back here.
+    fn go(&self, route: Route, pane: Option<Pane>, win: &mut Window, cx: &mut Context<Self>) {
+        let owner = self.owner.clone();
+        let tools = cx.weak_entity();
+        win.defer(cx, move |win, cx| {
+            let _ = owner.update(cx, |s, cx| s.show(route, win, cx));
+            if let Some(pane) = pane {
+                let _ = tools.update(cx, |t, cx| {
+                    t.request(settings::Pending::Pane(pane), win, cx);
+                });
+            }
+        });
     }
     pub(super) fn start_setup(&mut self) {
         self.pane = Pane::Connection;
@@ -190,14 +223,6 @@ impl Tools {
         if self.pane != Pane::Connection {
             self.request(settings::Pending::Pane(Pane::Connection), win, cx);
         }
-    }
-    pub(super) fn open_sites(&mut self, win: &mut Window, cx: &mut Context<Self>) {
-        self.request(settings::Pending::Pane(Pane::Websites), win, cx);
-    }
-
-    pub(super) fn collection(&mut self, win: &mut Window, cx: &mut Context<Self>) {
-        self.request(settings::Pending::Pane(Pane::Collection), win, cx);
-        self.activate(Route::Settings, win, cx)
     }
     fn run(
         &mut self,
@@ -236,7 +261,15 @@ impl Tools {
         self.error = false;
         let w = cx.global::<Words>().0.clone();
         let (sender, receiver) = async_channel::unbounded();
-        let job = cx.background_spawn(async move { op(w, cancel, sender) });
+        let job = cx.background_spawn(async move {
+            let work = move || op(w, cancel, sender);
+            // The simulated window in tests allows progress from one thread only.
+            if cfg!(test) {
+                work()
+            } else {
+                crate::work::deep(work)
+            }
+        });
         self.busy = Some(cx.spawn_in(win, async move |this, cx| {
             while let Ok(mut msg) = receiver.recv().await {
                 // Coalesce bursts of query completions into one UI invalidation.
@@ -307,7 +340,7 @@ impl Tools {
                             || s.dirty(cx)
                             || s.owner
                                 .upgrade()
-                                .is_none_or(|owner| owner.read(cx).route != Route::Settings)
+                                .is_none_or(|owner| owner.read(cx).route != Route::Collect)
                         {
                             cx.notify();
                             return;
@@ -344,6 +377,8 @@ impl Tools {
             move |_, _, _| {
                 let doc = if cfg!(test) && path.is_none() {
                     ConfigDocument::parse("", None)?
+                } else if path.is_none() {
+                    crate::data::load_config()?
                 } else {
                     ConfigDocument::load(path.as_deref())?
                 };
@@ -381,7 +416,7 @@ impl Tools {
         let p = palette(cx);
         let e = &self.estate;
         let job = &self.export;
-        let preset = &t.presets[job.preset.id()];
+        let preset = job.preset.labels(w);
         let detail = |text: &str| {
             div()
                 .text_xs()
@@ -394,42 +429,48 @@ impl Tools {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(text.to_owned())
         };
+        let preset_card = |item: Preset| {
+            let id = item.id();
+            let opt = item.labels(w);
+            let active = item == job.preset;
+            choice(id, active, cx)
+                .flex_1()
+                .min_w_0()
+                .h_auto()
+                .p_3()
+                .toggled(active)
+                .accessibility_label(opt.label.clone())
+                .child(
+                    h_flex()
+                        .w_full()
+                        .gap_2()
+                        .child(Icon::new(match item {
+                            Preset::Data => IconName::Database,
+                            Preset::Diagram => IconName::Network,
+                            _ => IconName::File,
+                        }))
+                        .child(
+                            v_flex()
+                                .gap_1()
+                                .flex_1()
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(opt.label.clone()),
+                                )
+                                .child(detail(&w.gpui.export_extensions[id])),
+                        ),
+                )
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.export.preset = item;
+                    cx.notify()
+                }))
+        };
         let mut left = h_flex().gap_2().items_stretch();
         for item in Preset::ALL {
-            let id = item.id();
-            let opt = &t.presets[id];
-            let active = item == job.preset;
-            left = left.child(
-                choice(id, active, cx)
-                    .flex_1()
-                    .min_w_0()
-                    .h_auto()
-                    .p_3()
-                    .toggled(active)
-                    .accessibility_label(opt.label.clone())
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .gap_2()
-                            .child(Icon::new(match item {
-                                Preset::Data => IconName::Database,
-                                Preset::Diagram => IconName::Network,
-                                _ => IconName::File,
-                            }))
-                            .child(
-                                v_flex()
-                                    .gap_1()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(title(&opt.label))
-                                    .child(detail(&w.gpui.export_extensions[id])),
-                            ),
-                    )
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.export.preset = item;
-                        cx.notify()
-                    })),
-            );
+            left = left.child(preset_card(item));
         }
         let name = job.theme.as_deref().unwrap_or(&self.configured);
         let mut settings = v_flex()
@@ -733,13 +774,18 @@ impl Tools {
                         .overflow_y_scrollbar()
                         .child(settings),
                 )
-                .child(
+                // Only a long list of files needs its own scroll area, which always takes
+                // the height it is allowed.
+                .child(if self.files.len() > 3 {
                     div()
                         .max_h(relative(0.4))
                         .id("export-footer")
                         .overflow_y_scrollbar()
-                        .child(footer),
-                ),
+                        .child(footer)
+                        .into_any_element()
+                } else {
+                    footer.flex_none().into_any_element()
+                }),
         )
     }
     fn load_sites(&mut self, win: &mut Window, cx: &mut Context<Self>) {
@@ -981,6 +1027,7 @@ impl Render for Tools {
 
 #[cfg(test)]
 mod tests {
+    use crate::shell::{Route, tests::go};
     use gpui_kit::AppContext;
     #[gpui_kit::test]
     fn unit_export_uses_group_and_subscription_without_copying_list_search(
@@ -990,7 +1037,7 @@ mod tests {
         let (window, shell) = crate::shell::tests::open(cx, 960.);
         cx.update_window(window, |_, win, cx| {
             win.render_frame(cx);
-            win.click("estate-inventory", cx);
+            go(&shell, Route::Estate, win, cx);
             let ws = shell.read(cx).workspace.as_ref().unwrap();
             let (ix, group) = ws
                 .estate
@@ -1009,11 +1056,11 @@ mod tests {
             win.render_frame(cx);
             win.click("local-search", cx);
             win.input("storage", cx);
-            win.click("exports", cx);
+            go(&shell, Route::Exports, win, cx);
             assert_eq!(tools.read(cx).export.subscription, subscription);
             assert_eq!(tools.read(cx).export.group, Some(ix));
             assert!(win.find("folder").visible());
-            win.click("dismiss-sheet", cx);
+            win.click("history-back", cx);
             assert_eq!(win.find("local-search").value(), Some("storage"));
         })
         .unwrap();

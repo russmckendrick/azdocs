@@ -176,6 +176,19 @@ pub enum DiagramError {
 }
 
 #[derive(Debug, thiserror::Error)]
+pub enum IacError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error("failed to write IaC file {path}: {source}")]
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("failed to serialise JSON value: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+#[derive(Debug, thiserror::Error)]
 pub enum QueryPackError {
     #[error("failed to parse query definition {path}: {source}")]
     Parse {

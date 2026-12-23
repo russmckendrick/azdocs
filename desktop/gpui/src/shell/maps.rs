@@ -6,8 +6,8 @@ pub(super) use location::Location;
 mod explore;
 mod regions;
 use super::*;
-use crate::topology::*;
 use azdocs::model::azure_values::{Region, region_catalogue};
+use azdocs::topology::*;
 use serde::Deserialize;
 use std::{collections::BTreeMap, time::Instant};
 
@@ -84,9 +84,9 @@ fn layout_open(
         resources: &resources,
         edges: &e.edges,
         finding_counts: &counts,
-        labels: &crate::labels::AppLabels::from(w),
+        labels: w,
     };
-    let mut graph = crate::topology::build(&request, &input);
+    let mut graph = azdocs::topology::build(&request, &input);
     let children = nested::expand(&mut graph, &input, &request, e, open);
     let _ = height;
     let layout = explore::layout::plan(&graph, &children, width);

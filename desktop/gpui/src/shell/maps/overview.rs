@@ -53,6 +53,12 @@ impl Maps {
             });
         }
     }
+    fn show_action(&self, route: Route) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
+        let owner = self.owner.clone();
+        move |_, win, cx| {
+            let _ = owner.update(cx, |s, cx| s.show(route, win, cx));
+        }
+    }
     fn finding_action(
         &self,
         level: Option<Severity>,
@@ -82,7 +88,7 @@ impl Maps {
                     Button::new("back-overview")
                         .ghost()
                         .icon(Icon::new(IconName::ArrowLeft))
-                        .label(words(cx).gpui.snapshot_summary.clone())
+                        .label(words(cx).desktop.nav.overview.clone())
                         .on_click(cx.listener(|s, _, _, cx| s.close_details(cx))),
                 ),
             )
@@ -102,7 +108,9 @@ impl Maps {
         let w = cx.global::<Words>().0.clone();
         self.brief.pending = Some(cx.spawn(async move |this, cx| {
             let (summary, e) = cx
-                .background_spawn(async move { (Summary::new(&e, &w), e) })
+                .background_spawn(
+                    async move { crate::work::deep(move || (Summary::new(&e, &w), e)) },
+                )
                 .await;
             if this
                 .update(cx, |s, cx| {
@@ -114,7 +122,7 @@ impl Maps {
                 return;
             }
             let result = cx
-                .background_spawn(async move { Comparison::load(&e) })
+                .background_spawn(async move { crate::work::deep(move || Comparison::load(&e)) })
                 .await;
             let _ = this.update(cx, |s, cx| {
                 s.brief.pending = None;
@@ -218,12 +226,7 @@ impl Maps {
                     .label(health)
                     .tooltip(coverage.coverage_note.clone())
                     .on_click(move |_, win, cx| {
-                        let _ = owner.update(cx, |s, cx| {
-                            s.show(Route::Changes, win, cx);
-                            if let Some(ws) = &s.workspace {
-                                ws.reviews[2].update(cx, |r, cx| r.show_health(cx));
-                            }
-                        });
+                        let _ = owner.update(cx, |s, cx| s.show_health(win, cx));
                     }),
             )
             .child(
@@ -244,7 +247,7 @@ impl Maps {
                     &coverage.regions,
                     link("dashboard-map", cx)
                         .label(d.nav.regions.clone())
-                        .on_click(|_, win, cx| win.dispatch_action(Box::new(ShowRegions), cx)),
+                        .on_click(self.show_action(Route::Regions)),
                 ))
                 .child(self.world(false, cx))
         };
@@ -534,7 +537,7 @@ impl Maps {
                                 h_flex()
                                     .gap_2()
                                     .child(
-                                        Icon::new(route.item(cx).2).small().text_color(p.secondary),
+                                        Icon::new(route.item(cx).1).small().text_color(p.secondary),
                                     )
                                     .child(div().truncate().flex_1().text_sm().child(name.clone()))
                                     .child(next(p)),

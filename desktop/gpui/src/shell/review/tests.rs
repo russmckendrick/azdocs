@@ -1,13 +1,16 @@
 use super::{Grouping, Tab, TagFilter};
 
-use crate::shell::{Route, tests::open};
+use crate::shell::{
+    Route,
+    tests::{go, open},
+};
 use gpui_kit::{AppContext, TestAppContext, test::TestWindowExt};
 #[gpui_kit::test]
 fn unit_review_change_row_navigates_to_its_baseline(cx: &mut TestAppContext) {
     let (window, shell) = open(cx, 1380.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
-        win.press("secondary-1", cx);
+        go(&shell, Route::Overview, win, cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -38,7 +41,7 @@ fn unit_high_findings_restore_exact_connection_after_map(cx: &mut TestAppContext
     let (window, shell) = open(cx, 960.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
-        win.click("findings", cx);
+        go(&shell, Route::Findings, win, cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -84,7 +87,7 @@ fn unit_grouped_checks_keep_each_occurrence_and_bulk_set_distinct(cx: &mut TestA
     let (window, shell) = open(cx, 1200.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
-        win.click("findings", cx);
+        go(&shell, Route::Findings, win, cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -120,7 +123,7 @@ fn unit_changes_distinguish_a_removed_tag_from_a_false_setting(cx: &mut TestAppC
     let (window, shell) = open(cx, 1200.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
-        win.click("history", cx);
+        go(&shell, Route::Changes, win, cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -143,11 +146,9 @@ fn unit_changes_distinguish_a_removed_tag_from_a_false_setting(cx: &mut TestAppC
         win.render_frame(cx);
         win.click(("change", i), cx);
         assert!(win.find("evidence-tab").visible());
-        win.click("show-history", cx);
+        go(&shell, Route::Timeline, win, cx);
         assert!(win.find("query-health").visible());
-        win.press("escape", cx);
-        win.render_frame(cx);
-        assert!(!r.read(cx).drill.ledger);
+        go(&shell, Route::Changes, win, cx);
         assert_eq!(r.read(cx).selected, Some(i));
         assert!(win.find(("change", i)).visible());
     })
@@ -157,7 +158,7 @@ fn unit_changes_distinguish_a_removed_tag_from_a_false_setting(cx: &mut TestAppC
 #[gpui_kit::test]
 fn unit_tag_presence_and_audit_filters_use_their_own_denominators(cx: &mut TestAppContext) {
     let (window, shell) = open(cx, 1250.);
-    cx.update_window(window, |_, win, cx| win.press("secondary-6", cx))
+    cx.update_window(window, |_, win, cx| go(&shell, Route::Governance, win, cx))
         .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, win, cx| {
@@ -283,8 +284,9 @@ fn unit_query_health_opens_expanded_from_dashboard(cx: &mut TestAppContext) {
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
         win.click("dashboard-health", cx);
-        let review = shell.read(cx).workspace.as_ref().unwrap().reviews[2].read(cx);
-        assert!(review.drill.ledger && review.health);
+        let review = shell.read(cx).workspace.as_ref().unwrap().reviews[3].read(cx);
+        assert_eq!(shell.read(cx).route, Route::Timeline);
+        assert!(review.health);
         assert!(win.find("query-health").visible());
     })
     .unwrap();

@@ -1,7 +1,7 @@
 //! Both sources become the same immutable, snapshot-scoped index. No database
 //! connection crosses threads or survives a read.
-use crate::{endpoints::resolve_subnet_endpoints, groups::bucket_resources};
 use anyhow::{Context as _, Result};
+use azdocs::topology::{endpoints::resolve_subnet_endpoints, groups::bucket_resources};
 use azdocs::{
     collect::ingest::{resource_from_row, resource_group_from_row, subscription_from_row},
     labels::Labels,
@@ -24,6 +24,19 @@ use std::{
 pub(crate) struct Source {
     pub path: Option<PathBuf>,
     pub snapshot: Option<String>,
+}
+
+/// The file named on the command line, for every later read of the config.
+static CONFIG: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+pub(crate) fn use_config(path: Option<PathBuf>) {
+    if let Some(path) = path {
+        let _ = CONFIG.set(path);
+    }
+}
+
+pub(crate) fn load_config() -> Result<azdocs::config::ConfigDocument, azdocs::error::ConfigError> {
+    azdocs::config::ConfigDocument::load(CONFIG.get().map(PathBuf::as_path))
 }
 
 pub(crate) fn startup_database(doc: Option<&azdocs::config::ConfigDocument>) -> Option<PathBuf> {
@@ -218,7 +231,7 @@ impl Estate {
         ) = if let Some(path) = &source.path {
             let store = Store::open_read_only(path)?;
             let entries = store.list_snapshots()?;
-            let document = azdocs::config::ConfigDocument::load(None).ok();
+            let document = load_config().ok();
             let snapshots: Vec<_> = entries
                 .iter()
                 .map(|entry| entry.snapshot.clone())

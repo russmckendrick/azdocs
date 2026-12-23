@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
-use ts_rs::TS;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DiagnosticError {
@@ -17,7 +16,7 @@ pub enum DiagnosticError {
     Probe(#[from] ArgError),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionVerdict {
     ReadOnly,
@@ -35,14 +34,14 @@ impl PermissionVerdict {
     }
 }
 
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VisibleSubscription {
     pub id: String,
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PermissionGrant {
     pub scope: String,
@@ -52,7 +51,7 @@ pub struct PermissionGrant {
     pub actions: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, TS)]
+#[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccessIssueKind {
     IdentityUnavailable,
@@ -80,14 +79,14 @@ impl AccessIssueKind {
     }
 }
 
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccessIssue {
     pub kind: AccessIssueKind,
     pub scope: String,
 }
 
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionCheck {
     pub checked_at: String,

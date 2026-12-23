@@ -1,0 +1,15 @@
+name: Linux desktop packages
+description: Installs what the desktop app links to on Linux.
+
+runs:
+  using: composite
+  steps:
+    # The second line of libraries is for the window, the last for website
+    # capture.
+    - shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y pkg-config dpkg-dev \
+          libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+          libx11-xcb-dev libxcb1-dev libfontconfig1-dev libfreetype6-dev \
+          libwebkit2gtk-4.1-dev

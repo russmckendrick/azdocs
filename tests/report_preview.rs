@@ -31,7 +31,7 @@ fn writes_print_typography_previews() {
         final_url: format!("https://login.example.com/00000000-0000-0000-0000-000000000000/oauth2/v2.0/authorize?client_id=fixture&redirect_uri=https%3A%2F%2Fweb-dev.azurewebsites.net%2F&nonce={}", "x".repeat(400)),
         captured_at: "2026-09-12T17:49:25.940770+00:00".into(),
         renderer: "fixture".into(),
-        png: include_bytes!("../desktop/src/fixtures/website.png").to_vec(),
+        png: include_bytes!("fixtures/website.png").to_vec(),
     }).unwrap();
     let mut context = ReportContext::build(&store, &snapshot).unwrap();
     let mut missing = context.websites.endpoints[0].clone();

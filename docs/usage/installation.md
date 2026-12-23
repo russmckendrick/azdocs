@@ -1,40 +1,42 @@
 # Installation
 
+One program is the desktop app, the `azdocs` command and the
+[MCP server for AI assistants](mcp.md). Some packages leave the window out:
+
+| Platform | Desktop app and command | Command alone |
+|---|---|---|
+| macOS Apple silicon | Homebrew or DMG | Archive |
+| macOS Intel | – | Homebrew or archive |
+| Windows x86-64 | MSI | Archive |
+| Linux x86-64 and ARM64 | DEB or archive | Homebrew or archive |
+
 ## Homebrew
 
-The public tap contains both the CLI formula and the macOS desktop cask. Install
-the CLI on macOS or Linux with either the fully qualified name:
-
 ```sh
-brew install russmckendrick/tap/azdocs
-```
-
-or tap the repository once and use the shorter name thereafter:
-
-```sh
-brew tap russmckendrick/tap
-brew install azdocs
+brew install --cask russmckendrick/tap/azdocs
 azdocs --version
 ```
 
-On Apple Silicon macOS, install the signed and notarized desktop app from the
-same tap:
+On an Apple silicon Mac this installs the signed and notarized app and links the
+command inside it, with its manual page and shell completions. On Intel Macs and
+Linux it installs the command alone. `brew upgrade --cask azdocs` updates it.
+
+### Moving from 0.4 or earlier
+
+There used to be a formula for the command and a separate `azdocs-desktop` cask.
+`brew update` followed by `brew upgrade` moves both to the new cask. If Homebrew
+keeps an old one, remove it and install again:
 
 ```sh
-brew install --cask russmckendrick/tap/azdocs-desktop
+brew uninstall azdocs
+brew uninstall --cask azdocs-desktop
+brew install --cask russmckendrick/tap/azdocs
 ```
 
-The desktop cask is currently Apple Silicon only. Windows and Linux desktop
-packages are available from
-[GitHub Releases](https://github.com/russmckendrick/azdocs/releases).
-
-Homebrew upgrades both editions in the usual way:
-
-```sh
-brew update
-brew upgrade azdocs
-brew upgrade --cask azdocs-desktop
-```
+On Windows, the new MSI replaces an earlier MSI. If you used the setup `.exe`,
+uninstall that first in *Settings › Apps*. On Linux, remove the `azdocs-desktop`
+DEB or RPM package, or delete the AppImage, before installing the new package.
+Your configuration, snapshots and stored secrets are kept in every case.
 
 ## GitHub Releases
 
@@ -43,9 +45,9 @@ can be downloaded in a browser or with the
 [GitHub CLI](https://cli.github.com/). Every package has a SHA-256 checksum;
 `azdocs-checksums.sha256` contains the complete release manifest.
 
-### CLI
+### The command alone
 
-Each release publishes these CLI archives:
+Each release publishes these archives:
 
 | Platform | Asset |
 |---|---|
@@ -90,15 +92,13 @@ Expand-Archive .\azdocs-windows-amd64.zip -DestinationPath .\azdocs
 Move the extracted directory to a permanent location and add it to the user
 `PATH` if `azdocs.exe` should be available in every terminal.
 
-### Desktop
-
-Desktop packages are published for:
+### Desktop packages
 
 | Platform | Assets |
 |---|---|
-| macOS Apple Silicon | Signed and notarized DMG |
-| Windows x86-64 | NSIS setup executable and MSI |
-| Linux x86-64 and ARM64 | AppImage, DEB and RPM |
+| macOS Apple silicon | Signed and notarized `azdocs-desktop-macos-arm64.dmg` |
+| Windows x86-64 | `azdocs-desktop-windows-amd64.msi` |
+| Linux x86-64 and ARM64 | `azdocs-desktop-linux-<arch>.deb` and `.tar.gz` |
 
 Download and verify the Apple Silicon DMG before opening it:
 
@@ -111,7 +111,7 @@ open azdocs-desktop-macos-arm64.dmg
 
 #### Windows SmartScreen
 
-Windows installers, the desktop app and the CLI's `azdocs.exe` are signed
+The Windows installer and the programs in it are signed
 with a Certum Open Source code-signing certificate issued to
 **Open Source Developer Russell McKendrick** when the release was built with
 signing credentials; a release note says which. SmartScreen reputation builds
@@ -122,12 +122,12 @@ unsigned one always does. Verify the download's checksum (or its attestation wit
 installed app itself never contacts anything but Azure and the websites you
 ask it to capture.
 
-On Windows, download either the setup executable or MSI together with its
-matching `.sha256` file, verify it with `Get-FileHash` as in the CLI example,
-then run the installer.
+On Windows, download the MSI together with its matching `.sha256` file, verify
+it with `Get-FileHash` as in the example above, then run it. It adds azdocs to
+the Start menu and to `PATH`; open a new terminal to use the command.
 
-On Linux, replace `amd64` with `arm64` when appropriate. Downloading the whole
-set lets the shared checksum file verify the AppImage, DEB and RPM together:
+On Linux, replace `amd64` with `arm64` when appropriate. The
+checksum file covers the DEB and the archive:
 
 ```sh
 gh release download --repo russmckendrick/azdocs \
@@ -136,61 +136,52 @@ sha256sum -c azdocs-desktop-linux-amd64.sha256
 sudo apt install ./azdocs-desktop-linux-amd64.deb
 ```
 
-Use the RPM with the distribution's package manager instead, or make the
-AppImage executable with `chmod +x` and run it directly.
+The app needs a Vulkan driver; the package recommends Mesa's. On a distribution
+without DEB packages, unpack the archive into `/usr/local` or `~/.local`. It needs
+WebKitGTK 4.1, Wayland or X11 libraries, and Fontconfig from your distribution.
 
-Keep the included licence and notice files with redistributed CLI copies.
+Keep the included `notices` folder with redistributed copies.
 
-The CLI bundles SQLite and uses rustls, so no system SQLite, OpenSSL or Azure
+azdocs bundles SQLite and uses rustls, so no system SQLite, OpenSSL or Azure
 CLI installation is required. Native secret storage uses macOS Keychain,
 Windows Credential Manager or Linux Secret Service. A headless Linux host can
 use [environment references](configuration.md#credentials-and-environment-variables)
 without a keyring service.
 
-## CLI from source
+## From source
 
-Use a current stable [Rust toolchain](https://rustup.rs/) and its platform C/C++
-linker tools:
+The command needs Rust 1.92 or newer and your platform's C/C++ linker tools. The
+desktop app needs Rust 1.100, and more libraries on Linux.
 
 ```sh
 git clone https://github.com/russmckendrick/azdocs.git
 cd azdocs
-cargo install --path . --locked
-azdocs --version
+cargo install --path cli --locked                  # the command and MCP server
+cargo install --path cli --locked --features app   # and the desktop app
 ```
 
 Cargo installs into its binary directory, normally `~/.cargo/bin` on Unix or
-`%USERPROFILE%\.cargo\bin` on Windows. Put that directory on `PATH` if the
-last command is not found.
+`%USERPROFILE%\.cargo\bin` on Windows. Put that directory on `PATH` if
+`azdocs --version` is not found.
 
-## Desktop from source
-
-The desktop additionally needs Node.js 22.12+ (22.x), pnpm 10 and the
-[Tauri v2 system prerequisites](https://v2.tauri.app/start/prerequisites/) for
-your platform. Linux needs the WebKitGTK development libraries; Windows uses
-WebView2 and Microsoft C++ build tools; macOS needs Xcode command-line tools.
-
-From the repository root:
+For the app on Debian or Ubuntu, install these first:
 
 ```sh
-cd desktop
-pnpm install --frozen-lockfile
-pnpm run tauri dev
+sudo apt install pkg-config libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+  libx11-xcb-dev libxcb1-dev libfontconfig1-dev libfreetype6-dev libwebkit2gtk-4.1-dev
 ```
 
-To create a platform application bundle or installer instead:
+Windows uses WebView2, which is part of Windows 11, and the Microsoft C++ build
+tools. macOS needs the Xcode command-line tools. To build a Mac app bundle in
+`target/bundle/`, signed for this Mac only:
 
 ```sh
-pnpm run tauri build
+./scripts/bundle-macos.sh
 ```
-
-Cargo output is in the workspace's `target/`; bundles are under
-`target/release/bundle/` at the repository root. A local source build is not
-the signed and notarized macOS artifact published by the release workflow.
-Continue with the
-[desktop first-run settings](desktop.md#settings).
 
 ## Shell completions
+
+Homebrew on an Apple silicon Mac and the DEB package set these up for you.
 
 For zsh, create a completion directory and generate the definition:
 

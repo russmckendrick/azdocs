@@ -287,8 +287,7 @@ mod tests {
 /// The last segment of an ARM id — the resource's own name.
 ///
 /// Falls back to the whole id rather than an empty string, so a trailing slash
-/// or a value that is not an ARM id still shows the reader something. Mirrors
-/// `resourceName` in desktop/src/format.ts.
+/// or a value that is not an ARM id still shows the reader something.
 pub fn short_name(arm_id: &str) -> &str {
     arm_id
         .rsplit('/')

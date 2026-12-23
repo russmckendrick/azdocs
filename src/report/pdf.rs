@@ -28,10 +28,9 @@ static TYPST_TEMPLATES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/templat
 /// The vendored report typeface. `typst-assets` ships no proportional sans, so
 /// the document face has to come from the repo.
 use super::fonts::VENDORED_FONTS;
-static PLEX_SERIF_REGULAR: &[u8] =
-    include_bytes!("../../desktop/src/assets/fonts/IBMPlexSerif-Regular.ttf");
+static PLEX_SERIF_REGULAR: &[u8] = include_bytes!("../../data/fonts-pdf/IBMPlexSerif-Regular.ttf");
 static PLEX_SERIF_SEMIBOLD: &[u8] =
-    include_bytes!("../../desktop/src/assets/fonts/IBMPlexSerif-SemiBold.ttf");
+    include_bytes!("../../data/fonts-pdf/IBMPlexSerif-SemiBold.ttf");
 
 /// `typst-assets` families kept purely as a glyph fallback behind the vendored
 /// faces, so a character IBM Plex lacks still renders instead of turning into

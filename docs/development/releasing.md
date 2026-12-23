@@ -1,7 +1,7 @@
 # Releasing
 
 Pushing a version tag runs the complete release path: the normal CI suite,
-metadata and credential gates, CLI archives, desktop packages, GitHub Release
+metadata and credential gates, archives of the command, desktop packages, GitHub Release
 publication, and the Homebrew tap update. A failed build cannot publish a
 partial release.
 
@@ -15,7 +15,7 @@ flowchart LR
     checks --> desktop[Desktop packages]
     desktop -. one SimplySign login at a time .-> cli
     cli & desktop --> release[GitHub Release and checksums]
-    release --> tap[Homebrew formula and cask]
+    release --> tap[Homebrew cask]
 ```
 
 `.github/workflows/ci.yml` is both the push/pull-request workflow and the
@@ -27,15 +27,13 @@ does not rebuild a reduced test subset.
 1. Review the intended commit and a passing `main` CI run. Keep real
    configurations, databases, secrets and report output out of the repository
    and its history.
-2. Keep the versions in `Cargo.toml`,
-   `desktop/src-tauri/Cargo.toml`, `desktop/package.json` and
-   `desktop/src-tauri/tauri.conf.json` aligned. Update `Cargo.lock` after a
-   version change.
+2. Set the version once, under `[workspace.package]` in `Cargo.toml`, and update
+   `Cargo.lock`.
 3. Cut the release notes (below) into `docs/releases/<version>.md` and link
    it from `docs/releases/README.md`. The tag must be `v<version>`.
 4. Review dependency and asset notices whenever dependencies, fonts, icons or
-   adapted queries change: `cargo deny check`, the cargo-about report and
-   `desktop/THIRD_PARTY_LICENSES.md` (`pnpm run licenses`) all gate CI.
+   adapted queries change: `cargo deny check` and the cargo-about report
+   gate CI.
 5. Confirm that the repository is public. Homebrew clients cannot fetch release
    assets from a private GitHub repository.
 
@@ -89,14 +87,14 @@ it by thumbprint.
 flowchart LR
     secrets[CERTUM_* secrets] --> login[Connect-SimplySign.ps1<br/>SimplySign Desktop + TOTP]
     login --> store[Certificate in<br/>Cert:\CurrentUser\My]
-    store --> tauri[tauri build<br/>signs app exe, uninstaller,<br/>setup.exe and MSI]
+    store --> msi[signtool<br/>signs both programs,<br/>then the MSI]
     store --> cli[signtool<br/>signs azdocs.exe]
-    tauri & cli --> verify[signtool verify /pa]
+    msi & cli --> verify[signtool verify /pa]
 ```
 
-In the desktop job Tauri signs as it bundles (`bundle.windows` is merged into
-the notices config), so the app executable and the NSIS uninstaller inside the
-installers are signed as well as the installers themselves. The CLI's Windows
+The desktop job signs `azdocs.exe` and `azdocs-launcher.exe` before they go into
+the MSI, then the MSI. It installs the result on the runner and checks the
+version, `PATH` and signatures. The CLI's Windows
 leg signs `azdocs.exe` before packaging. Both fail the release if a file they
 signed does not verify.
 
@@ -119,7 +117,8 @@ what to expect.
 The Apple certificate must be a **Developer ID Application** identity. An Apple
 Distribution or Developer ID Installer certificate cannot sign the
 direct-download app bundle. The workflow verifies the imported identity, signs
-the macOS app and DMG, notarizes through App Store Connect, mounts the finished
+the macOS app and DMG (`scripts/bundle-macos.sh`, `scripts/package-macos.sh`),
+notarizes through App Store Connect, mounts the finished
 DMG, and checks its signature, staple and Gatekeeper verdict.
 
 Do not place certificates, private keys or token values in the repository,
@@ -127,7 +126,7 @@ workflow YAML, release notes or build artifacts.
 
 ## Published artifacts
 
-The CLI archives use stable, user-facing names:
+The archives of the command use stable, user-facing names:
 
 | Platform | Release asset |
 |---|---|
@@ -137,21 +136,25 @@ The CLI archives use stable, user-facing names:
 | Linux ARM64 | `azdocs-linux-arm64.tar.gz` |
 | Windows x86-64 | `azdocs-windows-amd64.zip` |
 
-Each archive contains the executable, MIT licence, project third-party notice,
-generated locked Rust dependency report, font notice and retained Microsoft
-licence material. Linux CLI archives use musl.
+Each archive contains the executable, with the MCP server, and a `notices` folder.
+Linux archives use musl and have no desktop app: that needs system libraries, so
+it ships in the desktop packages, which are linked against glibc.
 
 Desktop packages are:
 
 | Platform | Release assets |
 |---|---|
 | macOS Apple Silicon | Signed and notarized `azdocs-desktop-macos-arm64.dmg` |
-| Windows x86-64 | NSIS `setup.exe` and MSI installers |
-| Linux x86-64 and ARM64 | AppImage, DEB and RPM packages |
+| Windows x86-64 | `azdocs-desktop-windows-amd64.msi` |
+| Linux x86-64 and ARM64 | `azdocs-desktop-linux-<arch>.deb` and `.tar.gz` |
 
-The desktop bundle embeds the project licence, the static asset/query
-notices, the generated Rust dependency report and the frontend licence
-report under `notices/`.
+`scripts/notices.sh` collects the notices for every package: the project licence,
+the asset and query notices, the font licences and the generated dependency
+report.
+
+The MSI keeps the upgrade code Tauri gave the installers up to 0.4, and the Mac app
+keeps its bundle identifier, so new versions replace old ones. Never change either.
+
 Every artifact has a sibling `.sha256` file, and
 `azdocs-checksums.sha256` consolidates all published hashes.
 
@@ -162,9 +165,9 @@ Every push runs, besides fmt, clippy and the test matrix:
 | Gate | What it holds |
 |---|---|
 | `cargo deny check` (`deny.toml`) | RustSec vulnerabilities anywhere in the graph and unmaintained crates the workspace depends on directly (deeper ones are warnings), the licence allowlist shared with `about.toml`, no wildcard versions, crates.io only, and named bans (`azure_identity`, `openssl-sys`) |
-| `pnpm audit --audit-level=high` | Frontend advisories |
-| Licence notices | `cargo about generate --fail` and `node scripts/frontend-licenses.mjs --check` |
-| Minimum supported Rust | `cargo check --workspace` on the `rust-version` floor (1.92) |
+| Licence notices | `cargo about generate --fail` |
+| Minimum supported Rust | `cargo check` of the library and command on their `rust-version` floor (1.92). The desktop app needs 1.100, which GPUI asks for |
+| Desktop | Clippy, tests and a real website capture on Linux, macOS and Windows |
 | musl | The CLI suite on the two Linux release targets, natively per architecture |
 | Coverage | `cargo llvm-cov` lcov report as a run artifact |
 
@@ -189,10 +192,10 @@ The release workflow uses cargo-about 0.9.2. Reproduce its report with:
 cargo install cargo-about --version 0.9.2 --locked
 cargo fetch --locked
 mkdir -p output/licenses
-cargo about generate --offline --locked --fail docs/licenses/about.hbs -o output/licenses/dependency-licenses.html
+cargo about generate --offline --locked --fail --manifest-path cli/Cargo.toml --features app docs/licenses/about.hbs -o output/licenses/dependency-licenses.html
 ```
 
-`about.toml` covers the five CLI targets, includes transitive and build
+`about.toml` covers every released target, includes transitive and build
 dependencies, and excludes development-only dependencies. Licence generation
 fails when a dependency's licence cannot be determined or is not accepted.
 The explicit asset notices cover IBM Plex, the fallback fonts in
@@ -208,10 +211,9 @@ git push origin vX.Y.Z
 ```
 
 The release body comes from `docs/releases/X.Y.Z.md`. After GitHub publishes
-all files, `.github/workflows/update-tap.yml` writes
-`Formula/azdocs.rb` and `Casks/azdocs-desktop.rb` in
-`russmckendrick/homebrew-tap`, validates their Ruby syntax, and pushes the tap
-commit. The workflow can also be dispatched manually with an existing release
+all files, `.github/workflows/update-tap.yml` writes `Casks/azdocs.rb` in
+`russmckendrick/homebrew-tap` with `.github/scripts/cask.sh`, removes the formula
+and cask it replaces, records both renames for Homebrew, and pushes the commit. The workflow can also be dispatched manually with an existing release
 tag to repair or repeat only the tap update.
 
 ## Verify the published release
@@ -221,10 +223,9 @@ candidate:
 
 ```sh
 brew update
-brew install russmckendrick/tap/azdocs
+brew install --cask russmckendrick/tap/azdocs
 azdocs --version
-
-brew install --cask russmckendrick/tap/azdocs-desktop
+azdocs app
 ```
 
 Also download the direct assets, verify them against

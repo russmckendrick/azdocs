@@ -36,7 +36,7 @@ pub struct AuthConfig {
     pub secret_env: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CollectConfig {
     /// Subscription ids to collect; empty means all visible to the credential.
@@ -57,7 +57,7 @@ impl Default for CollectConfig {
 
 /// `[collect.retry]`: how hard to try before a query is recorded as failed.
 /// The defaults reproduce the previous fixed behaviour.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RetryConfig {
     /// Attempts per request, 1–10.
@@ -120,7 +120,7 @@ impl RetryConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AuditConfig {
     pub required_tags: Vec<String>,
@@ -142,7 +142,7 @@ impl Default for AuditConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StorageConfig {
     pub db_path: PathBuf,
@@ -159,7 +159,7 @@ impl Default for StorageConfig {
 /// How much of the estate a report prints before it stops summarising. Every
 /// cap is honest: the emitter says how many rows or figures it left out, and
 /// the snapshot database and data exports keep the rest.
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ReportConfig {
     /// Resource groups drawn individually in the technical reference; the
@@ -203,7 +203,7 @@ impl ReportConfig {
 /// Look and feel of the exported reports (HTML, PDF, DOCX). The defaults
 /// reproduce the unbranded output exactly; every field can be overridden in
 /// `[branding]`.
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BrandingConfig {
     /// Organisation name shown on covers and footers; empty hides it.

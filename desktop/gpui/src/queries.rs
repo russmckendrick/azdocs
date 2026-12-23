@@ -190,7 +190,9 @@ impl Queries {
         self.indexed = Default::default();
         self.visible.clear();
         let estate = self.estate.clone();
-        let job = cx.background_spawn(async move { estate.query(&name).map(IndexedRows::new) });
+        let job = cx.background_spawn(async move {
+            crate::work::deep(move || estate.query(&name).map(IndexedRows::new))
+        });
         self.load = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |s, cx| {

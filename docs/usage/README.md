@@ -10,15 +10,18 @@ flowchart LR
     collect --> out{Explore}
     out --> report[azdocs report --format all]
     out --> diagram[azdocs diagram --type network]
+    out --> iac[azdocs iac --format all]
     out --> browse[azdocs browse]
-    out --> desktop["Desktop explorer (Tauri app)"]
+    out --> desktop["azdocs app"]
+    out --> mcp["azdocs mcp"]
 ```
 
 1. [Install](installation.md) the binary
 2. [Configure](configuration.md) a read-only service principal
 3. [Collect](collecting.md) a snapshot
-4. Explore in the [desktop app](desktop.md), export [reports](reports.md) and
-   [diagrams](diagrams.md), or [browse](tui.md) interactively
+4. Explore in the [desktop app](desktop.md), export [reports](reports.md),
+   [diagrams](diagrams.md), and [Infrastructure as Code](iac.md), or [browse](tui.md) interactively.
+   Let an [AI assistant](mcp.md) answer questions from it
 5. [Diff snapshots](snapshots.md) over time, extend the [query pack](queries.md), wire it into [CI](ci.md)
 
 Capture [website screenshots](website-screenshots.md) from the desktop and include them in offline exports.

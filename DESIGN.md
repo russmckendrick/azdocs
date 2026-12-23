@@ -12,10 +12,10 @@ the same palette is how they drift.
 
 | Where | What it holds |
 |---|---|
-| [`desktop/src/styles.css`](desktop/src/styles.css) | **The tokens.** The only place a colour value is written down. |
+| [`desktop/gpui/assets/tokens.css`](desktop/gpui/assets/tokens.css) | **The tokens.** The only place a colour value is written down. |
 | [`docs/reference/design.md`](docs/reference/design.md) | **The language.** Frame, rules, rationale, component anatomy — the authoritative sheet. |
-| [`docs/reference/design.html`](docs/reference/design.html) | **The swatches.** Generated from `styles.css`, because Markdown cannot show a colour. |
-| [`docs/development/desktop-relationships.md`](docs/development/desktop-relationships.md) | **The Map workspace contract**, including its regression rules. |
+| [`docs/reference/design.html`](docs/reference/design.html) | **The swatches.** Generated from `tokens.css`, because Markdown cannot show a colour. |
+| [`docs/development/desktop-relationships.md`](docs/development/desktop-relationships.md) | **The map contract**: what a map must show and how links are drawn. |
 
 Regenerate the swatch sheet after changing a token:
 
@@ -36,14 +36,13 @@ undo. Everything else is in [`docs/reference/design.md`](docs/reference/design.m
   category set, the severity set and the three named accents, each meaning
   one thing everywhere.
 - **No numbering chrome.** Figures get a caption, not a number.
-- **Nothing below 11px** at the default text scale; type and spacing are
-  `rem` off a 12px base so the reader can scale them, hairlines stay `px`.
+- **Nothing below 11px** at the default text scale; hairlines stay
+  one pixel.
 - **Cards are the Overview's idiom, not the app's.** Estate is tree + table,
   Map a canvas, Inventory and Findings filters + tables, records an evidence
   sheet. Stay dense; polish comes from hierarchy, not whitespace.
 - **Azure artwork lives in the workspace.** Navigation uses one outline
   icon set (Lucide); official Azure icons identify real resources in tables,
   cards, the canvas and records at the documented sizes.
-- **Dark re-tunes, it does not invert.** Never hardcode a canvas colour; the
-  Cytoscape stage reads `--graph-*`/`--kind-*` at build time and rebuilds on
-  theme change, and both dark blocks in `styles.css` must agree.
+- **Dark re-tunes, it does not invert.** Never hardcode a canvas colour; maps
+  read the `--graph-*`/`--kind-*` tokens, and both dark blocks in `tokens.css` must agree.

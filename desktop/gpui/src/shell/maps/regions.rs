@@ -322,18 +322,22 @@ impl Maps {
                     |_, _, _| (),
                     move |b, _, win, _| {
                         // Batch the faint registration dots in one draw order.
-                        let mut dots = gpui_kit::Path::new(b.origin);
-                        let tex = (point(0., 1.), point(0., 1.), point(0., 1.));
+                        let mut dots = PathBuilder::fill();
                         let dx = point(px(1.5), px(0.));
                         let dy = point(px(0.), px(1.5));
                         for y in (0..f32::from(b.size.height) as usize).step_by(22) {
                             for x in (0..f32::from(b.size.width) as usize).step_by(22) {
                                 let pos = b.origin + point(px(x as f32), px(y as f32));
-                                dots.push_triangle((pos, pos + dx, pos + dy), tex);
-                                dots.push_triangle((pos + dx, pos + dx + dy, pos + dy), tex);
+                                dots.move_to(pos);
+                                dots.line_to(pos + dx);
+                                dots.line_to(pos + dx + dy);
+                                dots.line_to(pos + dy);
+                                dots.close();
                             }
                         }
-                        win.paint_path(dots, p.coast.opacity(0.38));
+                        if let Ok(dots) = dots.build() {
+                            win.paint_path(dots, p.coast.opacity(0.38));
+                        }
                     },
                 )
                 .absolute()

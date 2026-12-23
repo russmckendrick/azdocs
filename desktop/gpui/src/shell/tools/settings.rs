@@ -745,7 +745,11 @@ impl Tools {
                             primary("continue-collection")
                                 .disabled(locked)
                                 .label(w.gpui.collect_next.clone())
-                                .on_click(cx.listener(|s, _, win, cx| s.collection(win, cx))),
+                                .on_click(
+                                    cx.listener(|s, _, win, cx| {
+                                        s.go(Route::Collect, None, win, cx)
+                                    }),
+                                ),
                         )
                     }),
             )
@@ -758,13 +762,15 @@ impl Tools {
         let t = &d.settings;
         let a = &t.editor;
         let mut side = v_flex().flex_none().w(rems(15.)).bg(p.panel).gap_1().p_3();
-        let mut heading = &t.appearance;
+        let mut heading = match self.pane {
+            Pane::Collection => &d.shell.collect,
+            Pane::Websites => &w.common.websites.title,
+            _ => &t.appearance,
+        };
         for (pane, name, icon) in [
             (Pane::Appearance, &t.appearance, IconName::Monitor),
             (Pane::Connection, &a["tenants"], IconName::KeyRound),
-            (Pane::Collection, &d.shell.collect, IconName::RefreshCw),
             (Pane::Defaults, &a["defaults"], IconName::Settings),
-            (Pane::Websites, &w.common.websites.title, IconName::Globe),
             (Pane::Shortcuts, &t.shortcuts, IconName::Command),
             (Pane::Diagnostics, &w.gpui.diagnostics, IconName::Database),
         ] {
@@ -972,11 +978,9 @@ impl Tools {
                     .child(caption(&w.gpui.operations, cx))
                     .children(
                         [
-                            (
-                                &w.desktop.nav.switch_workspace,
-                                &SwitchWorkspace as &dyn Action,
-                            ),
-                            (&w.gpui.snapshot_search, &SearchResources),
+                            (&w.gpui.find_anything, &SearchResources as &dyn Action),
+                            (&w.gpui.next_view, &NextView),
+                            (&w.gpui.previous_view, &PreviousView),
                             (&d.shell.open_data, &OpenData),
                             (&w.gpui.back, &GoBack),
                             (&w.gpui.forward, &GoForward),
@@ -985,8 +989,8 @@ impl Tools {
                         ]
                         .map(|(name, action)| pair(name, win.keystroke_text_for(action, cx), cx)),
                     )
-                    .child(caption(&w.gpui.workspace_menu, cx).mt_3())
-                    .children(ROUTES.map(|r| pair(r.item(cx).0, r.shortcut(win, cx), cx))),
+                    .child(caption(&w.gpui.places, cx).mt_3())
+                    .children(Place::ALL.map(|v| pair(v.item(cx).0, v.shortcut(win, cx), cx))),
             );
         } else if self.pane == Pane::Websites {
             body = body.child(self.websites(cx));
@@ -1029,7 +1033,7 @@ impl Tools {
                             .self_start()
                             .label(a["setup"].clone())
                             .on_click(cx.listener(|s, _, win, cx| {
-                                s.request(Pending::Pane(Pane::Connection), win, cx)
+                                s.go(Route::Settings, Some(Pane::Connection), win, cx)
                             })),
                     );
             } else if self.pane == Pane::Collection {
@@ -1137,8 +1141,11 @@ impl Tools {
                     h_flex()
                         .gap_2()
                         .child(primary("keep-editing").label(a["stay"].clone()).on_click(
-                            cx.listener(|s, _, _, cx| {
+                            cx.listener(|s, _, win, cx| {
                                 s.pending = None;
+                                if s.route != Route::Settings {
+                                    s.go(Route::Settings, None, win, cx);
+                                }
                                 cx.notify();
                             }),
                         ))
@@ -1159,14 +1166,16 @@ impl Tools {
             .bg(p.panel)
             .min_h_0()
             .flex_1()
-            .child(
-                div()
-                    .id("preferences-list")
-                    .w(rems(15.))
-                    .overflow_y_scrollbar()
-                    .flex_none()
-                    .child(side),
-            )
+            .when(self.route == Route::Settings, |v| {
+                v.child(
+                    div()
+                        .id("preferences-list")
+                        .w(rems(15.))
+                        .overflow_y_scrollbar()
+                        .flex_none()
+                        .child(side),
+                )
+            })
             .child(
                 v_flex()
                     .flex_1()
@@ -1231,15 +1240,32 @@ mod profile_tests {
         assert!(!tools.read(cx).use_environment);
         assert!(win.try_find("continue-collection").is_none());
         assert!(win.find("save").bounds().right()<=px(960.));
-        win.click("discard",cx);
-        win.render_frame(cx);
-        assert!(tools.read(cx).use_environment);
-        assert!(!tools.read(cx).dirty(cx));
-        win.click("continue-collection",cx);
-        win.render_frame(cx);
-        assert!(tools.read(cx).pane==Pane::Collection);
-        assert!(!tools.read(cx).auto_capture);
-        assert!(!tools.read(cx).running());
+        crate::shell::tests::go(&shell, Route::Collect, win, cx);
+        assert!(tools.read(cx).pane==Pane::Connection);
+        win.click("keep-editing",cx);
     }).unwrap();
+        cx.run_until_parked();
+        cx.update_window(window, |_, win, cx| {
+            let tools = shell.read(cx).workspace.as_ref().unwrap().tools.clone();
+            win.render_frame(cx);
+            assert_eq!(shell.read(cx).route, Route::Settings);
+            assert!(tools.read(cx).dirty(cx));
+            win.click("discard", cx);
+            win.render_frame(cx);
+            assert!(tools.read(cx).use_environment);
+            assert!(!tools.read(cx).dirty(cx));
+            win.click("continue-collection", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(window, |_, win, cx| {
+            let tools = shell.read(cx).workspace.as_ref().unwrap().tools.clone();
+            win.render_frame(cx);
+            assert_eq!(shell.read(cx).route, Route::Collect);
+            assert!(tools.read(cx).pane == Pane::Collection);
+            assert!(!tools.read(cx).auto_capture);
+            assert!(!tools.read(cx).running());
+        })
+        .unwrap();
     }
 }

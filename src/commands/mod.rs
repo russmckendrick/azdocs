@@ -2,6 +2,7 @@ pub mod check;
 pub mod collect;
 pub mod config;
 pub mod diagram;
+pub mod iac;
 pub mod init;
 pub mod query;
 pub mod report;

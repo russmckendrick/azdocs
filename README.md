@@ -1,7 +1,7 @@
 # azdocs
 
-Audit, explore, and document an Azure estate from a desktop application or the
-command line. `azdocs` runs a pack of Azure Resource Graph queries with a
+Audit, explore, and document an Azure estate. One program is a desktop app, a
+command, and an MCP server for AI assistants. `azdocs` runs a pack of Azure Resource Graph queries with a
 **service principal with Reader access**, stores collected evidence locally in
 SQLite snapshots, then lets you investigate resources, findings, and
 relationships or export reports offline.
@@ -17,36 +17,40 @@ relationships or export reports offline.
   public database endpoints, disks using platform-managed encryption keys,
   missing required tags, orphaned resources, and more — graded by severity
 - **Snapshots**: diff estates over time, prune old runs
-- **Desktop explorer**: Tauri app with a subscription/resource-group tree,
-  searchable resource ledger, property inspector, findings, snapshot history,
-  and a Cytoscape.js Azure-icon estate map — all backed by the same local
-  database
-- **Website evidence**: desktop collection captures website screenshots using
-  the platform webview and saves them with the snapshot for offline review
+- **Desktop app**: a native window with a summary page, searchable resource list,
+  connection maps, regions, findings, tags and snapshot history, all backed by
+  the same local database
+- **AI assistants**: `azdocs mcp` answers an assistant's questions from saved
+  snapshots, without access to Azure or your credentials
+- **Website evidence**: the app captures website screenshots using the
+  platform webview and saves them with the snapshot for offline review
 - **TUI**: browse the stored estate interactively (`azdocs browse`)
-- **CLI portability**: one executable with bundled SQLite and no OpenSSL or
-  Azure CLI runtime dependency. Desktop builds use the platform's webview.
+- **Portable**: one executable with bundled SQLite and no OpenSSL or Azure CLI
+  runtime dependency
 
 ## Documentation
 
 Full documentation lives in [docs/](docs/README.md):
 
-- [Usage](docs/usage/README.md) — install, configure, collect, explore, export, browse, CI
+- [Usage](docs/usage/README.md) — install, configure, collect, explore, export, assistants, CI
 - [Development](docs/development/README.md) — architecture, data model, testing, contributing
 - [Reference](docs/reference/README.md) — queries, operational evidence, themes, labels and diagram standards
 
 ## Install
 
-Install the CLI on macOS or Linux with Homebrew:
+On macOS or Linux with Homebrew:
 
 ```sh
-brew install russmckendrick/tap/azdocs
+brew install --cask russmckendrick/tap/azdocs
 ```
 
-Portable CLI archives for macOS, Linux and Windows are on the
+On an Apple silicon Mac this installs the app with the command inside it. Intel
+Macs and Linux get the command alone. A Windows installer, Linux desktop packages
+and portable archives of the command are on the
 [Releases page](https://github.com/russmckendrick/azdocs/releases). See
 [Installation](docs/usage/installation.md) for direct downloads, checksums,
-source builds and platform details.
+source builds and platform details,
+including how to move from 0.4.
 
 ## Quick start
 
@@ -82,18 +86,19 @@ Reader must be granted on each subscription or parent scope you intend to audit.
 
 ### Desktop
 
-On Apple Silicon macOS:
+Open azdocs from Finder, the Start menu or your launcher, or run `azdocs app`.
+Open **Settings › Tenants**, test and save the connection, then choose
+**Collect snapshot**. A configuration made with `azdocs init` works too. See the
+[desktop guide](docs/usage/desktop.md).
+
+### AI assistants
 
 ```sh
-brew install --cask russmckendrick/tap/azdocs-desktop
+claude mcp add --scope user azdocs -- azdocs mcp
 ```
 
-The Releases page also provides the signed and notarized macOS DMG, Windows
-x86-64 installers, and Linux x86-64/ARM64 packages.
-Open **Settings → Add tenant**, test and save the connection, then choose
-**Collect snapshot**. A CLI-created configuration can also be used. Desktop
-source-build instructions are in the
-[desktop guide](docs/usage/desktop.md).
+Then ask what changed since the last snapshot. What the assistant reads goes to
+its provider; [read this first](docs/usage/mcp.md).
 
 ## Configuration
 
@@ -140,6 +145,8 @@ covers inheritance, selection, secret storage and migration.
 | `azdocs diagram --type hierarchy\|resources\|network\|vnets\|resource-groups\|workbook` | Export diagrams |
 | `azdocs query list/show/run` | Inspect and run individual KQL queries |
 | `azdocs browse` | Interactive TUI over a stored snapshot |
+| `azdocs app [database]` | Open the desktop app |
+| `azdocs mcp` | Serve stored snapshots to an AI assistant |
 | `azdocs completions <shell>` | Shell completions |
 
 Global flags, environment variables, JSON output and exit codes are in the
@@ -189,21 +196,15 @@ and [operational evidence](docs/reference/operational-evidence.md).
 
 ```sh
 cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked  # CLI + desktop backend; no Azure needed
-
-cd desktop
-pnpm install --frozen-lockfile
-pnpm run lint
-pnpm run typecheck
-pnpm test
-pnpm run build
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked                                      # library and command
+cargo run --locked -p azdocs-cli --features app -- app   # with the desktop app
 ```
 
-Workspace checks need the desktop platform prerequisites. For CLI-only work,
-use `cargo test --locked` and `cargo clippy --all-targets --locked -- -D warnings`.
+No Azure account is needed. Building the app needs Rust 1.100 and, on Linux,
+[graphics libraries](docs/usage/installation.md#from-source).
 See [Contributing](CONTRIBUTING.md) and [Testing](docs/development/testing.md)
-for golden-file review, generated contracts and native smoke tests.
+for golden-file review and native smoke tests.
 
 ## Licence and security
 

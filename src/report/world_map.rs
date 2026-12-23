@@ -10,8 +10,8 @@ use super::NameCount;
 use super::theme::Palette;
 use crate::model::azure_values::region_catalogue;
 
-/// Written by `desktop/scripts/build-land-outline.mjs` alongside the
-/// desktop's copy; `world-map.test.ts` checks the two agree.
+/// Natural Earth's 1:110m land, simplified to about a third of its points and
+/// rounded to 0.01°; Antarctica is left out. The desktop draws the same file.
 const LAND_OUTLINE: &str = include_str!("../../data/land_outline.json");
 
 const RADIANS: f64 = std::f64::consts::PI / 180.0;
@@ -53,7 +53,7 @@ const MAX_RADIUS: f64 = 9.0;
 /// Clear space kept between neighbouring markers after spreading.
 const MARKER_GAP: f64 = 1.5;
 
-/// Natural Earth I, the projection `desktop/src/components/world-map.ts`
+/// Natural Earth I, the projection the desktop's regions view
 /// uses, so a region lands on the same coastline in both surfaces.
 fn natural_earth(longitude: f64, latitude: f64) -> (f64, f64) {
     let lambda = longitude * RADIANS;

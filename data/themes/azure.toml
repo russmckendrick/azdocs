@@ -1,7 +1,7 @@
 # Azure: the desktop app carried into print. The navy navigation frame becomes
 # the cover, Azure blue carries headings and links, and tables and summary
 # figures take the workspace's cool neutral tints. Values mirror the light
-# `--az-*` roles in desktop/src/styles.css.
+# `--az-*` roles in desktop/gpui/assets/tokens.css.
 
 title = "Azure"
 description = "The desktop's navy frame and Azure blue, with tinted tables and a gradient cover."

@@ -76,7 +76,7 @@ colour and placement rules, and [prompts](PROMPTS.md) for the generation record
 and regeneration constraints. [`manifest.json`](manifest.json) provides the
 same asset inventory and palette in a machine-readable form.
 
-The desktop masthead, browser favicons and Tauri packaging derive from these
+The desktop title bar and the app icons in `packaging/` derive from these
 production SVGs.
 
 The vector generator requires Python 3 and `fonttools` (`python3 -m pip install

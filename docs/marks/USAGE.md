@@ -127,20 +127,11 @@ Keep transparency for standalone marks, lockups and the app icons' outer margins
 The current SVGs are the design sources in `docs/marks/`; desktop consumers
 should reference or derive from them rather than maintaining separate artwork.
 
-The desktop masthead and browser favicons load their light/dark SVGs directly
-from `docs/marks/assets/`. Native application bundles require platform-specific
-formats. Tauri's dev and package builds regenerate those derivatives
-automatically from the same app-icon SVG. To refresh them without starting a
-build, run:
-
-```sh
-cd desktop
-pnpm run icons
-```
-
-The command compares the source SVG hash with the generated native set before
-running Tauri's converter. Use `pnpm run icons -- --force` only when the icon
-toolchain itself changes and the same SVG must be regenerated.
+The desktop title bar embeds its SVG from `docs/marks/assets/`. Native packages need
+platform formats, which are committed in `packaging/`: `macos/AppIcon.icns`,
+`windows/AppIcon.ico` and `linux/icon.png` (512px). All three come from
+`azdocs-app-icon-light.svg`. When that changes, export the PNG sizes again and
+rebuild the `.icns` with `iconutil` and the `.ico` with an icon tool.
 
 At the desktop masthead's constrained height, use the standalone mark followed
 by a bold live-text `zdocs`. This preserves the A as the initial letter while

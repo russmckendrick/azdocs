@@ -108,7 +108,7 @@ impl ActivityBar {
     pub(super) fn toggle_notifications(&mut self, cx: &mut Context<Self>) {
         self.notify = !self.notify;
         if !self.notify {
-            cx.dismiss_system_notification(&self.tag());
+            cx.dismiss_system_notification(&self.tag()).detach();
         }
         cx.notify();
     }
@@ -392,10 +392,9 @@ mod tests {
                 crate::init(cx, Arc::new(Labels::builtin().unwrap()));
             }
             let bounds = Bounds::new(Default::default(), size(px(1200.), px(750.)));
-            crate::open_workspace(Source::default(), bounds, cx).unwrap()
+            crate::open_workspace(Source::default(), bounds, cx)
         });
-        cx.run_until_parked();
-        win
+        crate::shell::tests::opened(cx, win)
     }
 
     #[gpui_kit::test]

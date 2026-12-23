@@ -56,7 +56,7 @@ impl Global for Palette {}
 
 impl Palette {
     pub fn read(dark: bool) -> Result<Self> {
-        let css = include_str!("../../src/styles.css");
+        let css = include_str!("../assets/tokens.css");
         let section = |selector: &str| {
             css.split_once(selector)
                 .and_then(|(_, rest)| rest.split_once('}'))
@@ -181,6 +181,7 @@ impl Appearance {
             c.accent_foreground = p.text;
             c.popover = p.panel;
             c.popover_foreground = p.text;
+            c.accordion = p.panel;
             c.list = p.panel;
             c.list_hover = p.hover;
             c.list_active = p.selected;

@@ -248,9 +248,7 @@ impl Review {
         let e = &self.estate;
         let bases = self.bases();
         let mut body = h_flex().gap_2().px_4().py_2();
-        if self.drill.ledger {
-            body = body.child(div().flex_1().child(caption(&w.gpui.show_history, cx)));
-        } else if !bases.is_empty() {
+        if !bases.is_empty() {
             let title = bases
                 .iter()
                 .find(|(_, _, s)| *s)
@@ -288,17 +286,6 @@ impl Review {
         } else {
             body = body.child(div().flex_1().child(e.snapshot().date.clone()));
         }
-        body.child(
-            choice("show-history", self.drill.ledger, cx)
-                .small()
-                .label(w.gpui.show_history.clone())
-                .on_click(cx.listener(|s, _, win, cx| {
-                    if let Some(owner) = s.owner.upgrade() {
-                        owner.read(cx).focus.clone().focus(win, cx);
-                    }
-                    s.drill.ledger ^= true;
-                    cx.notify()
-                })),
-        )
+        body
     }
 }

@@ -96,7 +96,7 @@ pub(super) fn expand(
             continue;
         }
         opened.insert(group);
-        let detail = crate::topology::build(
+        let detail = azdocs::topology::build(
             &TopologyRequest {
                 mode: TopologyMode::Group {
                     group_id: id.clone(),
@@ -221,7 +221,7 @@ mod tests {
             mode: TopologyMode::Estate {
                 expanded_subscriptions: ids.clone(),
             },
-            scope: crate::topology::TopologyScope {
+            scope: azdocs::topology::TopologyScope {
                 subscriptions: ids,
                 ..Default::default()
             },

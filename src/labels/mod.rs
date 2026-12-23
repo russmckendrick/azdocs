@@ -344,6 +344,10 @@ mod tests {
         "p90",
         "p99",
         "rate",
+        "files",
+        "native",
+        "fallback",
+        "note",
     ];
 
     fn builtin_source() -> &'static str {

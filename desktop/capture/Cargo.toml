@@ -1,0 +1,41 @@
+[package]
+name = "azdocs-capture"
+version.workspace = true
+description = "Isolated native webview that turns a website into a screenshot"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+
+# Deliberately independent of the azdocs library: it takes a URL and returns a
+# picture. Which URLs, and where the result is stored, is the caller's business.
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+tao = { version = "0.35.3", default-features = false, features = ["rwh_06"] }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+url = "2.5"
+wry = { version = "0.55.1", default-features = false, features = ["os-webview", "protocol"] }
+
+# Only macOS hands script results back as native values.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+serde_json = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.4"
+block2 = "0.6.2"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSObject", "NSError", "NSString", "NSData", "NSDictionary", "NSURL", "NSURLRequest"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSImage", "NSBitmapImageRep", "NSImageRep"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKSnapshotConfiguration", "WKNavigationDelegate", "WKNavigationAction", "WKNavigationResponse", "WKNavigation", "WKUIDelegate", "WKFrameInfo", "WKSecurityOrigin"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# These types cross the Wry 0.55 API boundary and must stay on Wry's versions.
+webview2-com = "0.38"
+windows = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# GTK, WebKitGTK and Cairo objects cross the Wry 0.55 API boundary too.
+gtk = "0.18"
+webkit2gtk = { version = "2.0", features = ["v2_40"] }
+cairo-rs = { version = "0.18", features = ["png"] }

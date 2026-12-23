@@ -4,8 +4,7 @@
 //! key can only mean a hole in the built-in and a surplus key is a typo.
 //!
 //! Leaves are `String`, [`Plural`] or a flat string map — never `Option` or
-//! `Vec` — because the desktop derives its TypeScript type from the
-//! serialised JSON, where those shapes lose information.
+//! `Vec` — so every key can be overridden on its own by a user file.
 
 use serde::{Deserialize, Serialize};
 
@@ -40,6 +39,15 @@ pub struct Labels {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GpuiLabels {
+    pub publish: String,
+    pub snapshots: String,
+    pub places: String,
+    pub timeline: String,
+    pub reports_view: String,
+    pub next_view: String,
+    pub previous_view: String,
+    pub export_action: String,
+    pub find_anything: String,
     pub client_secret: String,
     pub match_count: String,
     pub external_target: String,
@@ -51,15 +59,15 @@ pub struct GpuiLabels {
     pub operations: String,
 
     pub export_extensions: std::collections::BTreeMap<String, String>,
+    pub export_iac_title: String,
+    pub iac_presets: std::collections::BTreeMap<String, ExportPresetLabels>,
     pub terms: std::collections::BTreeMap<String, String>,
     pub first_snapshot: String,
     pub baseline_help: String,
     pub expand_subscriptions: String,
     pub query_text: String,
-    pub source_tenant: String,
     pub subscription_findings: String,
 
-    pub workspace_menu: String,
     pub secret_env_missing: String,
     pub secret_native_missing: String,
     pub tenant_reference_hint: String,
@@ -86,12 +94,9 @@ pub struct GpuiLabels {
     pub fit_selection: String,
     pub fit_canvas: String,
 
-    pub snapshot_summary: String,
     pub recent_trend: String,
     pub common_types: String,
     pub collected_data: String,
-    pub find: String,
-    pub export_action: String,
     pub list: String,
     pub connections: String,
     pub tags_view: String,
@@ -124,9 +129,7 @@ pub struct GpuiLabels {
     pub no_resource: String,
     pub show_all_regions: String,
     pub all_changes: String,
-    pub review_return: String,
     pub overview_note: String,
-    pub data_actions: String,
     pub show_tree: String,
     pub audit_gaps: String,
     pub baseline_only: String,
@@ -151,7 +154,6 @@ pub struct GpuiLabels {
     pub brief_groups: String,
     pub brief_rule: String,
     pub brief_connected: Plural,
-    pub capture_helper: String,
     pub capture_after: String,
     pub collect_detail: String,
     pub busy: String,
@@ -192,11 +194,9 @@ pub struct GpuiLabels {
     pub open_failed: String,
     pub read_only: String,
     pub demo: String,
-    pub estate_hint: String,
     pub filters: String,
     pub clear_filters: String,
     pub filter_rows: String,
-    pub snapshot_search: String,
     pub export_requires_database: String,
     pub all_findings: String,
     pub estate_inventory: String,
@@ -207,8 +207,6 @@ pub struct GpuiLabels {
     pub estate_focus: String,
     pub estate_filtered: String,
     pub estate_dock: String,
-    pub summary_hint: String,
-    pub query_hint: String,
     pub copy: String,
 }
 
@@ -633,10 +631,21 @@ pub struct CliLabels {
     pub check: CheckLabels,
     pub collect: CollectLabels,
     pub diagram: CliDiagramLabels,
+    pub iac: CliIacLabels,
     pub init: InitLabels,
     pub query: QueryLabels,
     pub report: CliReportLabels,
     pub snapshots: SnapshotsLabels,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CliIacLabels {
+    pub bicep_written: String,
+    pub terraform_written: String,
+    pub azcli_written: String,
+    pub nothing_to_write: String,
+    pub caveat_note: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -871,8 +880,7 @@ pub struct TuiMessages {
 // ----------------------------------------------------------------- desktop --
 //
 // Typed here rather than in the desktop crate so one loader validates the
-// whole user file and `azdocs check` can report a typo anywhere in it. The
-// frontend's TypeScript type is inferred from the serialised JSON, so keep
+// whole user file and `azdocs check` can report a typo anywhere in it. Keep
 // every leaf a `String`, a [`Plural`] or a `BTreeMap<String, String>`.
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

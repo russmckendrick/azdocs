@@ -30,13 +30,10 @@ impl Maps {
         let card = panel(p).child(heading(
             &d.history.trend,
             link("dashboard-history", cx)
-                .label(w.gpui.show_history.clone())
+                .label(w.gpui.timeline.clone())
                 .on_click(move |_, win, cx| {
                     let _ = owner.update(cx, |s, cx| {
-                        s.show(Route::Changes, win, cx);
-                        if let Some(ws) = &s.workspace {
-                            ws.reviews[2].update(cx, |r, cx| r.show_history(cx));
-                        }
+                        s.show(Route::Timeline, win, cx);
                     });
                 }),
         ));

@@ -600,7 +600,10 @@ impl Maps {
 #[cfg(test)]
 mod tests {
     use super::Entry;
-    use crate::shell::tests::open;
+    use crate::shell::{
+        Route,
+        tests::{go, open},
+    };
     use gpui_kit::{AppContext, TestAppContext, test::TestWindowExt};
 
     #[gpui_kit::test]
@@ -655,7 +658,7 @@ mod tests {
         let (window, shell) = open(cx, 1380.);
         cx.update_window(window, |_, win, cx| {
             win.render_frame(cx);
-            win.click("estate-inventory", cx);
+            go(&shell, Route::Estate, win, cx);
             win.click("toggle-tree", cx);
             win.click("map-search", cx);
             win.input("web-dev", cx);
@@ -674,8 +677,8 @@ mod tests {
             let scope = crate::explorer::Scope::Group(ws.estate.rows[ix].group);
             win.click(("map-resource", ix), cx);
             assert!(win.find("copy-id").visible());
-            for shortcut in ["secondary-3", "secondary-2"] {
-                win.press(shortcut, cx);
+            for route in [Route::Explore, Route::Estate] {
+                go(&shell, route, win, cx);
                 win.render_frame(cx);
                 let ws = shell.read(cx).workspace.as_ref().unwrap();
                 assert_eq!(win.find("map-search").value(), Some("web-dev"));
@@ -691,14 +694,14 @@ mod tests {
         let (window, shell) = open(cx, 1380.);
         cx.update_window(window, |_, win, cx| {
             win.render_frame(cx);
-            win.click("estate-inventory", cx);
+            go(&shell, Route::Estate, win, cx);
             let estate = shell.read(cx).workspace.as_ref().unwrap().estate.clone();
             let id = |i: usize| {
                 gpui_kit::SharedString::from(format!("row-{}", estate.rows[i].resource.id))
             };
             win.click(id(0), cx);
-            win.press("secondary-3", cx);
-            win.press("secondary-2", cx);
+            go(&shell, Route::Explore, win, cx);
+            go(&shell, Route::Estate, win, cx);
             win.press("down", cx);
             assert_eq!(win.find(id(1)).selected(), Some(true));
             win.click("estate-split", cx);
@@ -715,7 +718,7 @@ mod tests {
             win.render_frame(cx);
             win.click("map-lines", cx);
             win.click(("line", 0usize), cx);
-            win.click("estate-inventory", cx);
+            go(&shell, Route::Estate, win, cx);
             assert!(win.find(("line", 0usize)).visible());
             win.click("toggle-tree", cx);
             win.click("estate-split", cx);
@@ -735,7 +738,7 @@ mod tests {
         let (window, shell) = open(cx, 1380.);
         cx.update_window(window, |_, win, cx| {
             win.render_frame(cx);
-            win.click("estate-inventory", cx);
+            go(&shell, Route::Estate, win, cx);
             win.click(("signal", 1usize), cx);
             let ws = shell.read(cx).workspace.as_ref().unwrap();
             let ix = ws
@@ -772,7 +775,7 @@ mod tests {
                 maps.estate.rows[maps.linked.row.unwrap()].resource.name,
                 "stprodapp01"
             );
-            win.click("estate-inventory", cx);
+            go(&shell, Route::Estate, win, cx);
             assert!(win.find("copy-id").visible());
         })
         .unwrap();
@@ -783,7 +786,7 @@ mod tests {
         let (window, shell) = open(cx, 1380.);
         cx.update_window(window, |_, win, cx| {
             win.render_frame(cx);
-            win.press("secondary-3", cx);
+            go(&shell, Route::Explore, win, cx);
         })
         .unwrap();
         cx.run_until_parked();

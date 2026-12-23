@@ -1,13 +1,11 @@
 # Testing
 
 ```sh
-cargo test --locked                 # CLI crate; HTTP tests use local mocks
-cargo test --workspace --locked     # both Rust packages (CI tests them in separate jobs)
-cargo test -p azdocs-desktop        # desktop topology, DTO and command helpers
+cargo test --locked                 # library and command; HTTP uses local mocks
+cargo test --locked -p azdocs-gpui  # the desktop window, without opening one
 cargo test --test collect_test      # one integration suite
 cargo insta review                  # accept intended golden changes
 INSTA_UPDATE=always cargo test      # regenerate all goldens (eyeball the diff!)
-cd desktop && pnpm test             # unit project (node) + component project (jsdom)
 ```
 
 ## Layers
@@ -38,16 +36,13 @@ flowchart TD
 | draw.io XML | Structural re-parse: well-formed, unique ids, resolving refs | `tests/diagram_golden_test.rs` |
 | Diagram geometry | Summary canvases obey the page-width/height budget; every connector segment is axis-aligned; routes are deterministic | `src/diagram/svg.rs`, `src/diagram/route.rs`, `src/diagram/page.rs` |
 | TUI | `TestBackend` buffer snapshots + key-event sequences | `tests/tui_test.rs` |
-| Desktop topology | Pure-function tests over a synthetic 1,000-resource estate: drawn + folded + aggregated always equals total, deterministic output, fan-out folding, scope filters counted | `desktop/src-tauri/src/topology.rs` |
-| Desktop relationship UI | Vitest at 1440/1060/800px: deterministic zones, rail alignment, directional neighbourhoods, camera targets, spatial navigation, per-edge boundary ports, taxi channels, label placement, trace priority, and retained-error state | `desktop/src/components/topology-layout.test.ts`, `desktop/src/components/topology-presentation.test.ts`, `desktop/src/components/topology-view-state.test.ts` |
-| Rust↔TypeScript mirrors | Reads `src/model/mod.rs` and `topology.rs` and asserts the browser preview classifies every `EdgeKind` into the same family the Rust `match` does | `desktop/src/components/topology-fallback.test.ts` |
-| Desktop navigation | History-aware drill-down and the relationship workspace reducer | `desktop/src/navigation-state.test.ts` |
-| Desktop components | React Testing Library in jsdom: the shell's empty and opened states, search and shortcut keys, the stored theme; explorer facets and remembered filters; findings filters, drawer and multi-select copy/CSV; history counts, field rows and a failed comparison keeping the last good one; governance notes and group links; Settings › About and the dirty guard. `api` is mocked from `desktop/src/api-mock.ts`, which answers from the illustrative estate | `desktop/src/**/*.test.tsx`, `desktop/src/test-setup.ts` |
-| Wire contract | Regenerates `desktop/src/generated.ts` from the DTOs; CI then fails on `git diff` if it is stale. Also pins the serialised bytes of the event enums | `desktop/src-tauri/src/bindings.rs`, `dto.rs` |
-| Display metadata | Asserts the Rust and TypeScript `humanize_identifier` agree on a shared case list — both are live, one renders the reports and one the desktop | `desktop/src/azure-values.test.ts`, `src/model/azure_values.rs` |
+| Maps | Pure-function tests over a synthetic 1,000-resource estate: drawn + folded + aggregated always equals total, deterministic output, fan-out folding, scope filters counted | `src/topology/mod.rs` |
+| Desktop window | GPUI's test platform: opens the workspaces, clicks, types and checks what is shown and laid out | `desktop/gpui/src/shell/tests.rs`, `desktop/gpui/src/explorer/tests.rs` |
+| The program | The real executable: config output, and the MCP server spoken to in JSON-RPC | `cli/tests/config.rs`, `cli/tests/mcp.rs` |
+| Website capture | The real executable photographing a local site; needs a graphical session | `cli/tests/capture.rs` (ignored by default) |
 
-The full relationship rendering and screenshot review contract is in
-[Desktop map](desktop-relationships.md#tests-and-review).
+What to check by eye on a map is in the
+[map contract](desktop-relationships.md#tests-and-review).
 
 ## The fixture estate
 
@@ -100,10 +95,6 @@ workbook-structure goldens sit beside it.
 - `tests/permission_diagnostics_test.rs`: mocked Reader/custom roles, mixed grants,
   per-block exclusions, data-plane grants, inherited/group/narrower scopes,
   conditions, pagination, partial failures, throttling and authentication errors.
-- `desktop/src/settings-model.test.ts`: profile editing and sparse override rules.
-- `desktop/src-tauri/src/settings.rs`: bootstrap/settings/export redaction,
-  missing and invalid config recovery, check revision invalidation and database
-  selection failures that preserve the previous config and history.
 - `tests/credential_store_test.rs`: ignored by default; writes, verifies and
   deletes an isolated UUID entry in the native store. It never uses user secrets.
 
@@ -120,11 +111,9 @@ invalid-file states, draft testing, inherited/empty overrides, Save/Discard,
 keyboard focus and scrolling all the way to advanced branding fields. The
 header and action bar must remain reachable and no real secret may be captured.
 
-Run `cargo fmt --all --check`, workspace Clippy with warnings denied, workspace
-tests, frontend lint/typecheck/Vitest, and the generated-contract checks. Config
-changes should not change report goldens unless report content was intended.
+Config changes should not change report goldens unless report content was intended.
 
-## Documentation and generated files
+## Documentation
 
 Python 3.11+ is required for the documentation checker. From the repository root:
 
@@ -137,15 +126,3 @@ The checker validates local Markdown/HTML links and anchors, parses TOML example
 and compares the query catalogue's names, counts and category chart with the
 actual TOML pack. It is offline; it does not claim external URLs or live KQL were
 tested. CI runs both documentation checks on Linux.
-
-The desktop backend tests regenerate both `desktop/src/generated.ts` and
-`desktop/src/generated-labels.json`. After a contract or label change, run:
-
-```sh
-cargo test -p azdocs-desktop --locked
-git diff -- desktop/src/generated.ts desktop/src/generated-labels.json
-```
-
-Review and commit intended generated changes. CI uses `git diff --exit-code`
-after generation to detect missing updates. For a documentation-only change,
-these files should remain unchanged.

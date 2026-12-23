@@ -129,7 +129,10 @@ impl Maps {
 
 #[cfg(test)]
 mod tests {
-    use crate::shell::tests::open;
+    use crate::shell::{
+        Route,
+        tests::{go, open},
+    };
     use gpui_kit::{AppContext, TestAppContext, test::TestWindowExt};
 
     #[gpui_kit::test]
@@ -137,7 +140,7 @@ mod tests {
         let (window, shell) = open(cx, 1380.);
         cx.update_window(window, |_, win, cx| {
             win.render_frame(cx);
-            win.press("secondary-3", cx);
+            go(&shell, Route::Explore, win, cx);
             win.click("toggle-tree", cx);
         })
         .unwrap();
@@ -150,7 +153,7 @@ mod tests {
                 win.click("zoom-in", cx);
                 let maps = shell.read(cx).workspace.as_ref().unwrap().maps.clone();
                 let camera = maps.read(cx).cam;
-                win.press("secondary-4", cx);
+                go(&shell, Route::Regions, win, cx);
                 (camera.x, camera.y, camera.z)
             })
             .unwrap();

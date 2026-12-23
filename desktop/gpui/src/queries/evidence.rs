@@ -98,10 +98,10 @@ impl Evidence {
         let ix = self.ix;
         let labels = cx.global::<crate::theme::Words>().0.clone();
         let job = cx.background_spawn(async move {
-            match ix {
+            crate::work::deep(move || match ix {
                 Some(ix) => resource_tables(&data, ix),
                 None => data.summaries(&labels),
-            }
+            })
         });
         let load = cx.spawn(async move |this, cx| {
             let result = job.await;

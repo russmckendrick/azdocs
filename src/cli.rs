@@ -40,6 +40,17 @@ pub struct Cli {
     pub command: Command,
 }
 
+#[cfg(feature = "mcp")]
+const MCP_EXAMPLES: &str = "\
+Set it up in Claude Code:
+  claude mcp add --scope user azdocs -- azdocs mcp
+
+Then ask for what you want, for example:
+  \"What changed in our Azure estate since last month?\"
+
+The assistant can read stored snapshots and write exports. It cannot collect
+from Azure or see credentials.";
+
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Create an azdocs.toml config file interactively
@@ -80,6 +91,9 @@ pub enum Command {
     /// Export diagrams from a stored snapshot
     Diagram(DiagramArgs),
 
+    /// Export starter Infrastructure-as-Code (Bicep, Terraform, Azure CLI) from a stored snapshot
+    Iac(IacArgs),
+
     /// List, inspect, and run individual queries
     #[command(subcommand)]
     Query(QueryCommand),
@@ -90,6 +104,28 @@ pub enum Command {
         #[arg(long, default_value = "latest")]
         snapshot: String,
     },
+
+    /// Open the desktop app
+    #[cfg(feature = "app")]
+    App {
+        /// SQLite database to open (default: the configured one)
+        database: Option<PathBuf>,
+    },
+
+    /// Let an AI assistant read your snapshots: an MCP server on stdin and
+    /// stdout, started by the assistant rather than by hand
+    #[cfg(feature = "mcp")]
+    #[command(after_help = MCP_EXAMPLES)]
+    Mcp,
+
+    /// Take website screenshots for the desktop app, which starts this itself
+    #[cfg(feature = "app")]
+    #[command(hide = true)]
+    CaptureHost,
+
+    /// Write the man page to stdout
+    #[command(hide = true)]
+    Man,
 
     /// Generate shell completions
     Completions {
@@ -401,6 +437,47 @@ impl DiagramFormat {
     }
 }
 
+#[derive(Debug, Args)]
+pub struct IacArgs {
+    /// Snapshot id or "latest"
+    #[arg(long, default_value = "latest")]
+    pub snapshot: String,
+
+    /// IaC format to generate
+    #[arg(long, value_enum, default_value_t = IacFormat::All)]
+    pub format: IacFormat,
+
+    /// Restrict to one subscription id
+    #[arg(long, value_name = "ID")]
+    pub subscription: Option<String>,
+
+    /// Restrict to one resource group name
+    #[arg(long, value_name = "NAME")]
+    pub resource_group: Option<String>,
+
+    /// Output directory (default: ./output)
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+}
+
+impl IacArgs {
+    pub fn scope(&self) -> crate::report::ReportScope {
+        crate::report::ReportScope {
+            subscription: self.subscription.clone(),
+            resource_group: self.resource_group.clone(),
+            min_severity: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum IacFormat {
+    Azcli,
+    Bicep,
+    Terraform,
+    All,
+}
+
 #[derive(Debug, Subcommand)]
 pub enum QueryCommand {
     /// List available queries (built-in and user-defined)
@@ -526,6 +603,25 @@ mod tests {
         };
 
         assert_eq!(args.theme.as_deref(), Some("field-report"));
+    }
+
+    #[test]
+    fn iac_defaults_to_all_and_parses_scope() {
+        let cli = Cli::parse_from([
+            "azdocs",
+            "iac",
+            "--subscription",
+            "sub-prod",
+            "--resource-group",
+            "rg-app",
+        ]);
+        let Command::Iac(args) = cli.command else {
+            panic!("expected iac subcommand");
+        };
+        assert_eq!(args.format, IacFormat::All);
+        assert_eq!(args.snapshot, "latest");
+        assert_eq!(args.subscription.as_deref(), Some("sub-prod"));
+        assert_eq!(args.resource_group.as_deref(), Some("rg-app"));
     }
 }
 

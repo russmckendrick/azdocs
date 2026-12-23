@@ -48,6 +48,21 @@ every query failed or collection was cancelled. `--fail-on partial` also fails
 for audit warnings and incomplete inventory, including dropped inventory rows.
 The snapshot line is always printed first, so a pipeline still learns the id.
 
+## `app`
+
+```sh
+azdocs app                      # open the desktop app
+azdocs app path/to/azdocs.db    # with another database
+```
+
+Only in builds that include the [desktop app](desktop.md): the macOS app, the
+Windows installer and the Linux desktop packages.
+
+## `mcp`
+
+Serves stored snapshots to an AI assistant on standard input and output. The
+assistant starts it; see [AI assistants](mcp.md).
+
 ## `init`
 
 ```sh

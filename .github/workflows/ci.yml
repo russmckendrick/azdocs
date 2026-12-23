@@ -53,8 +53,7 @@ jobs:
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           prefix-key: v1-rust-no-debuginfo
-      # --all covers every workspace member; the desktop crate is checked here
-      # so the Tauri job does not need to reinstall a toolchain to format it.
+      # --all covers every workspace member, the desktop ones included.
       - name: "✨ Check formatting"
         run: cargo fmt --all --check
       - name: "📎 Run Clippy"
@@ -84,7 +83,7 @@ jobs:
   desktop:
     name: "🖥️ Desktop · ${{ matrix.os }}"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -96,80 +95,27 @@ jobs:
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
           components: clippy
-      - name: "📦 Set up pnpm"
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 12.4.2
-      - name: "🟢 Set up Node.js"
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: desktop/pnpm-lock.yaml
-      - name: "🐧 Install Tauri system dependencies"
+      - name: "🐧 Install desktop libraries"
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb
-      # Both jobs use the workspace lockfile; each keeps its own build cache.
+        uses: ./.github/actions/linux-desktop-deps
+      - name: "🐧 Install a virtual display"
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y xvfb
       - name: "⚡ Restore Rust cache"
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
-          prefix-key: v1-rust-no-debuginfo
-      - name: "📦 Install frontend dependencies"
-        working-directory: desktop
-        run: pnpm install --frozen-lockfile
-      - name: "🧹 Lint frontend"
-        working-directory: desktop
-        run: pnpm run lint
-      - name: "🔤 Typecheck frontend"
-        working-directory: desktop
-        run: pnpm run typecheck
-      - name: "🧪 Test frontend"
-        working-directory: desktop
-        run: pnpm test
-      - name: "🏗️ Build frontend"
-        working-directory: desktop
-        run: pnpm run build
-      - name: "📎 Run Clippy on desktop backend"
-        run: cargo clippy -p azdocs-desktop --all-targets --locked -- -D warnings
-      # The topology invariant (drawn + folded + aggregated == total) is only
-      # actually enforced if these run. They did not run until now.
-      # This also regenerates desktop/src/generated.ts from the DTOs and
-      # desktop/src/generated-labels.json from data/labels/en.toml, and
-      # desktop/src/generated-report-themes.json from data/themes/.
-      - name: "🧪 Test desktop backend"
-        run: cargo test -p azdocs-desktop --locked
-      - name: "📸 Native screenshot smoke test · Linux"
+          prefix-key: v1-rust-desktop
+      - name: "📎 Run Clippy"
+        run: cargo clippy -p azdocs-gpui -p azdocs-capture -p azdocs-cli --features azdocs-cli/app,azdocs-cli/launcher --all-targets --locked -- -D warnings
+      - name: "🧪 Run tests"
+        run: cargo test -p azdocs-gpui -p azdocs-capture -p azdocs-cli --features azdocs-cli/app --locked
+      # The real program, photographing a local website in the system's webview.
+      - name: "📸 Website capture · Linux"
         if: runner.os == 'Linux'
-        run: xvfb-run -a cargo run -p azdocs-desktop --locked --example website_capture_smoke
-      - name: "📸 Native screenshot smoke test · macOS / Windows"
+        run: xvfb-run -a cargo test -p azdocs-cli --features app --locked --test capture -- --ignored
+      - name: "📸 Website capture · macOS / Windows"
         if: runner.os != 'Linux'
-        run: cargo run -p azdocs-desktop --locked --example website_capture_smoke
-      - name: "🖼️ Upload native capture evidence"
-        id: capture-evidence
-        if: always()
-        # Evidence retention must not skip contract checks when storage is full.
-        continue-on-error: true
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: website-capture-${{ matrix.os }}
-          path: output/website-smoke/
-          retention-days: 7
-      - name: "⚠️ Report unavailable capture evidence"
-        if: always() && steps.capture-evidence.outcome == 'failure'
-        shell: bash
-        run: |
-          echo "::warning::Native capture evidence could not be uploaded. Check artifact storage quota; smoke test results remain blocking."
-          echo "Native capture evidence upload failed; see the upload step for details. Smoke test results remain blocking." >> "$GITHUB_STEP_SUMMARY"
-      - name: "🔄 Check generated TypeScript is current"
-        shell: bash
-        run: |
-          if ! git diff --exit-code -- desktop/src/generated.ts desktop/src/generated-labels.json desktop/src/generated-report-themes.json; then
-            echo "::error::desktop/src/generated.ts, generated-labels.json or generated-report-themes.json is stale."
-            echo "Run 'cargo test -p azdocs-desktop' and commit the result."
-            exit 1
-          fi
+        run: cargo test -p azdocs-cli --features app --locked --test capture -- --ignored
       - name: "💽 Report Linux disk usage before cache cleanup"
         if: always() && runner.os == 'Linux'
         run: |
@@ -189,33 +135,8 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2
         with:
           command: check
-          # The default graph, as `cargo deny check` runs locally; features
-          # no build enables are not shipped and not policed.
-          arguments: --workspace
-
-  audit-frontend:
-    name: "🔍 Frontend audit"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: "📥 Check out source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: "📦 Set up pnpm"
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 12.4.2
-      - name: "🟢 Set up Node.js"
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: desktop/pnpm-lock.yaml
-      - name: "📦 Install frontend dependencies"
-        working-directory: desktop
-        run: pnpm install --frozen-lockfile
-      - name: "🔍 Audit frontend dependencies"
-        working-directory: desktop
-        run: pnpm audit --audit-level=high
+          # Everything that ships: the default graph and the desktop app.
+          arguments: --workspace --features azdocs-cli/app
 
   notices:
     name: "📜 Licence notices"
@@ -235,23 +156,7 @@ jobs:
       # The same report the release ships; failing here means a new crate's
       # licence is unknown or outside about.toml, which is a PR-time question.
       - name: "⚖️ Check every crate licence is known and accepted"
-        run: cargo about generate --offline --locked --fail docs/licenses/about.hbs -o /dev/null
-      - name: "📦 Set up pnpm"
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 12.4.2
-      - name: "🟢 Set up Node.js"
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: desktop/pnpm-lock.yaml
-      - name: "📦 Install frontend dependencies"
-        working-directory: desktop
-        run: pnpm install --frozen-lockfile
-      - name: "⚖️ Check the frontend licence report is current"
-        working-directory: desktop
-        run: node scripts/frontend-licenses.mjs --check
+        run: cargo about generate --offline --locked --fail --manifest-path cli/Cargo.toml --features app docs/licenses/about.hbs -o /dev/null
 
   msrv:
     name: "🧓 Minimum supported Rust"
@@ -264,19 +169,14 @@ jobs:
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
           toolchain: "1.92"
-      # The workspace includes the Tauri backend, whose Linux build links
-      # WebKitGTK; the check is meaningless without those libraries.
-      - name: "🐧 Install Tauri system dependencies"
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - name: "⚡ Restore Rust cache"
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           prefix-key: v1-rust-msrv
-      # rust-version in Cargo.toml is a claim; this is the check behind it.
-      - name: "🧪 Check the workspace builds on the floor"
-        run: cargo check --workspace --all-targets --locked
+      # rust-version in Cargo.toml is a claim; this is the check behind it. The
+      # desktop app is left out: GPUI needs a newer compiler.
+      - name: "🧪 Check the library and command build on the floor"
+        run: cargo check --all-targets --locked
 
   test-musl:
     name: "🐧 Test · musl ${{ matrix.arch }}"
@@ -325,12 +225,8 @@ jobs:
         uses: taiki-e/install-action@94c31af3204a9f15ab40b35ad084410b905bbc73 # v2.87.17
         with:
           tool: cargo-llvm-cov
-      # The workspace includes the Tauri backend, whose Linux build links
-      # WebKitGTK; the check is meaningless without those libraries.
-      - name: "🐧 Install Tauri system dependencies"
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: "🐧 Install desktop libraries"
+        uses: ./.github/actions/linux-desktop-deps
       - name: "⚡ Restore Rust cache"
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:

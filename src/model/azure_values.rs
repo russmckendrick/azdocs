@@ -250,8 +250,7 @@ mod tests {
     #[test]
     fn unit_collapses_whitespace_around_a_comma_when_humanising() {
         // Whitespace used to survive next to a comma and produce a double
-        // space; it also has to match the TypeScript humaniser, which the
-        // desktop still uses. See desktop/src/azure-values.ts.
+        // space.
         assert_eq!(humanize_identifier("app , linux"), "app, linux");
         assert_eq!(humanize_identifier("  padded  "), "padded");
         assert_eq!(humanize_identifier("a,b"), "a, b");

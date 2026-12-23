@@ -30,7 +30,7 @@ azdocs --tenant default check
 `init` creates the profile reference `default`. The `acme` reference used in
 the version 2 example below exists only after you create that profile.
 
-The desktop has a first-run path through **Settings → Add tenant → Test
+The desktop has a first-run path through **Settings › Tenants → Test
 connection → Save changes**, followed by **Collect snapshot**. A connection
 test uses the draft and does not save the file. See [Desktop](desktop.md#settings).
 
@@ -138,7 +138,7 @@ cloud = "usgov"
 
 The service principal must exist in that cloud's Entra tenant. Resource Graph,
 the RBAC diagnostics and the desktop's website management calls all follow the
-same setting; the desktop exposes it under **Settings → Collection**.
+same setting; the desktop exposes it under **Settings › Tenants**.
 
 ## Retries and timeouts
 

@@ -74,8 +74,7 @@ See [Operational evidence](../reference/operational-evidence.md) and
   sanitised error. Repair the file or load another configuration, then reload.
 - **History disappears after changing tenant:** snapshots are filtered by tenant.
   Select the former tenant (including unconfigured tenant IDs) to browse them.
-- **A tested secret expired before saving:** draft secret tokens expire after
-  15 minutes. Re-enter and test or save the secret again.
-- **Settings cannot scroll or Save is off-screen:** current Settings has a
-  bounded scroll area and a separate action bar. Reload/rebuild the desktop
-  frontend if an older development bundle remains open.
+- **`azdocs app` is not a command:** this build is the command alone. Install the
+  [desktop package](installation.md#desktop-packages) for your platform.
+- **The assistant cannot start azdocs:** give it the full path to the program, and
+  check that `azdocs snapshots list` works. See [AI assistants](mcp.md#set-it-up).

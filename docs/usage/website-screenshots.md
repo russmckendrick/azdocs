@@ -1,6 +1,6 @@
 # Website screenshots
 
-Desktop collection automatically captures the initial page of websites associated
+Collecting a snapshot in the desktop app automatically captures the initial page of websites associated
 with Static Web Apps, App Service, Application Gateways and Azure Front Door.
 The images are saved in the selected SQLite snapshot. Capture progress and
 failures are separate from Azure's complete/partial collection outcome.

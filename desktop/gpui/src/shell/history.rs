@@ -70,31 +70,26 @@ impl Shell {
         let route = self.route;
         // Opening a second native window can synchronously dispatch focus
         // events to the first. Finish the current update before opening it.
-        cx.defer(move |cx| match crate::open_workspace(source, bounds, cx) {
-            Ok((_, shell)) => shell.update(cx, |s, _| {
-                s.route = if resource.is_some() {
-                    Route::Estate
-                } else {
-                    route
-                };
-                s.initial_resource = resource;
-            }),
-            Err(err) => {
-                let _ = owner.update(cx, |s, cx| {
-                    s.error = Some(err.to_string());
-                    cx.notify();
-                });
-            }
+        cx.defer(move |cx| {
+            let opened = crate::open_workspace(source, bounds, cx);
+            cx.spawn(async move |cx| match opened.await {
+                Ok((_, shell)) => shell.update(cx, |s, _| {
+                    s.route = if resource.is_some() {
+                        Route::Estate
+                    } else {
+                        route
+                    };
+                    s.initial_resource = resource;
+                }),
+                Err(err) => {
+                    let _ = owner.update(cx, |s, cx| {
+                        s.error = Some(err.to_string());
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
         });
-    }
-
-    pub(super) fn compare_button(&self, cx: &App) -> Button {
-        let label = &words(cx).gpui.compare_window;
-        frame_button("new-window", false, cx)
-            .small()
-            .child(Icon::new(IconName::PanelRightOpen).small())
-            .accessibility_label(label.clone())
-            .tooltip(label.clone())
     }
 
     fn current(&self, cx: &App) -> Visit {
@@ -107,13 +102,10 @@ impl Shell {
             (Some(ws), Route::Overview | Route::Regions) => {
                 State::Map(Box::new(ws.maps.read(cx).location(cx)))
             }
-            (Some(ws), Route::Findings | Route::Governance | Route::Changes) => {
-                State::Review(Box::new(
-                    ws.reviews[self.route as usize - Route::Findings as usize]
-                        .read(cx)
-                        .review_state(cx),
-                ))
-            }
+            (Some(ws), route) => match route.review() {
+                Some(ix) => State::Review(Box::new(ws.reviews[ix].read(cx).review_state(cx))),
+                None => State::Retained,
+            },
             _ => State::Retained,
         };
         Visit {
@@ -126,7 +118,7 @@ impl Shell {
         self.history.back.back().map(|v| v.route)
     }
 
-    pub(super) fn dismiss_sheet(&mut self, win: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn leave_settings(&mut self, win: &mut Window, cx: &mut Context<Self>) {
         if self.previous().is_some() {
             self.travel(NavigationDirection::Back, 1, win, cx);
         } else {
@@ -139,6 +131,7 @@ impl Shell {
         }
         self.remember(cx);
         self.route = route;
+        self.last[route.place() as usize] = route;
     }
     pub(super) fn remember(&mut self, cx: &mut Context<Self>) {
         if let Some(ws) = &self.workspace {
@@ -220,11 +213,14 @@ impl Shell {
                     ws.queries.update(cx, |q, cx| q.restore(*state, window, cx))
                 }
                 State::Map(state) => ws.maps.update(cx, |v, cx| v.restore(*state, window, cx)),
-                State::Review(state) => ws.reviews[self.route as usize - Route::Findings as usize]
-                    .update(cx, |r, cx| {
-                        r.restore(*state, window, cx);
-                        r.focus_results(window, cx);
-                    }),
+                State::Review(state) => {
+                    if let Some(ix) = self.route.review() {
+                        ws.reviews[ix].update(cx, |r, cx| {
+                            r.restore(*state, window, cx);
+                            r.focus_results(window, cx);
+                        })
+                    }
+                }
                 State::Retained => {}
             }
         }
@@ -235,7 +231,7 @@ impl Shell {
         let button = |id, icon, label: &str, direction, stack: &VecDeque<Visit>| {
             let hint = stack.back().map_or_else(
                 || label.to_owned(),
-                |visit| format!("{} · {}", label, visit.route.item(cx).0),
+                |visit| format!("{} · {}", label, visit.route.title(cx)),
             );
             frame_button(id, false, cx)
                 .small()
@@ -251,7 +247,7 @@ impl Shell {
             .iter()
             .rev()
             .enumerate()
-            .map(|(i, v)| (v.route.item(cx).0.to_owned(), i + 1, false))
+            .map(|(i, v)| (v.route.title(cx), i + 1, false))
             .collect();
         h_flex()
             .gap_1()

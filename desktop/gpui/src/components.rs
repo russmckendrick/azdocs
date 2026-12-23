@@ -668,6 +668,70 @@ pub(crate) fn group_art() -> Arc<Image> {
     )
 }
 
+pub(crate) fn iac_art(format: azdocs::cli::IacFormat) -> Arc<Image> {
+    use std::sync::OnceLock;
+    static BICEP: OnceLock<Arc<Image>> = OnceLock::new();
+    static TERRAFORM: OnceLock<Arc<Image>> = OnceLock::new();
+    static AZCLI: OnceLock<Arc<Image>> = OnceLock::new();
+
+    match format {
+        azdocs::cli::IacFormat::Bicep | azdocs::cli::IacFormat::All => BICEP
+            .get_or_init(|| {
+                artwork(
+                    br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+<path fill="#0078D4" d="M4.2 15.4 L8.9 5.3 C9.5 4.1 10.7 3.6 11.9 4.1 L14.7 5.4 C15.7 5.9 16.1 7.1 15.5 8.1 L12.4 13.4 Z"/>
+<path fill="#32BEDD" d="M10.4 12.6 C12.4 9.9 16.4 9.6 19.1 11.5 C20.7 12.6 21.3 14.7 20.5 16.5 L18.4 19.4 Z"/>
+<path fill="#50E6FF" d="M4.2 15.4 C3.5 17.3 4.6 19.4 6.7 19.4 H18.4 C19.8 19.4 20.9 18.2 20.5 16.5 L12.4 13.4 Z"/>
+</svg>"##
+                        .to_vec(),
+                )
+            })
+            .clone(),
+        azdocs::cli::IacFormat::Terraform => TERRAFORM
+            .get_or_init(|| {
+                artwork(
+                    br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+<polygon fill="#7B42BC" points="2.6,2.2 8.2,5.4 8.2,11.6 2.6,8.4"/>
+<polygon fill="#7B42BC" points="9.2,5.9 14.8,9.1 14.8,15.3 9.2,12.1"/>
+<polygon fill="#7B42BC" points="9.2,13.1 14.8,16.3 14.8,22.5 9.2,19.3"/>
+<polygon fill="#5C4EE5" points="15.8,9.1 21.4,5.9 21.4,12.1 15.8,15.3"/>
+</svg>"##
+                        .to_vec(),
+                )
+            })
+            .clone(),
+        azdocs::cli::IacFormat::Azcli => AZCLI
+            .get_or_init(|| {
+                artwork(
+                    include_bytes!("../../../data/icons/other/00559-icon-service-Azure-Cloud-Shell.svg")
+                        .to_vec(),
+                )
+            })
+            .clone(),
+    }
+}
+
+pub(crate) fn iac_icon(format: azdocs::cli::IacFormat) -> Img {
+    img(iac_art(format))
+        .size_4()
+        .flex_none()
+        .object_fit(ObjectFit::Contain)
+}
+
+pub(crate) fn azdocs_mark() -> Img {
+    use std::sync::OnceLock;
+    static MARK: OnceLock<Arc<Image>> = OnceLock::new();
+    let image = MARK
+        .get_or_init(|| {
+            artwork(include_bytes!("../../../docs/marks/assets/azdocs-mark-reversed.svg").to_vec())
+        })
+        .clone();
+    img(image)
+        .size(px(18.))
+        .flex_none()
+        .object_fit(ObjectFit::Contain)
+}
+
 // The scrollbar copies layout styles onto its wrapper. Give only the outer
 // column a fractional width or the scroll surface gets that fraction twice.
 pub(crate) fn rail(
