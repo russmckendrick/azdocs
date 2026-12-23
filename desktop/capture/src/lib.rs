@@ -222,16 +222,21 @@ impl Browser {
         Ok(Shot { final_url, png })
     }
 
-    /// `ready <address>` once the document and its fonts have loaded.
+    /// `ready <address>` once the document and its fonts have loaded, and
+    /// anything else until then.
     async fn ready_state(&self) -> Result<String, CaptureError> {
         const JS: &str = "((document.readyState==='complete'&&(!document.fonts||document.fonts.status==='loaded'))?'ready ':'loading ')+location.href";
         let (tx, rx) = oneshot::channel();
-        self.on_main(move |stage| match &stage.page {
-            Some(page) => platform::evaluate(&page.view, JS, tx),
-            None => drop(tx),
-        })
-        .await?;
-        rx.await.map_err(|_| CaptureError::WindowClosed)?
+        let open = self
+            .on_main(move |stage| {
+                let page = stage.page.as_ref()?;
+                platform::evaluate(&page.view, JS, tx);
+                Some(())
+            })
+            .await?;
+        open.ok_or(CaptureError::WindowClosed)?;
+        // WebKitGTK gives no answer until the first page has begun to load.
+        rx.await.unwrap_or_else(|_| Ok("loading".to_owned()))
     }
 
     async fn screenshot(&self) -> Result<Vec<u8>, CaptureError> {
@@ -274,9 +279,11 @@ fn record(error: &NavigationError, cause: CaptureError) {
 #[cfg(not(target_os = "macos"))]
 fn evaluate_json(view: &WebView, js: &str, sender: oneshot::Sender<Result<String, CaptureError>>) {
     let sender = Mutex::new(Some(sender));
-    // Dropping the callback drops the sender, which the caller reads as closed.
+    // Dropping the sender tells the caller that there was no answer. An empty
+    // one is the same: the script did not run, as when the page is changing.
     let _ = view.evaluate_script_with_callback(js, move |result| {
-        if let Ok(mut sender) = sender.lock()
+        if !result.is_empty()
+            && let Ok(mut sender) = sender.lock()
             && let Some(sender) = sender.take()
         {
             let _ = sender.send(serde_json::from_str(&result).map_err(CaptureError::native));

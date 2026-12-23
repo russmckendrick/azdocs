@@ -57,6 +57,9 @@ are cut from the Unreleased section at tag time; see
 
 - Writing a report could end the program on Windows, which gave it a smaller stack
   than macOS and Linux do.
+- Website screenshots could fail on Linux before the page had begun to load.
+- On Windows, a site that answers with an error page is now photographed, as on
+  macOS, instead of being recorded as a failure.
 
 ### Security
 

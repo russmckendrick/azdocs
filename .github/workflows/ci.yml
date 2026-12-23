@@ -112,6 +112,10 @@ jobs:
       # The real program, photographing a local website in the system's webview.
       - name: "📸 Website capture · Linux"
         if: runner.os == 'Linux'
+        env:
+          # The runner has a message bus with no desktop behind it, and WebKitGTK
+          # waits 25 seconds for an answer. With no bus it carries on at once.
+          DBUS_SESSION_BUS_ADDRESS: "disabled:"
         run: xvfb-run -a cargo test -p azdocs-cli --features app --locked --test capture -- --ignored
       - name: "📸 Website capture · macOS / Windows"
         if: runner.os != 'Linux'

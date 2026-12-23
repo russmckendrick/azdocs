@@ -1,5 +1,8 @@
 use super::{CaptureError, ImageSender, NavigationError, record};
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 use tao::{
     dpi::{LogicalPosition, LogicalSize},
     event_loop::EventLoopWindowTarget,
@@ -9,14 +12,15 @@ use tao::{
 use webview2_com::{
     BasicAuthenticationRequestedEventHandler, CapturePreviewCompletedHandler,
     ClientCertificateRequestedEventHandler, Microsoft::Web::WebView2::Win32::*,
-    NavigationCompletedEventHandler, PermissionRequestedEventHandler,
+    NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    PermissionRequestedEventHandler, take_pwstr,
 };
 use windows::{
     Win32::{
         System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET},
         UI::Shell::SHCreateMemStream,
     },
-    core::{BOOL, Interface},
+    core::{BOOL, Interface, PWSTR},
 };
 use wry::{WebView, WebViewBuilder, WebViewExtWindows};
 
@@ -88,19 +92,51 @@ pub fn configure(view: &WebView, error: NavigationError) -> Result<Policies, Cap
                     })),
                     &mut token,
                 )?;
+            // Opening the address cuts short the blank page before it, which is
+            // reported as a failure. Only a web address can fail a capture.
+            let current = Rc::new(Cell::new(None));
+            let started = Rc::clone(&current);
+            webview.add_NavigationStarting(
+                &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                    if let Some(args) = args {
+                        let mut uri = PWSTR::null();
+                        args.Uri(&mut uri)?;
+                        if super::allowed_navigation(&take_pwstr(uri)) {
+                            let mut id = 0;
+                            args.NavigationId(&mut id)?;
+                            started.set(Some(id));
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
             let errors = error;
             webview.add_NavigationCompleted(
                 &NavigationCompletedEventHandler::create(Box::new(move |_, args| {
                     if let Some(args) = args {
                         let mut success = BOOL::default();
                         args.IsSuccess(&mut success)?;
-                        if !success.as_bool() {
+                        let mut id = 0;
+                        args.NavigationId(&mut id)?;
+                        if !success.as_bool() && current.get() == Some(id) {
                             let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
                             args.WebErrorStatus(&mut status)?;
-                            record(
-                                &errors,
-                                CaptureError::native(format!("Navigation failed: {}", status.0)),
-                            );
+                            let mut code = 0;
+                            args.cast::<ICoreWebView2NavigationCompletedEventArgs2>()?
+                                .HttpStatusCode(&mut code)?;
+                            // The site's own error page is evidence like any other.
+                            let answered =
+                                status == COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN && code >= 400;
+                            if !answered {
+                                record(
+                                    &errors,
+                                    CaptureError::native(format!(
+                                        "Navigation failed: {}",
+                                        status.0
+                                    )),
+                                );
+                            }
                         }
                     }
                     Ok(())
