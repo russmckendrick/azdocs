@@ -22,7 +22,7 @@ use windows::{
     },
     core::{BOOL, Interface, PWSTR},
 };
-use wry::{WebView, WebViewBuilder, WebViewExtWindows};
+use wry::{Rect, WebView, WebViewBuilder, WebViewExtWindows};
 
 pub const RENDERER: &str = "WebView2";
 
@@ -43,8 +43,15 @@ impl Surface {
             .map_err(CaptureError::native)
     }
 
+    /// The page has a size of its own: Windows keeps a window no larger than
+    /// the display, and a page that fills one would be laid out too small.
     pub fn attach(&self, page: WebViewBuilder<'static>) -> Result<WebView, CaptureError> {
-        page.build(&self.0).map_err(CaptureError::native)
+        page.with_bounds(Rect {
+            position: LogicalPosition::new(0, 0).into(),
+            size: LogicalSize::new(super::WIDTH, super::HEIGHT).into(),
+        })
+        .build_as_child(&self.0)
+        .map_err(CaptureError::native)
     }
 }
 
