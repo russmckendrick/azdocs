@@ -1,13 +1,34 @@
 # Mark prompts and design record
 
-The raster boards in [`concepts/`](concepts/) record the earlier folded-A
-exploration. The current rounded triangular mark replaces its facets, fold and
-foreground graph with one silhouette and a white topology counter. The final simplified reference supplied by
-the project owner was rebuilt as deterministic paths and shapes. Automatic
-tracing was rejected because it would preserve raster blur and asymmetric edge
-wobble instead of the intended clean geometry.
+## Current mark: three sheets (December 2026)
 
-## Simplified production redraw
+Drawn directly as geometry, with no generated image behind it. The desktop app's
+new design showed up two faults in the first mark: it read as a warning triangle
+with a share symbol inside, and its app icon was a badge inside a badge.
+
+Four directions were compared at real sizes, in the Dock, the sidebar and the
+website header: a routed line forming an A, a page that is an A, two leaning
+sheets, and a lower-case a. The sheets were chosen, then drawn six ways: rounded,
+flat, with a history of older sheets, with a crossbar, with a warm dot, and with
+both the history and the dot. The last one became the mark.
+
+What must survive a redraw:
+
+- the sheets read as snapshots over time, newest in front;
+- the warm dot, which also sets the mark apart from the Azure and App Store icons;
+- broad sheets with flat feet, not rounded sticks;
+- no more than two sheets under about 28 pixels.
+
+The rest of this page records the first mark, which this one replaced.
+
+## First mark: the topology A
+
+The raster boards in [`concepts/`](concepts/) record the folded-A exploration. The
+first production mark was one rounded triangular silhouette with a white
+three-node graph inside, rebuilt as exact paths from a reference that the project
+owner supplied.
+
+### Simplified production redraw
 
 ```text
 Recreate the supplied rounded triangular blue A as a precise production mark.
@@ -19,7 +40,7 @@ The result must remain unmistakable at 16–32 px, work on light and dark launch
 surfaces, and convert cleanly to SVG, PNG, ICO and ICNS.
 ```
 
-## Four-direction exploration
+### Four-direction exploration
 
 ```text
 Use case: logo-brand
@@ -29,7 +50,7 @@ logo lockup, and standalone mark.
 
 Primary request: Create one polished comparison sheet containing four distinct
 logo directions for “azdocs”, an application that audits Microsoft Azure
-estates, stores snapshots, and exports field-report documents and architecture
+estates, stores snapshots, and exports reports and architecture
 diagrams. Each direction should fuse an abstract, faceted angular capital A
 (Azure-adjacent, but not an exact copy of Microsoft's Azure trademark) with
 blueprint, topology-diagram, or document-page elements.
@@ -53,7 +74,7 @@ magnifying glass, checkmark, globe, watermark or decorative clutter. Each mark
 must remain recognisable in monochrome and at tiny size.
 ```
 
-## Flat presentation refinement
+### Flat presentation refinement
 
 ```text
 Change only the visual rendering style of the four-concept board. Preserve the
@@ -65,7 +86,7 @@ ink #1c2430, Azure blue #0078d4, accent #0b5da8, evidence paper #f3efe7 and dark
 icon backgrounds #14181d.
 ```
 
-## Selected hybrid
+### Selected hybrid
 
 Image 1 is the four-direction board and acts as the edit/reference image.
 
@@ -97,7 +118,7 @@ blur, shadows, bevels, 3D, mockup photography, watermark or extra words. Do not
 copy the official Microsoft Azure logo exactly.
 ```
 
-## SVG regeneration constraints
+### SVG regeneration constraints
 
 Any future redraw should preserve these invariants:
 
@@ -125,7 +146,7 @@ The production source is
 PNG to replace these paths; use the raster refinement only as an art-direction
 reference.
 
-## Continuous ribbon refinement
+### Continuous ribbon refinement
 
 ```text
 Change only the A construction. Make both complete blue ribbon planes visibly
@@ -135,7 +156,7 @@ interruption down the full right leg to the lower-right foot. Keep the warm
 paper fold at the upper-right crown and exactly three topology nodes.
 ```
 
-## Foreground topology refinement
+### Foreground topology refinement
 
 ```text
 Make both complete blue ribbon planes approximately 25% heavier while

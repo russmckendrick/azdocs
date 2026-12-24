@@ -1,37 +1,52 @@
 # azdocs
 
-Rust CLI that audits an Azure estate via Azure Resource Graph (read-only
-service principal), stores snapshots in SQLite, and exports reports/diagrams
-offline. Full docs: [docs/](docs/README.md) — usage/, development/, reference/
+Audits an Azure estate via Azure Resource Graph (read-only service principal),
+stores snapshots in SQLite, and exports reports/diagrams offline. **One program**
+is the desktop app (`azdocs app`), the command and an MCP server (`azdocs mcp`). Full docs: [docs/](docs/README.md) — usage/, development/, reference/
 (GitHub-style: folder READMEs as indexes, Mermaid diagrams; keep that format).
 
 ## Commands
 
-This is a Cargo workspace: the CLI (`azdocs`, at the root) and the Tauri backend
-(`azdocs-desktop`, in `desktop/src-tauri`) share one lockfile and one `target/`.
-Bare `cargo test` runs the root package only — use `--workspace` for both.
+A Cargo workspace with one lockfile and one `target/`: the library (`azdocs`, at
+the root), the program (`azdocs-cli`, in `cli/`), the window (`azdocs-gpui`, in
+`desktop/gpui`) and website capture (`azdocs-capture`, in `desktop/capture`).
+Plain commands cover the library and the program without the window.
 
 ```sh
-cargo test                                        # CLI crate, no Azure/network needed
-cargo test --workspace                            # CLI + desktop backend
+cargo test                                        # library + command, no Azure/network needed
+cargo test -p azdocs-gpui                         # the desktop window
 cargo clippy --all-targets --locked -- -D warnings
+cargo clippy --workspace --all-targets --features azdocs-cli/app,azdocs-cli/launcher --locked -- -D warnings
 cargo fmt --all --check
 cargo insta review                                # accept intended golden-output changes
 INSTA_UPDATE=always cargo test                    # regenerate all goldens (then eyeball the diff)
 cargo run -- <subcommand>                         # check/collect need real credentials
+cargo run -p azdocs-cli --features app -- app     # run the desktop app
+./scripts/bundle-macos.sh debug                   # target/bundle/azdocs.app, as Finder opens it
 ```
 
-The frontend uses **pnpm**, not npm (`tauri.conf.json` shells out to it):
+CI gates on fmt + clippy `-D warnings` + tests across Linux/macOS/Windows, for the
+library and command and separately for the desktop app, plus a real website capture.
+The library and command build on Rust 1.92; the desktop app needs 1.100 (GPUI).
 
-```sh
-cd desktop && pnpm install
-pnpm run lint && pnpm run typecheck && pnpm test  # gated in CI
-pnpm run tauri dev                                # run the desktop app
-```
+### Lints
 
-CI gates on fmt + clippy `-D warnings` + tests across Linux/macOS/Windows, and
-on ESLint + tsc + vitest + `cargo test -p azdocs-desktop` for the desktop.
-Always run fmt and clippy before committing.
+Run fmt and **both** Clippy commands before committing. The first covers the library and
+the command; only the second sees the window, website capture and the Windows launcher.
+
+- **CI uses the newest stable Rust**, because `rust-toolchain.toml` says `stable`. A new
+  release comes every six weeks and can bring new lints, so a branch that passed yesterday can fail
+  with nothing changed. Compare `rustc --version` with the version in the job's log
+  before looking for a cause in the code. An older local Rust cannot show the failure;
+  `rustup update stable` can, but ask before updating someone's machine.
+- **One lint hides the rest.** Clippy runs before the tests and stops at the first crate
+  that fails. The tests and website capture on that system are then skipped, not passed, and lints
+  in the crates that depend on it are not reported yet. Say so when reporting a red run.
+- When a new lint appears, look for the same pattern in every crate, not only at the line
+  CI names.
+- Rust 1.101 added two that are easy to trip: nothing may follow a file's last test
+  module, so put `mod tests` at the end, and a fallback that is a plain value is `map_or`
+  or `unwrap_or`, not a closure.
 
 A graphify knowledge graph of this repo lives in `graphify-out/` (gitignored).
 For architecture or "what calls/uses X" questions, `/graphify query` it before
@@ -40,10 +55,14 @@ grepping; when rebuilding, exclude `data/icons/` (700+ stock SVGs).
 ## Architecture (one-way dependency flow)
 
 ```
-cli → commands → collect / report / diagram / tui → store / model ← arg / auth
+cli/ (program: commands, app, mcp) → desktop/gpui → azdocs library
+commands → collect / report / diagram / iac / tui → store / model ← arg / auth
 ```
 
-- **report/diagram/tui read ONLY from SQLite, never the network.** Never break
+- **The program is its own package** because the window depends on the library. Put
+  logic in the library; `cli/` only chooses a mode and hosts it.
+
+- **report/diagram/iac/tui/mcp read ONLY from SQLite, never the network.** Never break
   this — it's what makes offline export and golden-file testing work.
 - All SQL lives in `src/store/`. Migrations are append-only strings in
   `store/schema.rs`; never edit an existing migration.
@@ -59,11 +78,11 @@ cli → commands → collect / report / diagram / tui → store / model ← arg 
   each rendered once as SVG and once as Mermaid; truncation always logged.
   Every emitter keys its legend off `graph::legend_kinds`. drawio legend cells
   use their own `l{i}` id family, so the frozen `n{i}`/`e{i}` scheme is untouched.
-  Full standards: [docs/reference/diagrams.md](docs/reference/diagrams.md).
+  Full standards: [docs/development/diagrams.md](docs/development/diagrams.md).
 - Report emitters: md/csv plus the themed set — html/site/xlsx, pdf (embedded
-  Typst, `templates/typst/`) and docx (`report/docx/`). The themed ones take
-  `&BrandingContext` (`report/branding.rs`), which carries the resolved
-  `ThemeTokens`. md and csv stay deliberately unstyled.
+  Typst, `templates/typst/`), docx (`report/docx/`) and pptx (`report/pptx/`, our own
+  OOXML writer). The themed ones take `&BrandingContext` (`report/branding.rs`), which
+  carries the resolved `ThemeTokens`. md and csv stay deliberately unstyled.
 
 ## Non-negotiable invariants
 
@@ -102,10 +121,7 @@ inventory rows go to `query_results`, findings to `findings`. Resource
 display names are data too: `data/display_names.toml` (embedded), user
 overrides at `<config dir>/azdocs/display_names.toml`. Region
 names and coordinates too: `data/azure_locations.toml` and
-`data/azure_regions.toml`, generated from Microsoft\'s published lists by
-`cargo run --example update_azure_locations`. Region
-names and coordinates too: `data/azure_locations.toml` and
-`data/azure_regions.toml`, generated from Microsoft\'s published lists by
+`data/azure_regions.toml`, generated from Microsoft's published lists by
 `cargo run --example update_azure_locations`.
 
 ## Themes are data
@@ -123,25 +139,26 @@ anywhere on a theme's name.** User overrides live in
 - `docs/reference/labels.md` documents the sibling pattern for wording.
 - Anything drawn on top of a brand colour must go through `readable_on`, or a
   pale `primary_color` produces white-on-white.
-- Two built-ins: `azure` (default; the desktop palette in print) and
-  `field-report`. Cover artwork is data too: `layout.cover_background` names an
-  A4 SVG in `data/themes/backgrounds/` (user: `themes/backgrounds/`) whose
-  `{{palette_field}}` placeholders `ThemePack::resolve` fills. PDF places it
+- One built-in, `azure` (the desktop palette in print). `common::user_themes` in the
+  tests covers the strategies it does not use. Cover artwork is data too:
+  `layout.cover_background` names an A4 SVG and `slide_background` a 16:9 one in
+  `data/themes/backgrounds/` (user: `themes/backgrounds/`) whose
+  `{{palette_field}}` placeholders `ThemePack::resolve` fills, once per `Tone`: each
+  report has a cover in its own `[palette.covers.*]`. PDF places it
   as page background (every cover strategy); DOCX rasterises it into a page-anchored picture in
   the cover's first body paragraph (never a header — Word greys headers out on
-  screen) and `docx/mod.rs` flips that anchor to `behindDoc`. The desktop's Exports picker
-  previews themes from `report_themes` (browser preview:
-  `generated-report-themes.json`, written by the bindings test).
+  screen) and `docx/mod.rs` flips that anchor to `behindDoc`.
+- `report/preview.rs` draws the covers the desktop's Reports & IaC page shows. It uses the
+  export's own words, artwork and figures, but repeats the placing: change a cover, change
+  it there too.
 - Figure colours are theme data as well: `bar`/`bar_track`, `[palette.series]`
   (one per service family) and `[palette.map]` (the world map, shared by the
   reports and the draw.io workbook's Regions sheet via `report::world_map`
   and `report::location_counts`). Print uses `View::Print` (the desktop's
   crop); the workbook uses `View::Globe` and places label pills with
-  `drawio::place_labels`, a fixed candidate order with no overlap. Defaults reproduce the old quiet look.
-- Field Report's PDF and Word use Charter / Arial / Courier New. The theme's
-  `pdf_use_docx_fonts` prefers installed `docx_*` faces, loaded offline during
-  branding resolution. Missing PDF faces fall back to the bundled IBM Plex
-  families (`data/fonts`, OFL). DOCX names fonts and cannot embed them.
+  `diagram/callouts.rs`, a fixed candidate order with no overlap. The defaults are quiet greys.
+- The PDF uses the bundled Inter and IBM Plex Mono (`data/fonts`, OFL). DOCX and PPTX
+  name Arial and Courier New, because neither can embed a font.
 
 ## Labels are data
 
@@ -150,46 +167,64 @@ every user-facing string — report headings and columns, diagram legends, CLI
 progress lines, TUI labels, the desktop's copy — typed by `src/labels/schema.rs`
 (`deny_unknown_fields`, no defaults). `[branding] labels` names the set; a
 partial `<config dir>/azdocs/labels/<name>.toml` is deep-merged over the
-built-in. **No user-facing literal in Rust, the templates or the desktop TSX**;
-name a key. `{snake_case}` placeholders are filled by `labels::fill` (Rust) and
-`fill` in `desktop/src/format.ts`; plurals are `{ one, other }` tables. Exempt:
-clap `///` help, thiserror messages, `[branding] title`/`footer`.
+built-in. **No user-facing literal in Rust or the templates**;
+name a key. `{snake_case}` placeholders are filled by `labels::fill`; plurals are `{ one, other }` tables. Exempt:
+clap `///` help, MCP tool descriptions, thiserror messages, `[branding] title`/`footer`.
 
 - `BrandingContext.labels` reaches every report emitter; diagram builders,
-  the TUI and commands take it explicitly. No global.
-- The desktop ships `common` + `desktop` on `AppBootstrap` and types itself
-  from `desktop/src/generated-labels.json`, **generated** by
-  `cargo test -p azdocs-desktop` alongside `generated.ts` (CI checks both).
-  `desktop.topology.edge_kinds` must name every `EdgeKind`.
+  the TUI and commands take it explicitly. No global in the library.
+- The desktop app reads `common`, `desktop` and `gpui`. `desktop.topology.edge_kinds` must name every `EdgeKind`.
 - The built-in wording must reproduce today's output byte for byte: a wording
   change is a golden change, reviewed through the snapshots.
 
+## The sample is data
+
+`data/sample/contoso.toml` describes a company's estate and its history;
+`data/sample/services.toml` says what Azure returns for each service. `src/sample/`
+renders them into an ordinary database by running the real query pack over them
+offline (`src/sample/kql/`), so **a finding in the sample is always worked out, never
+typed in**. The desktop app opens it when there is no database, and `azdocs sample`
+writes it to a file. Full guide: [docs/development/sample-estate.md](docs/development/sample-estate.md).
+
+- A new Azure service is an entry in each file, with Microsoft's abbreviation as its
+  `prefix`. Names follow the Cloud Adoption Framework; a test checks them.
+- A query using KQL the offline reader lacks fails `tests/sample_kql_test.rs`. Extend
+  the reader to match Azure; do not simplify the query for it.
+- `data/sample/websites/` holds Contoso's website pictures and what they are made from:
+  `content.toml` (every page's words) and `page.html` (the look). Edit those, then run
+  `cli/tests/sample_websites.rs` (`#[ignore]`d) to photograph them again.
+- In the app `Estate::path` is `None` for the sample. Never let it photograph
+  websites: the addresses are made up and may belong to someone.
+
 ## Report structure
 
-The default PDF and DOCX are assessments: executive observations, composition,
-architecture, subscription profiles and selected group studies, recurring-check
-explanations, governance/operational evidence, review actions and collection
-coverage. `ReportContext.analysis` owns grouping, historical evidence and study
-selection; `report/assessment.rs` composes both through `PrintDocument`.
+Three printed reports, picked by `ReportKind` (`--report`): **Infrastructure** (what is
+deployed and how it connects), **Findings** (what to fix, in order) and **Full** (both
+behind a summary, with an appendix). `ReportDepth` (`--everything`) decides whether
+tables are cut; what it adds comes from `compose/register.rs` and `compose/evidence.rs`.
 
-`--include-reference` additionally writes `technical-reference.pdf`/`.docx`.
-The reference owns the full type register, subscription → group → resource
-body, selected operational settings, relationships, findings grouped by check /
-resource / severity with complete occurrence counts, and collection coverage.
-`data/reference_fields.toml` selects settings; field labels live in the labels
-pack. Keep provider catalogues, raw query rows, scripts and repeated evidence in
-SQLite and data exports, not print. Selection and value reductions must be
-explicit. Do not restore exhaustive inventory to the main report or interpret
-missing evidence as a passed control.
+- `report/insight.rs` and `report/risk.rs` work out every figure once. No wording in
+  them, and an absent answer stays absent: `None` is never a pass.
+- `report/compose/` decides what goes on which page, and nothing else. It makes the
+  `PrintDocument` for PDF and DOCX, the `Deck` for PPTX and the first sheet of the XLSX,
+  so they cannot disagree about a figure.
+- `report/figure/` draws the charts, a closed set of forms, from theme colours. SVG in the
+  PDF, a picture of the same in Word, shapes in PowerPoint. Excel has native charts.
+- `data/reference_fields.toml` selects the settings read first and what must **never** be
+  printed: secrets, scripts, provider catalogues. Labels are in `report.settings.fields`.
+- Every cut is stated on the page. Do not interpret missing evidence as a passed control.
+- Word must open without asking to update fields (`docx/mod.rs::settings`), so its
+  contents page is links without page numbers.
+
 Exports do not create a separate provenance JSON file; exact queries and scope
 remain in SQLite, with embedded provenance views in the data-oriented formats.
 
-**Use the shared diagram libraries.** `diagram/graph/assessment.rs` only selects
-and aggregates `EstateGraph`s. `diagram/assets.rs` renders them using the same
-`page`, `layout`, `route`, `icons`, `svg` and `png` pipeline as existing diagrams.
-No report-specific SVG renderer, geometry, connector router, palette, text
-wrapper or substitute card system. Correct shared components and their tests
-when a figure fails the standards. Split complex graphs; never shrink labels to
+**Use the shared diagram libraries.** `diagram/assets.rs` picks the graphs a report
+shows and renders them using the same `page`, `layout`, `route`, `icons`, `svg` and
+`png` pipeline as existing diagrams. `diagram/workbook.rs` decides the draw.io
+workbook's sheets. Resources and connections get no report-specific SVG renderer,
+geometry, connector router, palette, text wrapper or substitute card system. Correct
+shared components and their tests when a figure fails the standards. Split complex graphs; never shrink labels to
 make an inventory picture fit. Generate only the assets used by selected exports.
 
 ## Diagram detail levels
@@ -207,113 +242,73 @@ Chrome decays with nesting depth; fonts and leaf sizes never do.
 
 ## Desktop design
 
-The desktop app is a premium desktop data application: a dark navy
-navigation frame in both modes, a cool neutral workspace, restrained Azure
-blue, Inter throughout, and colour reserved for data and signals.
-`desktop/src/styles.css` is the **only** place a colour value is written down
-(light canonical; dark re-tunes the same `--az-*` roles in two blocks that
-must agree; tri-state theme — System/Light/Dark — persisted from Settings).
+[docs/development/design.md](docs/development/design.md) is the only description of how the
+desktop app looks. Read it before changing anything visible, and do not restate its
+rules here or in another file: copies are how they drift.
 
-- [docs/reference/design.md](docs/reference/design.md) — the authoritative sheet.
-- [docs/reference/design.html](docs/reference/design.html) — swatches, type
-  scale and marks, **generated** from `styles.css` and `docs/marks/manifest.json`
-  by `docs/reference/tools/build_design_sheet.py`. Never edit it; re-run the
-  script, which also fails if the two dark blocks in `styles.css` disagree.
-- [DESIGN.md](DESIGN.md) — a pointer to the above, plus the rules most often
-  broken. It used to restate the whole palette; three copies is how they drift.
+- `desktop/gpui/assets/tokens.css` is the **only** place a colour value is written
+  down. `theme.rs` parses it at start-up.
+- `docs/development/design.html` is **generated** from `tokens.css` and
+  `docs/marks/manifest.json` by `docs/development/tools/build_design_sheet.py`. Re-run
+  the script after changing a token. It fails if the two dark blocks disagree.
+- Shared parts are in `components.rs`; the glass behind the sidebar is in `glass.rs`.
+- `shell/places.rs` holds the five places and their views, and `shell/find.rs` finds
+  them by name. A new view joins a place.
 
-Hard rules: no numbering chrome, selection is a quiet `--az-selected` fill
-(never a coloured bar), blue only for actions/selection/links/series and
-otherwise colour only for data (category set), signals (severity set) and the
-three named accents, type never below 11px, cards only on Overview, Azure
-artwork in the workspace and Lucide outline icons in navigation. The
-Cytoscape stage reads `--graph-*`/`--kind-*` tokens at build time and
-rebuilds on theme change — never hardcode a canvas colour. On macOS the
-title bar overlays the navy frame (`titleBarStyle: Overlay`); the shell sets
-`data-titlebar="overlay"` and the stylesheet pads and widens the rail for it.
+## One program, several modes
 
-## The wire contract is generated
+`cli/src/main.rs` handles `app` and `capture-host` before it starts the async
+runtime, because the window and the webview each need the main thread.
 
-`desktop/src/generated.ts` is emitted from the DTO structs by
-`cargo test -p azdocs-desktop` (`desktop/src-tauri/src/bindings.rs`, ts-rs).
-**Never edit it** — change the Rust struct and re-run the tests. CI fails if the
-checked-in file is stale.
+- **Finder and the Dock** start the same executable. `Info.plist` sets
+  `AZDOCS_LAUNCH=app` through `LSEnvironment`; `main` reads and clears it first.
+  Children must not inherit it.
+- **MCP stdout is JSON-RPC and nothing else.** Export commands print progress, so
+  the MCP export tools run this program as a child and return what it prints. Never
+  `println!` in `cli/src/mcp/`.
+- **The MCP server never reaches Azure, the secret store or a delete.** An assistant
+  can be steered by text in the estate it reads. Adding a tool that acts is a product
+  decision (see PRODUCT.md), not a convenience.
+- **Updates** are the desktop app's only. `src/update.rs` finds, checks and installs a
+  release; `desktop/gpui/src/updates.rs` holds where that has got to. It finds files by
+  the names `release.yml` gives them, so a renamed disk image or checksum stops updates
+  for everyone already on an older version. Never loosen a check in `check_app`.
+- **Website capture** is `azdocs capture-host`, started by the window. Keep
+  `desktop/capture` free of azdocs types, so it can be type-checked for other
+  systems on its own.
+- Windows: `azdocs.exe` is a console program, so the Start menu opens
+  `azdocs-launcher.exe`, which starts it without a console.
+- Never change the bundle identifier `dev.azdocs.desktop` or the MSI upgrade code:
+  they are how a new version finds the old one.
 
-Three layers, and it matters which one a type belongs in:
+## Desktop maps
 
-- `generated.ts` — the wire contract. Source of truth is `dto.rs`/`topology.rs`.
-- `api-types.ts` — closed string sets Rust models as an enum but serialises via
-  `as_str()`, so the field is a bare `String` and ts-rs cannot infer the union.
-  Hand-written, and pointed at from the struct with `#[ts(type = "...")]`.
-- `types.ts` — UI-only types with no Rust counterpart. Re-exports the other two;
-  everything imports from `./types`.
-- `labels.ts` — `Labels`, inferred from `generated-labels.json` (also written by
-  the bindings test). Wording only; never a wire shape.
+`src/topology/` builds the relationship graphs; the app lays them out and draws
+them. The invariant, enforced by unit tests over a synthetic 1,000-resource estate:
+**drawn + folded + aggregated == total, never a silent cap**. NICs/disks fold into
+their VM and child types into their ARM parent; unlinked resources aggregate into
+×N shelf tiles; at estate level groups with no cross-group edge share one ×N tile
+per subscription; other groups' neighbours appear as ghost "external" stubs;
+anything a filter hides is counted in `counts.hidden_by_filter`. Edge kinds map to
+filter families via the exhaustive `kind_class` match — a new `EdgeKind` forces a
+classification. Subnets are not resource rows, so `topology/endpoints.rs` collapses
+subnet-ended edges onto the owning VNet.
 
-Two traps this replaced, both of which had shipped:
-
-- `#[serde(rename_all)]` on an **enum** renames the variants, not the fields of
-  a struct variant. Struct-variant fields need `rename_all_fields`, or the
-  payload goes out snake_case while every other field is camelCase.
-- `Option<T>` serialises to `null`, not an absent key. The generated type is
-  `field?: T | null`; do not "simplify" it to `field?: T`.
-
-## Desktop topology
-
-The Tauri explorer's relationship graphs are built in Rust
-(`desktop/src-tauri/src/topology.rs`, command `topology_graph`), not in the
-frontend — Cytoscape only renders the DTO. The invariant, enforced by unit
-tests over a synthetic 1,000-resource estate: **drawn + folded + aggregated
-== total, never a silent cap** (the old slice-based node limits are gone for
-good). NICs/disks fold into their VM and child types into their ARM parent;
-unlinked resources aggregate into ×N shelf tiles, and at estate level groups
-with no cross-group edge aggregate into one ×N tile per subscription
-(`group_ids` on the node) so only connected groups cost a card; other groups' neighbours
-appear as ghost "external" stubs; subscriptions open collapsed to bars and
-expand into lanes only on request; anything a filter hides is counted in
-`counts.hidden_by_filter`. Edge kinds map to filter families via the
-exhaustive `kind_class` match — a new `EdgeKind` forces a classification
-(mirror it in `desktop/src/components/topology-fallback.ts`, the
-browser-preview stand-in; `topology-fallback.test.ts` fails if you don't).
-Subnets are not resource rows, so `desktop/src-tauri/src/dto.rs` collapses
-subnet-ended edges onto the owning VNet before they reach the frontend.
-
-**Group membership is Rust's too.** `desktop/src-tauri/src/groups.rs` decides
-which resource group a resource belongs to, including synthesising a group when
-the snapshot has no row for one, and names a group-less resource
-`SUBSCRIPTION_SCOPE`. It feeds both the topology builder and
-`EstateSnapshot.resourceGroupSummaries`, so the map and the estate view cannot
-disagree. `topology-model.ts` still implements the same rule, but **only the
-browser preview may reach it** — it is stripped from a Tauri build, and a
-production component importing it puts a second, drifting implementation back
-in the app. That is what it was doing before.
+**Group membership is the library's too.** `src/topology/groups.rs` decides which
+resource group a resource belongs to, including making up a group when the snapshot
+has no row for one, and names a group-less resource with the
+`common.subscription_scope` label. Never decide it again in the app.
 
 **So is the governance analysis.** `src/report/governance.rs` owns the tag
-thresholds *and* the analysis applying them — key and subscription coverage,
-who is missing a required tag, which groups are worst, and which of those are
-past the flagged share. It reads the stored `missing_required_tags` findings,
-not today's `required_tags`, so a snapshot always describes the estate as it
-was audited. `ReportContext.governance` feeds the print/markdown Governance
-chapter and `EstateSnapshot.governance` feeds `GovernanceView.tsx`, which now
-only draws it. The wire contract carries **verdicts** (`healthy`, `flagged`),
-never the raw thresholds for a surface to compare against — that shape is what
-let the explorer keep its own `>= 60` and its own `Math.round`.
+thresholds *and* the analysis applying them. It reads the stored
+`missing_required_tags` findings, not today's `required_tags`, so a snapshot always
+describes the estate as it was audited. Surfaces draw its **verdicts** (`healthy`,
+`flagged`), never the raw thresholds.
 
-Frontend rendering has another hard boundary. Read
-`docs/development/desktop-relationships.md` before changing it.
-`topology-layout.ts` owns deterministic zones, connection-aware rails, entry
-sets and camera profiles; `topology-presentation.ts` owns pure connector-port,
-taxi-channel and label-placement decisions; `CytoscapeResourceGraph.tsx`
-coordinates paint and interaction. Every logical link renders through its own
-invisible source and target boundary-port nodes, ordered on each side by the
-opposite endpoint's spatial position. The edge retains `logicalSource` and
-`logicalTarget`; tracing, counts, cameras, navigation and accessibility must
-never use the synthetic endpoints. Relationship text is a DOM overlay above
-all connector paint, never a Cytoscape edge label. Group entry includes the
-connected core and external rail but excludes the unconnected shelf;
-neighbourhood entry excludes second hops; estate entry includes collapsed
-subscription bars. Do not replace these rules with direct logical-node edges,
-shared ports, name-only grids or indiscriminate Fit all.
+Read `docs/development/desktop-relationships.md` before changing how a map is laid
+out or drawn: orthogonal connectors on boundary ports, one port per link per end
+ordered by the opposite endpoint, connection-aware rails, and a first view without
+the unconnected shelf.
 
 ## Testing layout
 
@@ -328,12 +323,19 @@ shared ports, name-only grids or indiscriminate Fit all.
   with lopdf and re-rendering for byte equality; the DOCX by unzipping and
   matching the OOXML parts. Both assert themes differ in *layout*, not just
   colour.
+- `tests/report_slides_test.rs` and `report_covers_test.rs` — the decks' OOXML parts, and
+  the covers the desktop shows. Open a changed DOCX, PPTX or XLSX in Office as well: a
+  file can be valid and still look wrong there.
 - `tests/report_preview.rs` — `#[ignore]`d; writes every theme in every format
   to `output/preview/<theme>/` for eyeballing:
   `cargo test --test report_preview -- --ignored --nocapture`.
+- `tests/sample_estate_test.rs` — Contoso as a customer would read it. The desktop app's
+  tests use a small fixture instead, so editing Contoso does not break them.
 - `tests/tui_test.rs` — ratatui `TestBackend` buffers; `tui::App` is a pure
   state machine, test it via `handle_key` sequences.
 - Extractor/audit unit tests live next to the code with adversarial JSON.
+- `cli/tests/` runs the real program: `mcp.rs` speaks JSON-RPC to it, `capture.rs`
+  (`#[ignore]`d, needs a graphical session) photographs a local website.
 
 ## Crate gotchas (already fought, don't refight)
 
@@ -362,6 +364,14 @@ shared ports, name-only grids or indiscriminate Fit all.
   sheet id `azdocs-0`, workbook sheets prefix ids `s{i}-`. Geometry is not —
   any layout change moves every `<mxGeometry>`, and that is reviewed through
   the goldens rather than forbidden.
+
+- gpui-kit is pinned exactly and brings the GPUI it was made for. Windows open
+  asynchronously: `open_window` returns a `Task`, and dropping it cancels the window.
+- GPUI background work runs on system threads with about 512 KB of stack on macOS;
+  overflowing one ends the app. Wrap anything that loads labels or a snapshot, or
+  writes a report, in `work::deep`. Ordinary tests miss this: their threads have 2 MB.
+- `data/fonts-pdf` is apart from `data/fonts` because font-book insertion order
+  matters and everything in `data/fonts` is loaded.
 
 ## Paths & outputs
 

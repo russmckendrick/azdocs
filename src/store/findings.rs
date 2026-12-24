@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use rusqlite::params;
 
 use super::{Store, decode_error, json_text, parse_json};
@@ -56,6 +58,27 @@ impl Store {
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
+
+    /// How many findings of each severity every snapshot of the selected
+    /// tenant holds, worst first. One query, so a timeline need not load them.
+    pub fn severity_counts(&self) -> Result<HashMap<String, [u64; 4]>, StoreError> {
+        let mut statement = self.conn().prepare(
+            "SELECT f.snapshot_id, f.severity, COUNT(*)
+             FROM findings f JOIN snapshots s ON s.id = f.snapshot_id
+             WHERE (?1 IS NULL OR lower(s.tenant_id) = ?1)
+             GROUP BY f.snapshot_id, f.severity",
+        )?;
+        let mut rows = statement.query([self.tenant_id.as_deref()])?;
+        let mut counts = HashMap::<String, [u64; 4]>::new();
+        while let Some(row) = rows.next()? {
+            let severity: String = row.get(1)?;
+            let severity = Severity::parse(&severity)
+                .ok_or_else(|| decode_error("findings.severity", severity))?;
+            counts.entry(row.get(0)?).or_default()[severity as usize] =
+                row.get::<_, i64>(2)? as u64;
+        }
+        Ok(counts)
+    }
 }
 
 #[cfg(test)]
@@ -78,5 +101,36 @@ mod tests {
         let error = store.findings(&id).unwrap_err().to_string();
 
         assert!(error.contains("findings.severity"), "{error}");
+    }
+    #[test]
+    fn unit_severity_counts_are_kept_apart_by_snapshot_and_tenant() {
+        let store = Store::open_in_memory().unwrap();
+        let finding = |severity| Finding {
+            query_name: "q".into(),
+            category: "c".into(),
+            severity,
+            resource_id: None,
+            title: "t".into(),
+            detail: None,
+        };
+        let first = store.create_snapshot("Tenant", None).unwrap().id;
+        let second = store.create_snapshot("tenant", None).unwrap().id;
+        let other = store.create_snapshot("other", None).unwrap().id;
+        store
+            .insert_findings(
+                &first,
+                &[Severity::High, Severity::Low, Severity::Low].map(finding),
+            )
+            .unwrap();
+        store
+            .insert_findings(&other, &[finding(Severity::Info)])
+            .unwrap();
+
+        let store = store.with_tenant(Some("tenant"));
+        let counts = store.severity_counts().unwrap();
+
+        assert_eq!(counts[&first], [1, 0, 2, 0]);
+        assert!(!counts.contains_key(&second), "it has no findings");
+        assert!(!counts.contains_key(&other), "it is another tenant's");
     }
 }

@@ -20,14 +20,20 @@ const TITLE_BAND: f64 = 40.0;
 /// Corner radius on connectors. Matches what draw.io's own `rounded=1` draws,
 /// so the two emitters finally agree.
 const CORNER: f64 = 8.0;
+/// Size of the words on a connector.
+pub(super) const EDGE_LABEL: f64 = 10.0;
+/// Either side of a row's glyph.
+pub(super) const ROW_INSET: f64 = 12.0;
 /// Room below the content for the border-convention key.
 const LEGEND_BAND: f64 = 26.0;
 /// The vendored face first: the PNG rasteriser and the DOCX embed both load
 /// `data/fonts` before system fonts, so a font-less container still draws
 /// labels; browsers fall through to the platform stack.
-const FONT: &str = "IBM Plex Sans, Arial, Helvetica, sans-serif";
-const TEXT_PRIMARY: &str = "#323130";
-const TEXT_SECONDARY: &str = "#605E5C";
+const FONT: &str = "Inter, Arial, Helvetica, sans-serif";
+pub(super) const TEXT_PRIMARY: &str = "#1D1D1F";
+pub(super) const TEXT_SECONDARY: &str = "#606065";
+/// Private links and security groups: lines that say who uses what.
+pub(super) const LINK: &str = "#15A58E";
 
 /// Render the graph as a standalone SVG document.
 pub fn render(graph: &EstateGraph, labels: &DiagramLabels) -> String {
@@ -42,7 +48,7 @@ pub fn render_for(graph: &EstateGraph, detail: DiagramDetail, labels: &DiagramLa
     let routes = route::route(graph, &placements, &rung);
     // Routes escape past a node edge, so the canvas has to include them or the
     // viewBox stops matching what the rasteriser draws.
-    let content = bounds(&placements, &routes);
+    let content = bounds(graph, &placements, &routes);
     let (content_width, content_height) = (content.width, content.height);
 
     // A report diagram is the width of the text column, full stop: the layout
@@ -51,10 +57,13 @@ pub fn render_for(graph: &EstateGraph, detail: DiagramDetail, labels: &DiagramLa
     // up to a fixed share of the sheet instead — as this used to — meant the
     // height, not the width, set the scale, and every diagram ended up a
     // shrunken block adrift in white space.
+    // In a report the page already gives the figure its margins, and the panels
+    // around it run the full width of the column. Only the border needs room.
+    let side = if detail.snaps_to_page() { 1.0 } else { MARGIN };
     let top_band = if detail.shows_title() {
         TITLE_BAND
     } else {
-        MARGIN
+        side
     };
     // A graph with no boundaries to explain — a resource neighbourhood — gets
     // no key, so it must not pay for the band either.
@@ -63,23 +72,23 @@ pub fn render_for(graph: &EstateGraph, detail: DiagramDetail, labels: &DiagramLa
     let width = if detail.snaps_to_page() {
         A4_PORTRAIT.width
     } else {
-        content_width + 2.0 * MARGIN
+        content_width + 2.0 * side
     };
-    let inner_width = width - 2.0 * MARGIN;
+    let inner_width = width - 2.0 * side;
     // The one thing the content may not do is outgrow the sheet; past that it
     // scales down, which is the only case that leaves a horizontal margin.
-    let ceiling = A4_PORTRAIT.height - top_band - legend_band - MARGIN;
+    let ceiling = A4_PORTRAIT.height - top_band - legend_band - side;
     let scale = if detail.snaps_to_page() {
         (inner_width / content_width).min(ceiling / content_height)
     } else {
         1.0
     };
-    let height = (top_band + content_height * scale + legend_band + MARGIN).round();
+    let height = (top_band + content_height * scale + legend_band + side).round();
     // Centre horizontally; the content hangs from the top so the title band
     // and the legend keep their fixed positions on the canvas.
     // `content.x`/`content.y` are zero or negative: subtracting them brings an
     // upward- or leftward-escaping connector back inside the canvas.
-    let offset_x = MARGIN + (inner_width - content_width * scale) / 2.0 - content.x * scale;
+    let offset_x = side + (inner_width - content_width * scale) / 2.0 - content.x * scale;
     let offset_y = top_band - content.y * scale;
 
     let mut out = String::new();
@@ -104,15 +113,15 @@ pub fn render_for(graph: &EstateGraph, detail: DiagramDetail, labels: &DiagramLa
         "  <defs>\n",
         "    <marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" ",
         "markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\">\n",
-        "      <path d=\"M 0 0 L 10 5 L 0 10 z\" fill=\"#605E5C\"/>\n",
+        "      <path d=\"M 0 0 L 10 5 L 0 10 z\" fill=\"#606065\"/>\n",
         "    </marker>\n",
         "  </defs>\n",
     ));
     if detail.shows_title() {
         let _ = writeln!(
             out,
-            r#"  <text x="{}" y="28" font-size="18" font-weight="bold" text-anchor="middle" fill="{TEXT_PRIMARY}">{}</text>"#,
-            fmt(width / 2.0),
+            r#"  <text x="{}" y="28" font-size="18" font-weight="700" fill="{TEXT_PRIMARY}">{}</text>"#,
+            fmt(side),
             escape(&graph.title),
         );
     }
@@ -124,12 +133,14 @@ pub fn render_for(graph: &EstateGraph, detail: DiagramDetail, labels: &DiagramLa
         scale,
     );
 
-    // Containers first (parents precede children by construction), then
-    // edges, then icons — so edges run under icons but over containers.
-    for (index, node) in graph.nodes.iter().enumerate() {
-        if node.kind.is_container() {
-            container(&mut out, graph, index, &placements[index], &rung, labels);
-        }
+    // Containers first, outermost first whatever order they were added in,
+    // then edges, then icons — so edges run under icons but over containers.
+    let mut containers: Vec<usize> = (0..graph.nodes.len())
+        .filter(|&index| graph.nodes[index].kind.is_container())
+        .collect();
+    containers.sort_by_key(|&index| depth(graph, index));
+    for index in containers {
+        container(&mut out, graph, index, &placements[index], &rung);
     }
     for routed in &routes {
         edge_line(&mut out, &graph.edges[routed.edge], routed);
@@ -143,47 +154,52 @@ pub fn render_for(graph: &EstateGraph, detail: DiagramDetail, labels: &DiagramLa
     out.push_str("  </g>\n");
     // The legend is canvas furniture, so it is drawn outside the scaled group
     // and stays the same size whatever the content had to shrink to.
-    legend(&mut out, graph, &keys, width, height, labels);
+    legend(&mut out, graph, &keys, height, labels);
 
     out.push_str("</svg>\n");
     out
 }
 
-/// Border conventions this graph actually uses: `(stroke, label, dash)`. A
-/// simple diagram is not captioned with boundaries it does not draw.
+/// How many containers a node sits inside.
+fn depth(graph: &EstateGraph, index: usize) -> usize {
+    std::iter::successors(graph.nodes[index].parent, |&parent| {
+        graph.nodes[parent].parent
+    })
+    // A cycle in the parent chain must not hang the export.
+    .take(graph.nodes.len())
+    .count()
+}
+
+/// Boundaries this graph actually uses: `(fill, stroke, label)`. A simple
+/// diagram is not captioned with boundaries it does not draw.
 fn legend_entries<'a>(
     graph: &EstateGraph,
     labels: &'a DiagramLabels,
-) -> Vec<(&'static str, &'a str, &'static str)> {
+) -> Vec<(&'static str, &'static str, &'a str)> {
     legend_kinds(graph)
         .into_iter()
         .map(|kind| {
-            let (label, dash) = legend_words(&kind, labels);
-            (container_palette(&kind).1, label, dash)
+            let (fill, stroke) = container_palette(&kind);
+            (fill, stroke, legend_words(&kind, labels))
         })
         .collect()
 }
 
-/// Caption and dash rhythm for a container kind; the dash matches what the
-/// container itself is drawn with, so the key is legible by border alone.
-pub(crate) fn legend_words<'a>(
-    kind: &NodeKind,
-    labels: &'a DiagramLabels,
-) -> (&'a str, &'static str) {
+/// Caption for a container kind.
+pub(crate) fn legend_words<'a>(kind: &NodeKind, labels: &'a DiagramLabels) -> &'a str {
     match kind {
-        NodeKind::Vnet => (labels.legend.vnet.as_str(), "7,4"),
-        NodeKind::Subnet => (labels.legend.subnet.as_str(), "4,3"),
-        NodeKind::Zone => (labels.legend.zone.as_str(), "7,4"),
-        _ => ("", ""),
+        NodeKind::Vnet => &labels.legend.vnet,
+        NodeKind::Subnet => &labels.legend.subnet,
+        NodeKind::Zone => &labels.legend.zone,
+        _ => "",
     }
 }
 
-/// Key to the border conventions, plus the count convention and the Azure mark.
+/// Key to the boundaries, plus the count convention.
 fn legend(
     out: &mut String,
     graph: &EstateGraph,
     entries: &[(&str, &str, &str)],
-    canvas_width: f64,
     canvas_height: f64,
     labels: &DiagramLabels,
 ) {
@@ -192,40 +208,33 @@ fn legend(
     }
 
     let y = canvas_height - 10.0;
-    let mut x = MARGIN + 4.0;
-    for (stroke, label, dash) in entries {
+    let mut x = 1.0;
+    for (fill, stroke, label) in entries {
         let _ = writeln!(
             out,
-            r#"    <rect x="{}" y="{}" width="22" height="12" rx="2" fill="none" stroke="{stroke}" stroke-width="1.5" stroke-dasharray="{dash}"/>"#,
+            r#"    <rect x="{}" y="{}" width="18" height="11" rx="3" fill="{fill}" stroke="{stroke}"/>"#,
             fmt(x),
             fmt(y - 9.0),
         );
         let _ = writeln!(
             out,
             r#"    <text x="{}" y="{}" font-size="10" fill="{TEXT_SECONDARY}">{}</text>"#,
-            fmt(x + 28.0),
+            fmt(x + 24.0),
             fmt(y),
             escape(label),
         );
-        x += 28.0 + text_width(label, 10.0) + 22.0;
+        x += 24.0 + text_width(label, 10.0) + 20.0;
     }
     // The count convention only needs explaining when a tile actually carries one.
     if has_aggregates(graph) {
         let _ = writeln!(
             out,
-            r##"    <text x="{}" y="{}" font-size="10" fill="{TEXT_SECONDARY}"><tspan fill="#0078D4">×N</tspan>  {}</text>"##,
+            r##"    <text x="{}" y="{}" font-size="10" fill="{TEXT_SECONDARY}"><tspan fill="{TEXT_PRIMARY}" font-weight="600">×N</tspan>  {}</text>"##,
             fmt(x),
             fmt(y),
             escape(&labels.legend.aggregate),
         );
     }
-    let _ = writeln!(
-        out,
-        r##"    <text x="{}" y="{}" font-size="10" text-anchor="end" fill="#0078D4">{}</text>"##,
-        fmt(canvas_width - MARGIN),
-        fmt(y),
-        escape(&labels.legend.watermark),
-    );
 }
 
 /// Extent of everything drawn, as a rectangle rather than a size.
@@ -236,8 +245,13 @@ fn legend(
 /// happened to absorb the overhang at the top, so only a leftward escape
 /// actually clipped, and then silently, in the PDF, DOCX and HTML that take
 /// their diagrams from this SVG. Measuring both corners makes it a guarantee
-/// rather than a coincidence.
-fn bounds(placements: &[Placement], routes: &[route::EdgeRoute]) -> Placement {
+/// rather than a coincidence. A connector's label counts too: one that runs
+/// along the top was printed over the title.
+pub(super) fn bounds(
+    graph: &EstateGraph,
+    placements: &[Placement],
+    routes: &[route::EdgeRoute],
+) -> Placement {
     let mut left = 0.0_f64;
     let mut top = 0.0_f64;
     let mut right = 0.0_f64;
@@ -255,6 +269,15 @@ fn bounds(placements: &[Placement], routes: &[route::EdgeRoute]) -> Placement {
             right = right.max(*x);
             bottom = bottom.max(*y);
         }
+        if let Some((x, y)) = routed.label_at
+            && let Some(label) = &graph.edges[routed.edge].label
+        {
+            let half = text_width(label, EDGE_LABEL) / 2.0;
+            left = left.min(x - half);
+            top = top.min(y - EDGE_LABEL);
+            right = right.max(x + half);
+            bottom = bottom.max(y + 3.0);
+        }
     }
     Placement {
         x: left,
@@ -270,26 +293,24 @@ fn container(
     index: usize,
     placement: &Placement,
     rung: &Rung,
-    labels: &DiagramLabels,
 ) {
     let node = &graph.nodes[index];
     let (fill, stroke) = container_palette(&node.kind);
-    // Every logical boundary is dashed, each kind with its own rhythm, so the
-    // legend can name them: a reader tells a VNet from a subnet from an
-    // unnetworked zone by the border alone.
-    let dash = match node.kind {
-        NodeKind::Subnet => r#" stroke-dasharray="4,3""#,
-        NodeKind::Vnet | NodeKind::Zone => r#" stroke-dasharray="7,4""#,
-        NodeKind::ResourceGroup => r#" stroke-dasharray="6,5""#,
-        _ => "",
+    // Told apart by fill and depth, as panels are in the app. Corners tighten
+    // inwards so nested ones stay parallel.
+    let radius = match node.kind {
+        NodeKind::Subnet => 7.0,
+        NodeKind::Vnet | NodeKind::Zone => 10.0,
+        _ => 14.0,
     };
     let _ = writeln!(
         out,
-        r#"    <rect x="{}" y="{}" width="{}" height="{}" rx="6" fill="{fill}" stroke="{stroke}" stroke-width="1.5"{dash}/>"#,
+        r#"    <rect x="{}" y="{}" width="{}" height="{}" rx="{}" fill="{fill}" stroke="{stroke}"/>"#,
         fmt(placement.x),
         fmt(placement.y),
         fmt(placement.width),
         fmt(placement.height),
+        fmt(radius),
     );
     let has_children = graph.nodes.iter().any(|n| n.parent == Some(index));
     let font = rung.container_label_px;
@@ -370,7 +391,7 @@ fn container(
 
     // Populated containers label top-left, the way the Azure reference
     // topologies do — a centred header competes with the content beneath it.
-    // The band reads "[icon] Kind · name .......... CIDR".
+    // The band reads "[icon] name .......... CIDR"; the icon says the kind.
     let mut cursor = placement.x + 12.0;
     let baseline = placement.y + font + 8.0;
     let colour = container_label_colour(&node.kind);
@@ -389,35 +410,14 @@ fn container(
         );
         cursor += size + 7.0;
     }
-    // The kind reads as a quiet prefix so the name is what the eye lands on.
-    if let Some(prefix) = header_prefix(&node.kind, labels) {
-        let _ = writeln!(
-            out,
-            r#"    <text x="{}" y="{}" font-size="{}" fill="{TEXT_SECONDARY}">{} ·</text>"#,
-            fmt(cursor),
-            fmt(baseline),
-            fmt(font),
-            escape(prefix),
-        );
-        cursor += text_width(prefix, font) + font;
-    }
-
-    // The CIDR or count sits at the far right of the same band and the name
-    // gets the rest. The band is for the name, so the right-hand half is
-    // capped at a third and its own type shrinks to fit that — reserving less
-    // room than the text needs is what let the two overprint each other.
-    let reserved = (band_end - cursor) * 0.4;
-    let (sublabel_font, sublabel_text) = node.sublabel.as_deref().map_or((0.0, None), |value| {
-        let mut size = font - 1.0;
-        while size > MIN_LABEL_PX && text_width(value, size) > reserved {
-            size -= 1.0;
-        }
-        (size, Some(ellipsize(value, size, reserved)))
-    });
-    let name_end = band_end
-        - sublabel_text
-            .as_deref()
-            .map_or(0.0, |value| text_width(value, sublabel_font) + 12.0);
+    // The range or count sits at the far right of the band when both fit, and
+    // on a line of its own when they do not. Neither is cut to make room for
+    // the other: a range with its end missing says nothing.
+    let beside = layout::header_fits(node, placement.width, rung);
+    let name_end = match &node.sublabel {
+        Some(value) if beside => band_end - text_width(value, font - 1.0) - 12.0,
+        _ => band_end,
+    };
     // The name shrinks to stay whole before it is allowed to be cut: a
     // subscription band is narrow in an estate-wide diagram, and
     // "node4-datawareho…" tells a reader less than the same name two points
@@ -425,22 +425,29 @@ fn container(
     let name_font = fit_font(&node.label, font, name_end - cursor);
     let _ = writeln!(
         out,
-        r#"    <text x="{}" y="{}" font-size="{}" fill="{colour}">{}</text>"#,
+        r#"    <text x="{}" y="{}" font-size="{}" font-weight="600" fill="{colour}">{}</text>"#,
         fmt(cursor),
         fmt(baseline),
         fmt(name_font),
         escape(&ellipsize(&node.label, name_font, name_end - cursor)),
     );
-    if let Some(sublabel) = sublabel_text {
-        let _ = writeln!(
-            out,
-            r#"    <text x="{}" y="{}" font-size="{}" text-anchor="end" fill="{TEXT_SECONDARY}">{}</text>"#,
-            fmt(band_end),
-            fmt(baseline),
-            fmt(sublabel_font),
-            escape(&sublabel),
-        );
-    }
+    let Some(sublabel) = &node.sublabel else {
+        return;
+    };
+    let size = fit_font(sublabel, font - 1.0, band_end - cursor);
+    let (x, y, anchor) = if beside {
+        (band_end, baseline, r#" text-anchor="end""#)
+    } else {
+        (cursor, baseline + font + 3.0, "")
+    };
+    let _ = writeln!(
+        out,
+        r#"    <text x="{}" y="{}" font-size="{}"{anchor} fill="{TEXT_SECONDARY}">{}</text>"#,
+        fmt(x),
+        fmt(y),
+        fmt(size),
+        escape(&ellipsize(sublabel, size, band_end - cursor)),
+    );
 }
 
 /// Azure glyph shown at the head of a container band, or `None` where the
@@ -454,19 +461,9 @@ fn header_icon(kind: &NodeKind) -> Option<&'static str> {
     }
 }
 
-/// Quiet kind prefix before the name. A resource group and a subnet carry
-/// their name alone — the icon and the border already say what they are.
-fn header_prefix<'a>(kind: &NodeKind, labels: &'a DiagramLabels) -> Option<&'a str> {
-    match kind {
-        NodeKind::Vnet => Some(labels.legend.vnet.as_str()),
-        _ => None,
-    }
-}
-
 fn container_label_colour(kind: &NodeKind) -> &'static str {
     match kind {
-        NodeKind::Vnet => "#0078D4",
-        NodeKind::Zone => "#B45309",
+        NodeKind::Zone => TEXT_SECONDARY,
         _ => TEXT_PRIMARY,
     }
 }
@@ -478,6 +475,10 @@ fn resource_icon(
     placement: &Placement,
     rung: &Rung,
 ) {
+    if rung.beside {
+        row(out, node, azure_type, placement, rung);
+        return;
+    }
     let center_x = placement.x + placement.width / 2.0;
     let icon = route::visual_box(placement, true, rung);
     let _ = writeln!(
@@ -524,18 +525,65 @@ fn resource_icon(
     }
 }
 
+/// A resource as a row: the glyph, then the name over the type.
+fn row(
+    out: &mut String,
+    node: &super::graph::Node,
+    azure_type: &str,
+    placement: &Placement,
+    rung: &Rung,
+) {
+    let _ = writeln!(
+        out,
+        r##"    <rect x="{}" y="{}" width="{}" height="{}" rx="7" fill="#FFFFFF" stroke="#DCDCE0"/>"##,
+        fmt(placement.x),
+        fmt(placement.y),
+        fmt(placement.width),
+        fmt(placement.height),
+    );
+    let _ = writeln!(
+        out,
+        r#"    <image x="{}" y="{}" width="{}" height="{}" href="{}"/>"#,
+        fmt(placement.x + ROW_INSET),
+        fmt(placement.y + (placement.height - rung.icon) / 2.0),
+        fmt(rung.icon),
+        fmt(rung.icon),
+        icons::svg_data_uri(azure_type),
+    );
+    let x = placement.x + 2.0 * ROW_INSET + rung.icon;
+    let room = placement.x + placement.width - ROW_INSET - x;
+    let font = fit_font(&node.label, rung.label_px, room);
+    let middle = placement.y + placement.height / 2.0;
+    let _ = writeln!(
+        out,
+        r#"    <text x="{}" y="{}" font-size="{}" fill="{TEXT_PRIMARY}">{}</text>"#,
+        fmt(x),
+        fmt(middle - 2.0),
+        fmt(font),
+        escape(&ellipsize(&node.label, font, room)),
+    );
+    if let Some(sublabel) = &node.sublabel {
+        let font = rung.label_px - 2.0;
+        let _ = writeln!(
+            out,
+            r#"    <text x="{}" y="{}" font-size="{}" fill="{TEXT_SECONDARY}">{}</text>"#,
+            fmt(x),
+            fmt(middle + 13.0),
+            fmt(font),
+            escape(&ellipsize(sublabel, font, room)),
+        );
+    }
+}
+
 fn edge_line(out: &mut String, edge: &DiagEdge, routed: &route::EdgeRoute) {
-    let (stroke, dash, marker) = match edge.style {
-        EdgeStyle::Solid => ("#605E5C", "", r##" marker-end="url(#arrow)""##),
-        EdgeStyle::Dashed => {
-            let stroke = super::drawio::peering_color(edge.label.as_deref());
-            (stroke, r#" stroke-dasharray="6,4""#, "")
-        }
-        EdgeStyle::Association => ("#8A8886", r#" stroke-dasharray="2,3""#, ""),
+    let (stroke, marker) = match edge.style {
+        EdgeStyle::Solid => (TEXT_SECONDARY, r##" marker-end="url(#arrow)""##),
+        EdgeStyle::Dashed => (super::drawio::peering_color(edge.label.as_deref()), ""),
+        EdgeStyle::Association => (LINK, ""),
     };
     let _ = writeln!(
         out,
-        r#"    <path d="{}" fill="none" stroke="{stroke}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"{dash}{marker}/>"#,
+        r#"    <path d="{}" fill="none" stroke="{stroke}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"{marker}/>"#,
         route::svg_path(&routed.points, CORNER),
     );
     if let Some(label) = &edge.label
@@ -543,7 +591,7 @@ fn edge_line(out: &mut String, edge: &DiagEdge, routed: &route::EdgeRoute) {
     {
         let _ = writeln!(
             out,
-            r#"    <text x="{}" y="{}" font-size="10" text-anchor="middle" fill="{TEXT_SECONDARY}">{}</text>"#,
+            r#"    <text x="{}" y="{}" font-size="{EDGE_LABEL}" text-anchor="middle" fill="{TEXT_SECONDARY}">{}</text>"#,
             fmt(x),
             fmt(y),
             escape(label),
@@ -551,7 +599,7 @@ fn edge_line(out: &mut String, edge: &DiagEdge, routed: &route::EdgeRoute) {
     }
 }
 
-fn escape(value: &str) -> String {
+pub fn escape(value: &str) -> String {
     value
         .replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -657,6 +705,7 @@ mod tests {
             ],
             edges: vec![],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
 
         let svg = render(&graph, &labels());
@@ -696,6 +745,7 @@ mod tests {
                 nodes,
                 edges: vec![],
                 layout: LayoutMode::default(),
+                ..EstateGraph::default()
             };
 
             let svg = render(&graph, &labels());
@@ -736,12 +786,13 @@ mod tests {
             nodes,
             edges: vec![],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
 
         let svg = render(&graph, &labels());
 
         assert!(
-            svg.contains(&format!(r#"transform="translate({MARGIN},"#)),
+            svg.contains(r#"transform="translate(1,"#),
             "content is inset past the margin: {svg}"
         );
     }
@@ -758,6 +809,7 @@ mod tests {
             }],
             edges: vec![],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
 
         assert!(!render_for(&graph, DiagramDetail::Summary, &labels()).contains(">estate<"));
@@ -798,6 +850,7 @@ mod tests {
             ],
             edges: vec![],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
 
         let svg = render_for(&graph, DiagramDetail::Full, &labels());
@@ -829,9 +882,34 @@ mod tests {
             height: 200.0,
         }];
 
-        let content = bounds(&placements, &routes);
+        let content = bounds(&EstateGraph::default(), &placements, &routes);
 
         assert_eq!(content.x, -40.0);
         assert_eq!(content.width, 440.0);
+    }
+
+    /// The words on a line along the top were printed over the title.
+    #[test]
+    fn unit_a_label_above_the_content_stays_on_the_canvas() {
+        let graph = EstateGraph {
+            edges: vec![DiagEdge {
+                source: 0,
+                target: 0,
+                label: Some("Connected".into()),
+                style: EdgeStyle::Dashed,
+            }],
+            ..EstateGraph::default()
+        };
+        let routes = [route::EdgeRoute {
+            points: vec![(10.0, -8.0), (90.0, -8.0)],
+            label_at: Some((50.0, -14.0)),
+            edge: 0,
+            source_anchor: (route::Side::Top, 0.5),
+            target_anchor: (route::Side::Top, 0.5),
+        }];
+
+        let content = bounds(&graph, &[], &routes);
+
+        assert_eq!(content.y, -14.0 - EDGE_LABEL);
     }
 }

@@ -7,8 +7,21 @@ pipeline's secret store. Environment-only operation needs no config file:
 # Inject these through your CI secret manager, not literal values in a script:
 # AZDOCS_TENANT_ID, AZDOCS_CLIENT_ID, AZDOCS_CLIENT_SECRET
 azdocs collect --notes "pipeline collection"
-azdocs report --format all --include-reference
+azdocs report --format all
 ```
+
+## Without building from source
+
+Building takes a few minutes. A pipeline can use the released archive instead:
+
+```sh
+gh release download --repo russmckendrick/azdocs --pattern 'azdocs-linux-amd64.tar.gz*'
+sha256sum -c azdocs-linux-amd64.tar.gz.sha256
+tar -xzf azdocs-linux-amd64.tar.gz
+./azdocs --version
+```
+
+Set `GH_TOKEN` for `gh` in a GitHub Actions job.
 
 ## GitHub Actions example
 
@@ -31,7 +44,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install CLI
-        run: cargo install --path . --locked
+        run: cargo install --path cli --locked
       - name: Collect and report
         env:
           AZDOCS_TENANT_ID: ${{ secrets.AZDOCS_TENANT_ID }}
@@ -40,7 +53,7 @@ jobs:
         run: |
           azdocs check
           azdocs collect --quiet --fail-on partial --notes "$GITHUB_SHA"
-          azdocs report --format all --include-reference
+          azdocs report --format all
       - uses: actions/upload-artifact@v4
         with:
           name: azure-estate-report
@@ -99,5 +112,20 @@ references; offline exports do not fetch credentials.
 `azdocs --tenant acme check` reports advisory RBAC evidence. A successful exit
 does not certify tenant-wide effective access. Authentication failures are
 errors; broader or unverifiable grants remain warnings.
+
+## A scheduled drift report
+
+Keep the database between runs, then report what changed since last time:
+
+```sh
+azdocs --db history.db collect --quiet --fail-on partial
+azdocs --db history.db snapshots list --format json > snapshots.json
+previous=$(jq -r '.[1].snapshot.id' snapshots.json)
+azdocs --db history.db snapshots diff "$previous" latest --format md > drift.md
+```
+
+On the first run there is no previous snapshot, so skip the comparison then. In
+GitHub Actions, `cat drift.md >> "$GITHUB_STEP_SUMMARY"` shows it on the run page.
+Restore and save `history.db` with whatever protected storage your pipeline has.
 
 Next: [Troubleshooting](troubleshooting.md)

@@ -69,6 +69,13 @@ impl Store {
         Ok(snapshot_ids.len())
     }
 
+    /// Write a compact copy to a new file; fails if one is already there.
+    pub fn save_as(&self, path: &std::path::Path) -> Result<(), StoreError> {
+        let path = path.to_string_lossy();
+        self.conn().execute("VACUUM INTO ?1", [path.as_ref()])?;
+        Ok(())
+    }
+
     /// Reclaim space after deletions. Must run outside a transaction, which
     /// is why it is separate from `delete_snapshots`.
     pub fn vacuum(&self) -> Result<(), StoreError> {

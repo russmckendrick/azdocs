@@ -1,48 +1,35 @@
 # Permission diagnostics
 
-**Test connection**, `azdocs check`, collection preflight and live query
-preflight share one Rust diagnostic. Tests authenticate the selected identity,
-list visible subscriptions, identify configured subscriptions that are not
-visible, inspect Azure RBAC evidence and record the check time.
+[Usage](README.md) · [Connect to Azure](configuration.md)
 
-| Verdict | Meaning |
-|---|---|
-| Read-only grants in checked scopes | All inspected permission blocks contain only read grants after their own exclusions, and coverage completed. |
-| Broader grants found | At least one inspected block grants a non-read operation. This warning remains visible even if another scope is unverifiable. |
-| Unable to verify | Identity, assignments, definitions, conditions or permission patterns prevent a complete read-only determination. |
+azdocs only needs to read. **Test connection**, or `azdocs check`, signs in, lists
+the subscriptions it can see and looks at what the identity is allowed to do.
 
-These are advisory warnings. Authentication failures stop the operation. A
-warning does not stop an authorised collection or live query, and the check
-never attempts writes. Desktop results show roles, affected scopes, visible and
-inaccessible subscriptions, coverage limitations and time. Collection feedback
-retains its permission warning. A draft test belongs only to that draft;
-identity, credential or scope edits invalidate it. Live execution checks again.
+```sh
+azdocs check                              # a readable summary
+azdocs --tenant acme check --format json  # for scripts
+```
 
-## Evidence and limits
+## What the result means
 
-Subscription discovery uses Azure Resource Graph. ARM assignment requests use
-`assignedTo('<principal-object-id>')`, including supported transitive group
-expansion and assignments above, at and below the subscription scope. The
-principal object ID comes from the acquired token; an unavailable ID produces
-an unverifiable result. No Microsoft Graph permission is requested.
+| Result | What it usually means | What to do |
+|---|---|---|
+| **Read-only** | Reader, or equivalent, everywhere that was checked | Nothing |
+| **Broader grants found** | The same identity can also change something | Use a separate service principal for azdocs, with Reader only |
+| **Unable to verify** | It may not read its own role assignments, or a role has conditions | Check the assignments in the Azure Portal |
 
-Role definitions determine safety, never role names. `Actions` minus
-`NotActions`, and `DataActions` minus `NotDataActions`, are evaluated within each
-permission block; grants from different blocks and roles are then combined.
-An exclusion in one block cannot cancel another block's grant. Unsupported
-wildcard subtraction or conditional grants cannot yield a reassuring verdict.
+This is advice. A warning does not stop a collection, and azdocs never tries to
+change anything, whatever the result. A failed sign-in does stop it.
 
-The checker follows continuation links only on the ARM origin, detects cycles,
-retries throttling/server errors up to three attempts and bounds requests and
-the assignment/definition phase. Partial page evidence is retained, with a
-coverage warning. Missing permissions to inspect RBAC produce **Unable to
-verify**, not a request for more privileged credentials.
+## What it cannot tell you
 
-This is evidence about active Azure RBAC grants in the checked scopes. It is
-not tenant-wide effective-access certification, and does not certify service
-ACLs, inactive eligible roles or access through other authentication systems.
+It looks at active Azure role assignments on the subscriptions it can see, going
+by what each role permits rather than its name. It does not cover access lists
+inside a service, roles you can activate but have not, other sign-in systems, or
+subscriptions it cannot see. So **Read-only** is good evidence, not a certificate.
 
-API semantics: [assignment queries](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-assignments-list-rest),
-[role definitions and permission exclusions](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-definitions).
+Microsoft explains
+[role assignments](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-assignments-list-rest) and
+[role definitions](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-definitions).
 
 Next: [Collecting](collecting.md)

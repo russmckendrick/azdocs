@@ -1,4 +1,5 @@
 //! Each review keeps its own filter and scroll position across workspace changes.
+mod charts;
 mod filters;
 mod history;
 mod inspector;
@@ -14,6 +15,7 @@ use azdocs::{
     model::{rows::cell_to_string, short_name},
     store::Store,
 };
+use charts::{Charts, Dim, Facts, Key};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -67,9 +69,10 @@ struct Drill {
     position: usize,
     subject: Option<String>,
     tag: TagFilter,
-    ledger: bool,
     marking: bool,
     pane: Tab,
+    /// What was chosen on the charts, beside the filters with a control of their own.
+    facets: Vec<(Dim, Key)>,
 }
 
 pub(super) struct Review {
@@ -97,8 +100,11 @@ pub(super) struct Review {
     groups: Vec<(String, Vec<usize>)>,
     requested: Option<usize>,
     applied: SharedString,
-    health: bool,
     drill: Drill,
+    facts: Vec<Facts>,
+    charts: Charts,
+    /// Room for a column of its own that says where an entry is.
+    roomy: bool,
 }
 
 fn findings(e: &Estate, w: &Labels) -> Vec<Entry> {
@@ -201,194 +207,82 @@ fn changes(e: &Estate, base: &str, w: &Labels) -> anyhow::Result<Vec<Entry>> {
             ..Default::default()
         });
     };
-    if let Some(path) = &e.path {
-        let snap = e.snapshot();
-        let diff = Store::open_read_only(path)?
-            .with_tenant(Some(&snap.tenant))
-            .snapshot_changes(base, &snap.id)?;
-        for r in diff.resources.added {
-            resource(&h.added, &r.id, vec![]);
+    let snap = e.snapshot();
+    let diff = Store::open_read_only(&e.database)?
+        .with_tenant(Some(&snap.tenant))
+        .snapshot_changes(base, &snap.id)?;
+    for r in diff.resources.added {
+        resource(&h.added, &r.id, vec![]);
+    }
+    for r in diff.resources.changed {
+        resource(
+            &h.changed,
+            &r.resource.id,
+            r.fields
+                .iter()
+                .map(|f| {
+                    (
+                        format!("{} {}", f.field.as_str(), f.path),
+                        value(f.before.as_ref(), f.after.as_ref(), false),
+                        value(f.after.as_ref(), f.before.as_ref(), true),
+                    )
+                })
+                .collect(),
+        );
+    }
+    for r in diff.resources.removed {
+        resource(&h.removed, &r.id, vec![]);
+    }
+    for (label, items) in [
+        (&h.new_findings, diff.findings.added),
+        (&h.resolved_findings, diff.findings.resolved),
+    ] {
+        for f in items {
+            out.push(Entry {
+                badge: label.clone(),
+                title: f.title,
+                subtitle: format!(
+                    "{} · {}",
+                    w.common.severity.get(f.severity.as_str()).label,
+                    f.query_name
+                ),
+                id: f.resource_id,
+                category: c.findings.clone(),
+                ..Default::default()
+            });
         }
-        for r in diff.resources.changed {
-            resource(
-                &h.changed,
-                &r.resource.id,
-                r.fields
-                    .iter()
-                    .map(|f| {
-                        (
-                            format!("{} {}", f.field.as_str(), f.path),
-                            value(f.before.as_ref(), f.after.as_ref(), false),
-                            value(f.after.as_ref(), f.before.as_ref(), true),
-                        )
-                    })
-                    .collect(),
-            );
+    }
+    for (label, items) in [
+        (&h.relationships_added, diff.edges.added),
+        (&h.relationships_removed, diff.edges.removed),
+    ] {
+        for edge in items {
+            out.push(Entry {
+                badge: label.clone(),
+                title: format!(
+                    "{} → {}",
+                    short_name(&edge.source_id),
+                    short_name(&edge.target_id)
+                ),
+                subtitle: edge.kind,
+                id: Some(edge.source_id),
+                category: w.desktop.record.relationships.clone(),
+                details: vec![(c.resource.clone(), edge.target_id)],
+                ..Default::default()
+            });
         }
-        for r in diff.resources.removed {
-            resource(&h.removed, &r.id, vec![]);
-        }
-        for (label, items) in [
-            (&h.new_findings, diff.findings.added),
-            (&h.resolved_findings, diff.findings.resolved),
-        ] {
-            for f in items {
+    }
+    for (cat, set) in [
+        (&c.subscriptions, diff.subscriptions),
+        (&c.resource_groups, diff.resource_groups),
+    ] {
+        for (badge, items) in [(&h.added, set.added), (&h.removed, set.removed)] {
+            for id in items {
                 out.push(Entry {
-                    badge: label.clone(),
-                    title: f.title,
-                    subtitle: format!(
-                        "{} · {}",
-                        w.common.severity.get(f.severity.as_str()).label,
-                        f.query_name
-                    ),
-                    id: f.resource_id,
-                    category: c.findings.clone(),
-                    ..Default::default()
-                });
-            }
-        }
-        for (label, items) in [
-            (&h.relationships_added, diff.edges.added),
-            (&h.relationships_removed, diff.edges.removed),
-        ] {
-            for edge in items {
-                out.push(Entry {
-                    badge: label.clone(),
-                    title: format!(
-                        "{} → {}",
-                        short_name(&edge.source_id),
-                        short_name(&edge.target_id)
-                    ),
-                    subtitle: edge.kind,
-                    id: Some(edge.source_id),
-                    category: w.desktop.record.relationships.clone(),
-                    details: vec![(c.resource.clone(), edge.target_id)],
-                    ..Default::default()
-                });
-            }
-        }
-        for (cat, set) in [
-            (&c.subscriptions, diff.subscriptions),
-            (&c.resource_groups, diff.resource_groups),
-        ] {
-            for (badge, items) in [(&h.added, set.added), (&h.removed, set.removed)] {
-                for id in items {
-                    out.push(Entry {
-                        badge: badge.clone(),
-                        category: cat.clone(),
-                        title: short_name(&id).into(),
-                        subtitle: id,
-                        ..Default::default()
-                    });
-                }
-            }
-        }
-    } else if let Some(v) = &e.comparison {
-        for (key, label) in [
-            ("added", &h.added),
-            ("changed", &h.changed),
-            ("removed", &h.removed),
-        ] {
-            for id in v[key]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                let details = v["fields"][id]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|f| {
-                        (
-                            format!(
-                                "{} {}",
-                                cell_to_string(f.get("field")),
-                                cell_to_string(f.get("path"))
-                            ),
-                            value(
-                                f.get("before").filter(|v| !v.is_null()),
-                                f.get("after"),
-                                false,
-                            ),
-                            value(
-                                f.get("after").filter(|v| !v.is_null()),
-                                f.get("before"),
-                                true,
-                            ),
-                        )
-                    })
-                    .collect();
-                resource(label, id, details);
-            }
-        }
-        for (key, label) in [
-            ("findingsAdded", &h.new_findings),
-            ("findingsResolved", &h.resolved_findings),
-            ("edgesAdded", &h.relationships_added),
-            ("edgesRemoved", &h.relationships_removed),
-        ] {
-            for f in v[key].as_array().into_iter().flatten() {
-                let is_edge = f.get("sourceId").is_some();
-                out.push(Entry {
-                    badge: label.clone(),
-                    category: if is_edge {
-                        w.desktop.record.relationships.clone()
-                    } else {
-                        c.findings.clone()
-                    },
-                    title: if is_edge {
-                        format!(
-                            "{} → {}",
-                            short_name(&cell_to_string(f.get("sourceId"))),
-                            short_name(&cell_to_string(f.get("targetId")))
-                        )
-                    } else {
-                        cell_to_string(f.get("title"))
-                    },
-                    subtitle: if is_edge {
-                        cell_to_string(f.get("kind"))
-                    } else {
-                        format!(
-                            "{} · {}",
-                            w.common
-                                .severity
-                                .get(&cell_to_string(f.get("severity")))
-                                .label,
-                            cell_to_string(f.get("queryName"))
-                        )
-                    },
-                    details: if is_edge {
-                        vec![(c.resource.clone(), cell_to_string(f.get("targetId")))]
-                    } else {
-                        vec![]
-                    },
-                    id: f
-                        .get("resourceId")
-                        .or(f.get("sourceId"))
-                        .and_then(Value::as_str)
-                        .map(str::to_owned),
-                    ..Default::default()
-                });
-            }
-        }
-        for (key, badge, category) in [
-            ("subscriptionsAdded", &h.added, &c.subscriptions),
-            ("subscriptionsRemoved", &h.removed, &c.subscriptions),
-            ("resourceGroupsAdded", &h.added, &c.resource_groups),
-            ("resourceGroupsRemoved", &h.removed, &c.resource_groups),
-        ] {
-            for id in v[key]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                out.push(Entry {
-                    title: short_name(id).to_owned(),
-                    subtitle: id.to_owned(),
                     badge: badge.clone(),
-                    category: category.clone(),
+                    category: cat.clone(),
+                    title: short_name(&id).into(),
+                    subtitle: id,
                     ..Default::default()
                 });
             }
@@ -448,8 +342,10 @@ impl Review {
             totals: Default::default(),
             badge_counts: Default::default(),
             focus: cx.focus_handle().tab_stop(true),
-            health: false,
             drill: Drill::default(),
+            facts: vec![],
+            charts: Charts::new(route),
+            roomy: false,
             groups: Vec::new(),
             requested: None,
             applied: SharedString::default(),
@@ -471,10 +367,6 @@ impl Review {
     }
     fn bases(&self) -> Vec<(String, String, bool)> {
         let e = &self.estate;
-        if let Some(v) = &e.comparison {
-            let id = cell_to_string(v.get("baseSnapshotId"));
-            return vec![(id.clone(), id, true)];
-        }
         e.snapshots
             .iter()
             .skip(e.current + 1)
@@ -515,17 +407,20 @@ impl Review {
             self.drill.tag = TagFilter::Gaps;
         }
         let job = cx.background_spawn(async move {
-            let mut rows = match route {
-                Route::Findings => findings(&e, &w),
-                Route::Governance => register(&e, &w),
-                _ => changes(&e, &id, &w)?,
-            };
-            let mut totals = BTreeMap::new();
-            for r in &mut rows {
-                r.index();
-                *totals.entry(r.category.clone()).or_insert(0usize) += 1;
-            }
-            Ok::<_, anyhow::Error>((rows, totals))
+            crate::work::deep(move || {
+                let mut rows = match route {
+                    Route::Findings => findings(&e, &w),
+                    Route::Governance => register(&e, &w),
+                    _ => changes(&e, &id, &w)?,
+                };
+                let mut totals = BTreeMap::new();
+                for r in &mut rows {
+                    r.index();
+                    *totals.entry(r.category.clone()).or_insert(0usize) += 1;
+                }
+                let facts = charts::facts(&e, &rows, route);
+                Ok::<_, anyhow::Error>((rows, totals, facts))
+            })
         });
         self.pending = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
@@ -538,7 +433,8 @@ impl Review {
                     });
                 }
                 match result {
-                    Ok((rows, totals)) => {
+                    Ok((rows, totals, facts)) => {
+                        s.facts = facts;
                         s.totals = totals;
                         s.entries = rows;
                         if let Some(state) = restore
@@ -558,17 +454,10 @@ impl Review {
         }));
         cx.notify();
     }
-    pub(super) fn show_health(&mut self, cx: &mut Context<Self>) {
-        self.health = true;
-        self.show_history(cx);
-    }
-    pub(super) fn show_history(&mut self, cx: &mut Context<Self>) {
-        self.drill.ledger = true;
-        cx.notify();
-    }
     pub(super) fn show_changes(
         &mut self,
         base: &str,
+        category: Option<String>,
         filter: Option<String>,
         win: &mut Window,
         cx: &mut Context<Self>,
@@ -577,6 +466,10 @@ impl Review {
             self.fetch(base.to_owned(), cx);
         }
         self.show_badge(None, filter, win, cx);
+        if category.is_some() {
+            self.category = category;
+            self.apply(cx);
+        }
     }
 
     pub(super) fn show_badge(
@@ -588,10 +481,27 @@ impl Review {
     ) {
         self.input.update(cx, |v, cx| v.set_value("", win, cx));
         self.drill = Drill::default();
+        self.selected = None;
         self.requested = None;
         self.subscription = sub;
         self.category = None;
         self.filter = filter;
+        self.apply(cx);
+    }
+    /// How many findings or other records the list holds now.
+    #[cfg(test)]
+    pub(super) fn shown(&self) -> usize {
+        self.visible.len()
+    }
+    pub(super) fn show_check(
+        &mut self,
+        check: Option<&str>,
+        win: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_badge(None, None, win, cx);
+        self.drill.grouping = Some(Grouping::Check);
+        self.drill.group = check.map(str::to_owned);
         self.apply(cx);
     }
     fn in_subscription(&self, entry: &Entry) -> bool {
@@ -657,9 +567,6 @@ impl Review {
     fn apply(&mut self, cx: &mut Context<Self>) {
         self.applied = self.input.read(cx).value();
         let needle = self.applied.trim().to_lowercase();
-        let category = self.category.as_ref().or_else(|| {
-            (self.route == Route::Changes).then_some(&words(cx).common.columns.resources)
-        });
         // A selected bar filters the results, never the other bars. Count during the
         // same pass as search so switching filters always gives the advertised total.
         let mut counts = BTreeMap::<&str, usize>::new();
@@ -667,22 +574,13 @@ impl Review {
             .entries
             .iter()
             .enumerate()
-            .filter(|(ix, r)| {
-                self.in_subscription(r)
-                    && self
-                        .drill
-                        .subject
-                        .as_ref()
-                        .is_none_or(|id| r.id.as_ref() == Some(id))
-                    && self.matches_tag(*ix)
-                    && category.is_none_or(|v| v == &r.category)
-                    && r.search.contains(&needle)
-            })
+            .filter(|(ix, _)| self.passes(*ix, &needle, &[Dim::Badge], cx))
             .inspect(|(_, r)| *counts.entry(&r.badge).or_default() += 1)
             .filter(|(_, r)| self.filter.as_ref().is_none_or(|v| v == &r.badge))
             .map(|(ix, _)| ix)
             .collect();
         self.badge_counts = counts.into_iter().map(|(k, n)| (k.to_owned(), n)).collect();
+        self.count_charts(&needle, cx);
         self.groups.clear();
         if self.grouping() != Grouping::Individual {
             let mut keys = BTreeMap::new();
@@ -702,10 +600,23 @@ impl Review {
                 });
                 self.groups[pos].1.push(ix);
             }
+            self.groups.sort_by(|(ka, ia), (kb, ib)| {
+                let sev = |items: &[usize]| {
+                    items
+                        .iter()
+                        .map(|&j| self.estate.findings[j].severity)
+                        .min()
+                };
+                sev(ia)
+                    .cmp(&sev(ib))
+                    .then_with(|| ib.len().cmp(&ia.len()))
+                    .then_with(|| ka.cmp(kb))
+            });
             if let Some(key) = &self.drill.group {
-                if let Some(&i) = keys.get(key) {
+                if let Some(i) = self.groups.iter().position(|(k, _)| k == key) {
                     self.visible.clone_from(&self.groups[i].1);
-                } else {
+                } else if !self.entries.is_empty() {
+                    // Until the list has loaded, the group may still turn up.
                     self.drill.group = None;
                 }
             }
@@ -717,7 +628,10 @@ impl Review {
         } else {
             Tab::Evidence
         };
-        self.selected = if self.route != Route::Governance && !self.grouped() {
+        // Someone who works through the list goes on to its first entry. Someone who
+        // works with the charts keeps them.
+        let follow = self.selected.is_some() || !self.charts.shown || self.drill.subject.is_some();
+        self.selected = if follow && self.route != Route::Governance && !self.grouped() {
             self.visible.first().copied()
         } else {
             None
@@ -744,23 +658,23 @@ impl Review {
         let p = palette(cx);
         let w = words(cx);
         let d = &w.desktop;
-        if self.route == Route::Changes {
-            return p.secondary;
-        }
         if badge == w.common.severity.high.label
             || badge == d.governance.gaps
             || badge == d.history.removed
+            || badge == d.history.new_findings
         {
-            p.danger
+            change_color("removed", cx)
         } else if badge == w.common.severity.medium.label || badge == d.estate.untagged {
             p.warning
-        } else if badge == w.common.severity.low.label || badge == d.history.changed {
+        } else if badge == w.common.severity.low.label {
             p.info
+        } else if badge == d.history.changed {
+            change_color("changed", cx)
         } else if badge == d.estate.tagged
             || badge == d.history.added
             || badge == d.history.resolved_findings
         {
-            p.success
+            change_color("added", cx)
         } else {
             p.secondary
         }
@@ -840,9 +754,11 @@ impl Review {
         let all = !self.visible.is_empty() && self.marked.len() == self.visible.len();
         let off = self.marked.is_empty();
         h_flex()
-            .p_2()
+            .px_4()
+            .py_2()
             .gap_2()
-            .bg(p.node)
+            .border_t(HAIR)
+            .border_color(p.line)
             .child(
                 Button::new("select-all")
                     .ghost()
@@ -872,7 +788,7 @@ impl Review {
             .when(!off, |v| {
                 v.child(div().flex_1())
                     .child(
-                        Button::new("copy-ids")
+                        plain("copy-ids")
                             .small()
                             .icon(Icon::new(IconName::Copy))
                             .accessibility_label(d.copy_ids.clone())
@@ -891,7 +807,7 @@ impl Review {
                             })),
                     )
                     .child(
-                        Button::new("csv")
+                        plain("csv")
                             .small()
                             .icon(Icon::new(IconName::Download))
                             .accessibility_label(d.export_csv.clone())
@@ -902,22 +818,22 @@ impl Review {
             })
     }
 }
-fn lines(title: &str, subtitle: &str, cx: &App) -> Div {
+fn lines(title: &str, subtitle: &str, selected: bool, cx: &App) -> Div {
     v_flex()
         .flex_1()
         .min_w_0()
-        .gap_1()
+        .gap_0p5()
         .child(
             div()
                 .truncate()
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_weight(FontWeight::MEDIUM)
                 .child(title.to_owned()),
         )
         .child(
             div()
                 .truncate()
                 .text_xs()
-                .text_color(palette(cx).secondary)
+                .text_color(on_row(selected, palette(cx).secondary, cx))
                 .child(subtitle.to_owned()),
         )
 }
@@ -930,6 +846,7 @@ impl Review {
         let governance = self.route == Route::Governance;
         let selected = self.selected == Some(ix);
         let row = self.row(ix);
+        let quiet = on_row(selected, p.secondary, cx);
         let mut item = h_flex()
             .id((
                 if self.route == Route::Changes {
@@ -944,12 +861,11 @@ impl Review {
             .aria_label(format!("{} · {} · {}", r.badge, r.title, r.subtitle))
             .aria_selected(selected)
             .w_full()
-            .h(rems(if governance { 3.75 } else { 4.25 }))
-            .px_3()
+            .h(px(46.))
+            .px(px(14.))
             .gap_2()
-            .border_b_1()
-            .border_color(p.line)
-            .bg(if selected { p.selected } else { p.panel })
+            .rounded(px(9.))
+            .when(selected, |v| v.bg(p.selection).text_color(p.on_fill))
             .cursor_pointer()
             .when(!selected, |v| v.hover(|v| v.bg(p.hover)))
             .on_click(cx.listener(move |s, _, win, cx| {
@@ -968,26 +884,38 @@ impl Review {
                 .find(|s| s.id == g.subscription)
                 .map_or(g.subscription.as_str(), |s| s.name.as_str());
             let tags = row.resource.tags.as_ref().and_then(Value::as_object);
+            let missing = record::missing_tags(&self.estate, row);
+            let missing_chip = (!missing.is_empty()).then(|| {
+                chip(
+                    format!("{}: {}", w.desktop.governance.gaps, missing.join(", ")),
+                    on_row(selected, p.danger_text, cx),
+                )
+            });
             item = item
                 .child(
                     h_flex()
                         .gap_2()
                         .w(relative(0.32))
                         .children(icon)
-                        .child(lines(&r.title, &r.category, cx)),
+                        .child(lines(&r.title, &r.category, selected, cx)),
                 )
-                .child(div().w(relative(0.24)).child(lines(&g.name, sub, cx)))
+                .child(
+                    div()
+                        .w(relative(0.24))
+                        .child(lines(&g.name, sub, selected, cx)),
+                )
                 .child(
                     h_flex()
                         .flex_1()
                         .gap_1()
                         .min_w_0()
                         .overflow_hidden()
-                        .when(!row.tagged(), |v| {
+                        .when_some(missing_chip, |v, c| v.child(c.flex_none()))
+                        .when(!row.tagged() && r.details.is_empty(), |v| {
                             v.child(
                                 div()
                                     .text_xs()
-                                    .text_color(p.secondary)
+                                    .text_color(quiet)
                                     .child(w.desktop.estate.untagged.clone()),
                             )
                         })
@@ -996,7 +924,7 @@ impl Review {
                                 .flat_map(|v| v.iter())
                                 .take(2)
                                 .map(|(k, v)| {
-                                    chip(format!("{k}  {}", cell_to_string(Some(v))), p.secondary)
+                                    chip(format!("{k}  {}", cell_to_string(Some(v))), quiet)
                                         .min_w_0()
                                         .truncate()
                                 }),
@@ -1004,6 +932,7 @@ impl Review {
                         .when_some(tags.map(|map| map.len()).filter(|&n| n > 2), |v, n| {
                             v.child(
                                 caption(&label(&w.gpui.tag_overflow, &[("count", &(n - 2))]), cx)
+                                    .text_color(quiet)
                                     .flex_none(),
                             )
                         }),
@@ -1015,9 +944,11 @@ impl Review {
                 } else {
                     humanize(&r.category)
                 };
+                let group = self.estate.groups[row.group].name.as_str();
                 [
                     r.subtitle.as_str(),
-                    self.estate.groups[row.group].name.as_str(),
+                    // It has a column of its own when there is room.
+                    if self.roomy { "" } else { group },
                     context.as_str(),
                 ]
                 .into_iter()
@@ -1060,22 +991,78 @@ impl Review {
                 })
                 .child(
                     h_flex()
-                        .gap_2()
-                        .w(rems(if self.route == Route::Changes { 8. } else { 5. }))
+                        .w(px(
+                            if self.route != Route::Findings && self.steps(cx).start > 0 {
+                                142.
+                            } else if self.route == Route::Changes {
+                                84.
+                            } else {
+                                68.
+                            },
+                        ))
                         .flex_none()
-                        .when(self.route == Route::Findings, |v| {
-                            v.child(dot(self.color(&r.badge, cx)))
-                        })
                         .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(r.badge.clone()),
+                            chip(
+                                r.badge.clone(),
+                                on_row(selected, ink(self.color(&r.badge, cx), cx), cx),
+                            )
+                            .font_weight(FontWeight::SEMIBOLD),
                         ),
                 )
-                .child(lines(&r.title, &subtitle, cx));
+                // Every row keeps the room, so that the columns line up.
+                .child(div().size(px(20.)).flex_none().children(icon.or_else(|| {
+                    r.id.as_deref()
+                        .and_then(|id| self.estate.subscription_scope(id))
+                        .map(|_| art(&subscription_art()))
+                })))
+                .child(lines(&r.title, &subtitle, selected, cx))
+                .when(self.roomy, |v| {
+                    let facts = &self.facts[ix];
+                    let name = facts.group.map(|g| self.estate.groups[g].name.as_str());
+                    let sub = facts
+                        .branch
+                        .map(|b| self.estate.subscriptions[b].name.as_str());
+                    v.child(div().w(relative(0.26)).flex_none().child(lines(
+                        name.or(sub).unwrap_or_default(),
+                        if name.is_some() {
+                            sub.unwrap_or_default()
+                        } else {
+                            &w.gpui.chart_no_group
+                        },
+                        selected,
+                        cx,
+                    )))
+                });
         }
-        item
+        item.child(h_flex().w(px(28.)).flex_none().children(self.locate(
+            ("entry-map", ix),
+            ix,
+            selected,
+            cx,
+        )))
+    }
+    /// The way to the map, for an entry about a resource in this snapshot.
+    fn locate(
+        &self,
+        id: impl Into<ElementId>,
+        ix: usize,
+        selected: bool,
+        cx: &App,
+    ) -> Option<Button> {
+        let row = self.estate.row_index(self.entries[ix].id.as_deref()?)?;
+        let owner = self.owner.clone();
+        Some(
+            record::map_button(
+                id,
+                &self.estate.rows[row].resource.name,
+                on_row(selected, palette(cx).secondary, cx),
+                cx,
+            )
+            .on_click(move |_, win, cx| {
+                cx.stop_propagation();
+                let _ = owner.update(cx, |s, cx| s.jump(Jump::Map(row), win, cx));
+            }),
+        )
     }
     fn group_row(&self, pos: usize, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (key, items) = &self.groups[pos];
@@ -1103,21 +1090,27 @@ impl Review {
                 ),
             )
         };
+        let max_color = items
+            .iter()
+            .map(|&j| self.estate.findings[j].severity)
+            .min()
+            .map(|s| severity_color(s.as_str(), cx))
+            .unwrap_or_else(|| self.color(&r.badge, cx));
+        let here = self.drill.position == pos;
         h_flex()
             .id(("grouped", pos))
             .test_support()
             .role(Role::Button)
             .aria_label(name.clone())
-            .aria_selected(self.drill.position == pos)
-            .when(self.drill.position == pos, |v| v.bg(p.selected))
-            .h_16()
-            .px_4()
+            .aria_selected(here)
+            .when(here, |v| v.bg(p.selection).text_color(p.on_fill))
+            .when(!here, |v| v.hover(|v| v.bg(p.hover)))
+            .h(px(46.))
+            .px(px(14.))
             .gap_3()
+            .rounded(px(9.))
             .cursor_pointer()
-            .border_b_1()
-            .border_color(p.line)
-            .hover(|v| v.bg(p.hover))
-            .child(dot(self.color(&r.badge, cx)))
+            .child(dot(on_row(here, max_color, cx)))
             .child(lines(
                 &if self.grouping() == Grouping::Check {
                     display_key(name, cx)
@@ -1125,12 +1118,34 @@ impl Review {
                     name.clone()
                 },
                 &context,
+                here,
                 cx,
             ))
-            .when(self.grouping() == Grouping::Resource, |v| {
-                v.child(count(items.len(), cx))
+            .when(self.roomy, |v| {
+                let most = self.groups.iter().map(|g| g.1.len()).max().unwrap_or(1);
+                v.child(
+                    meter(
+                        items.len() as f32 / most as f32,
+                        on_row(here, max_color, cx),
+                        cx,
+                    )
+                    .w(relative(0.2))
+                    .flex_none(),
+                )
             })
-            .child(Icon::new(IconName::ChevronRight).small())
+            .when(self.grouping() == Grouping::Resource, |v| {
+                v.child(tally(items.len(), here, cx)).children(self.locate(
+                    ("grouped-map", pos),
+                    items[0],
+                    here,
+                    cx,
+                ))
+            })
+            .child(
+                Icon::new(IconName::ChevronRight)
+                    .size(px(13.))
+                    .text_color(on_row(here, p.secondary, cx)),
+            )
             .on_click(cx.listener(move |s, _, win, cx| {
                 s.drill.position = pos;
                 s.drill.group = Some(s.groups[pos].0.clone());
@@ -1139,7 +1154,6 @@ impl Review {
             }))
     }
     fn list(&self, cx: &Context<Self>) -> Stateful<Div> {
-        let p = palette(cx);
         let list = uniform_list(
             "review",
             if self.grouped() {
@@ -1208,18 +1222,16 @@ impl Review {
             }))
             .child(list)
             .vertical_scrollbar(&self.scroll)
-            .border_t_1()
-            .border_color(p.border)
+            .px(px(10.))
+            .pb_2()
     }
     pub(super) fn focus_results(&self, win: &mut Window, cx: &mut App) {
-        if !self.visible.is_empty() && !self.drill.ledger {
+        if !self.visible.is_empty() {
             self.focus.focus(win, cx);
         }
     }
     pub(super) fn close(&mut self, cx: &mut Context<Self>) {
-        if self.drill.ledger {
-            self.drill.ledger = false
-        } else if self.raw {
+        if self.raw {
             self.raw = false
         } else if self.drill.marking {
             self.drill.marking = false;
@@ -1232,18 +1244,16 @@ impl Review {
 }
 impl Render for Review {
     fn render(&mut self, win: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.roomy = win.viewport_size().width >= win.rem_size() * 80.;
         let p = palette(cx);
         let w = words(cx);
         let d = &w.desktop;
         let c = &w.common.columns;
-        let mut page = v_flex().flex_1().min_w_0().min_h_0().bg(p.panel);
+        let mut page = v_flex().flex_1().min_w_0().min_h_0().bg(p.sheet);
         let changes = self.route == Route::Changes;
         let gov = self.route == Route::Governance;
         if changes {
-            page = page.child(self.dates(cx).border_b_1().border_color(p.line));
-            if self.drill.ledger {
-                return page.child(self.history(cx));
-            }
+            page = page.child(self.dates(cx).border_b(HAIR).border_color(p.line));
             if let Some(error) = &self.error {
                 return page.child(empty(&d.history.base, error, cx));
             }
@@ -1284,14 +1294,17 @@ impl Render for Review {
         if self.pending.is_some() {
             return page.child(empty(&d.shell.loading_title, "", cx));
         }
+        let charts = self.charts_open();
         let mut middle = v_flex().flex_1().min_w_0().child(self.search_bar(cx));
         if gov {
             middle = middle.child(
                 h_flex()
-                    .bg(p.node)
-                    .h_10()
-                    .px_3()
+                    .h_7()
+                    .mb_1()
+                    .px(px(24.))
                     .gap_2()
+                    .border_b(HAIR)
+                    .border_color(p.line)
                     .child(caption(&c.resource, cx).w(relative(0.32)))
                     .child(caption(&c.resource_group, cx).w(relative(0.24)))
                     .child(caption(&c.tags, cx)),
@@ -1312,10 +1325,15 @@ impl Render for Review {
         } else {
             middle.child(self.list(cx))
         };
-        let panel = self
-            .selected
-            .map(|i| self.panel(i, cx))
-            .or_else(|| gov.then(|| self.governance_panel(cx)));
+        let panel = self.selected.map(|i| self.panel(i, cx)).or_else(|| {
+            charts.then(|| {
+                if gov {
+                    self.governance_panel(cx)
+                } else {
+                    self.dashboard(cx)
+                }
+            })
+        });
         page.child(
             h_flex()
                 .flex_1()
@@ -1328,12 +1346,13 @@ impl Render for Review {
                     v.child(
                         rail(
                             ("evidence", ix),
-                            if changes { 0.4 } else { 0.33 },
+                            if changes { 0.4 } else { 0.36 },
                             330.,
                             detail,
                         )
                         .max_w(px(if changes { 620. } else { 490. }))
-                        .border_l_1()
+                        .bg(p.canvas)
+                        .border_l(HAIR)
                         .border_color(p.line),
                     )
                 }),
@@ -1343,7 +1362,6 @@ impl Render for Review {
 
 pub(super) struct ReviewState {
     base: Option<String>,
-    health: bool,
     drill: Drill,
     query: SharedString,
     subscription: Option<usize>,
@@ -1359,7 +1377,6 @@ impl Review {
     pub(super) fn review_state(&self, cx: &App) -> ReviewState {
         ReviewState {
             base: self.base.clone(),
-            health: self.health,
             drill: self.drill.clone(),
             query: self.input.read(cx).value(),
             subscription: self.subscription,
@@ -1384,7 +1401,6 @@ impl Review {
         self.apply_state(state, cx);
     }
     fn apply_state(&mut self, state: ReviewState, cx: &mut Context<Self>) {
-        self.health = state.health;
         self.subscription = state.subscription;
         self.filter = state.filter;
         self.category = state.category;

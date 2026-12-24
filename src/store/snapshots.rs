@@ -42,6 +42,13 @@ impl Store {
             heartbeat_at: None,
             interrupted_at: None,
         };
+        self.insert_snapshot(&snapshot)?;
+        Ok(snapshot)
+    }
+
+    /// Store a snapshot that already has an id and a date. A collection uses
+    /// [`Self::create_snapshot`]; the sample estate dates its own.
+    pub fn insert_snapshot(&self, snapshot: &Snapshot) -> Result<(), StoreError> {
         self.conn().execute(
             "INSERT INTO snapshots (id, created_at, tenant_id, tool_version, status, notes, heartbeat_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?2)",
@@ -54,7 +61,7 @@ impl Store {
                 snapshot.notes,
             ],
         )?;
-        Ok(snapshot)
+        Ok(())
     }
 
     /// The most recent usable snapshot before `snapshot_id` in the same

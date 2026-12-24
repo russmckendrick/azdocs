@@ -16,7 +16,8 @@ One read-only collection through Azure Resource Graph becomes a durable local
 SQLite snapshot. Exploring saved evidence, tracing relationships and exporting
 diagrams and reports all run against that snapshot offline. Desktop collection
 can also capture website images; collecting or refreshing that evidence needs
-network access.
+network access. The desktop app also asks GitHub whether there is a new version,
+unless that is turned off; the command and the MCP server never do.
 
 That single decision is the product. It makes the output reproducible, makes it
 diffable against last month's collection, and means the tool needs nothing more
@@ -34,17 +35,18 @@ triage, relationship tracing, snapshot comparison, and formal export — and the
 job is usually to get from a broad signal to the exact resource and the
 evidence behind it.
 
-## Two interfaces, one engine
+## One program, three ways in
 
 | | |
 |---|---|
-| **CLI** (`azdocs`) | Collect, report, diagram, and a terminal browser. Scriptable, CI-friendly, one CLI executable per platform. |
-| **Desktop** (Tauri) | Interactive exploration of the same snapshot: estate explorer, the estate map, findings, history, exports. |
+| **Command** (`azdocs`) | Collect, report, diagram, and a terminal browser. Scriptable, CI-friendly, one executable per platform. |
+| **App** (`azdocs app`) | Interactive exploration of the same snapshot: dashboard, resources, maps, findings, history, exports. |
+| **Assistants** (`azdocs mcp`) | Lets an AI assistant answer questions from the same snapshot. Reads and exports only. |
 
-Neither is a subset of the other, and both read the same SQLite database
-through the same Rust library. A resource type is named the same way, a
+They are one executable, and all read the same SQLite database through the same
+Rust library. A resource type is named the same way, a
 location is spelled the same way, and a diagram is laid out the same way in
-both, because there is one implementation of each.
+each, because there is one implementation of each.
 
 ## Constraints that are not negotiable
 
@@ -64,11 +66,13 @@ changes what azdocs *is*:
 - **Nothing is silently dropped.** Where a view cannot draw everything — a
   crowded map, a capped diagram set — it states the arithmetic.
   `drawn + folded + aggregated == total`, and truncation is logged.
-- **Stored credentials never reach the webview.** Settings supports write-only
-  entry of a new client secret into Rust; the field is cleared after submission.
-  Rust owns OS credential storage and environment resolution. Returned settings,
+- **Stored credentials are never shown or handed on.** Settings supports
+  write-only entry of a new client secret, which goes to the OS credential store.
+  The MCP server never reads one. Settings,
   diagnostics and logs exclude secrets and OAuth tokens. Offline work never
   unlocks the credential store.
+- **Assistants read, they do not act.** The MCP server answers from stored
+  snapshots and writes exports. It cannot reach Azure, collect or delete.
 - **One active tenant, shared storage.** Named profiles share defaults and one
   SQLite database. Tenant ID isolates history and comparisons. Selecting a
   profile for editing does not switch the active estate; removing it keeps
@@ -83,13 +87,13 @@ local conventions does not need a fork. Adding Rust should be the exception.
 
 ## Design
 
-The desktop combines a balanced Overview dashboard with focused evidence
-workspaces. IBM Plex provides the type hierarchy; soft cool-grey-to-Azure
-surfaces frame the content in light mode, with charcoal-to-deep-Azure surfaces
-in dark mode. Saturated colour identifies data, signals and primary actions.
-This atmosphere is desktop-only; document exports keep their selected report
-theme. Dashboard details lead to the exact stored results behind each measure.
-See [DESIGN.md](DESIGN.md).
+The desktop combines a balanced Overview page with focused evidence workspaces.
+It looks and behaves like a native app: a see-through, full-height sidebar, one toolbar, the
+system typeface, and neutral greys in light and dark. Saturated colour identifies
+data, signals, selection and primary actions. The built-in
+report theme carries the same look into documents, and an organisation can replace it. The
+Overview shows each figure once, and leads to the exact stored results behind it.
+See the [design language](docs/development/design.md).
 
 The product voice matches it: technical, calm, direct, evidence-led. Say what
 was collected and when; do not imply live state; do not decorate.

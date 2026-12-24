@@ -7,7 +7,7 @@
 //! draw.io already does for its own edges (`edgeStyle=orthogonalEdgeStyle`) —
 //! this brings the SVG, and therefore the PDF/DOCX/HTML reports, into line.
 //!
-//! Boxes in the way are avoided by scoring, not by searching: the eight
+//! Boxes in the way are avoided by scoring, not by searching: the sixteen
 //! side-pairs are each shaped once and the one crossing the fewest boxes wins,
 //! and its channel then slides to the nearest free lane. Everything stays
 //! closed-form — routing is paid once per edge per diagram and a report renders
@@ -91,7 +91,7 @@ pub struct EdgeRoute {
 /// A resource leaf's slot is mostly label whitespace, so edges anchored to the
 /// slot met empty space below the glyph. This returns the glyph itself.
 pub fn visual_box(placement: &Placement, is_leaf: bool, rung: &Rung) -> Placement {
-    if !is_leaf {
+    if !is_leaf || rung.beside {
         return *placement;
     }
     Placement {
@@ -110,7 +110,7 @@ pub fn visual_box(placement: &Placement, is_leaf: bool, rung: &Rung) -> Placemen
 /// of the resource it was pointing at.
 fn anchor_rect(placement: &Placement, is_leaf: bool, rung: &Rung, side: Side) -> Placement {
     let icon = visual_box(placement, is_leaf, rung);
-    if !is_leaf || side != Side::Bottom {
+    if !is_leaf || rung.beside || side != Side::Bottom {
         return icon;
     }
     Placement {
@@ -221,7 +221,8 @@ fn blockers(
         let font = rung.container_label_px;
         let prefix = match node.kind {
             super::graph::NodeKind::Zone | super::graph::NodeKind::Subnet => 0.0,
-            _ => 90.0,
+            // The glyph before the name.
+            _ => font + 10.0,
         };
         occupied.push(Placement {
             x: rect.x + 10.0,
@@ -232,15 +233,41 @@ fn blockers(
         });
         if let Some(label) = &node.sublabel {
             let width = super::text::text_width(label, font) + 6.0;
+            let (x, y) = if super::layout::header_fits(node, rect.width, rung) {
+                (rect.x + rect.width - width - 10.0, rect.y + 5.0)
+            } else {
+                (rect.x + 10.0 + prefix, rect.y + font + 9.0)
+            };
             occupied.push(Placement {
-                x: rect.x + rect.width - width - 10.0,
-                y: rect.y + 5.0,
+                x,
+                y,
                 width,
                 height: font + 6.0,
             });
         }
     }
     occupied
+}
+
+/// What a connector must not cover at its own two ends: the icon and the name
+/// beneath it. Guarding the icon alone let a line arrive through the name of
+/// the resource it was pointing at.
+fn ends(
+    graph: &EstateGraph,
+    absolute: &[Placement],
+    nodes: (usize, usize),
+    rung: &Rung,
+) -> Vec<Placement> {
+    [nodes.0, nodes.1]
+        .into_iter()
+        .flat_map(|node| {
+            if graph.nodes[node].kind.is_container() {
+                vec![absolute[node]]
+            } else {
+                super::text::resource_bounds(&graph.nodes[node], &absolute[node], rung)
+            }
+        })
+        .collect()
 }
 
 /// Whether a segment passes through `rect`, ignoring a graze along its edge.
@@ -358,6 +385,14 @@ pub fn route(graph: &EstateGraph, absolute: &[Placement], rung: &Rung) -> Vec<Ed
             (Side::Bottom, Side::Bottom),
             (Side::Left, Side::Left),
             (Side::Right, Side::Right),
+            (Side::Bottom, Side::Left),
+            (Side::Bottom, Side::Right),
+            (Side::Top, Side::Left),
+            (Side::Top, Side::Right),
+            (Side::Left, Side::Top),
+            (Side::Right, Side::Top),
+            (Side::Left, Side::Bottom),
+            (Side::Right, Side::Bottom),
         ]
         .into_iter()
         .map(|pair| {
@@ -377,17 +412,18 @@ pub fn route(graph: &EstateGraph, absolute: &[Placement], rung: &Rung) -> Vec<Ed
                 &obstacles,
             );
             let mut guarded = obstacles.clone();
-            guarded.extend([rects[edge.source], rects[edge.target]]);
+            guarded.extend(ends(graph, absolute, (edge.source, edge.target), rung));
             let (crossed, length) = cost(&points, &guarded);
-            (crossed, pair != preferred, length, pair)
+            (crossed, pair != preferred, points.len() > 4, length, pair)
         })
         .min_by(|a, b| {
             a.0.cmp(&b.0)
                 .then(a.1.cmp(&b.1))
-                .then(a.2.total_cmp(&b.2))
-                .then(a.3.cmp(&b.3))
+                .then(a.2.cmp(&b.2))
+                .then(a.3.total_cmp(&b.3))
+                .then(a.4.cmp(&b.4))
         })
-        .map_or(preferred, |(_, _, _, pair)| pair);
+        .map_or(preferred, |(.., pair)| pair);
         drawn.push((index, source_side, target_side));
     }
 
@@ -430,6 +466,8 @@ pub fn route(graph: &EstateGraph, absolute: &[Placement], rung: &Rung) -> Vec<Ed
         }
     }
 
+    straighten(graph, absolute, &drawn, &mut fractions);
+
     let mut routes: Vec<EdgeRoute> = drawn
         .iter()
         .enumerate()
@@ -468,13 +506,70 @@ pub fn route(graph: &EstateGraph, absolute: &[Placement], rung: &Rung) -> Vec<Ed
     for (route, before) in routes.iter_mut().zip(original) {
         let edge = &graph.edges[route.edge];
         let mut guarded = blockers(graph, absolute, (edge.source, edge.target), rung);
-        guarded.extend([rects[edge.source], rects[edge.target]]);
+        guarded.extend(ends(graph, absolute, (edge.source, edge.target), rung));
         if cost(&route.points, &guarded).0 > cost(&before, &guarded).0 {
             route.points = before;
         }
     }
     place_labels(graph, absolute, rung, &mut routes);
     routes
+}
+
+/// Two boxes that face each other across a gap are joined by a straight line
+/// where they stand side by side, not from the middle of one to the middle of
+/// the other. Only a line that has both sides to itself can move.
+fn straighten(
+    graph: &EstateGraph,
+    absolute: &[Placement],
+    drawn: &[(usize, Side, Side)],
+    fractions: &mut BTreeMap<(usize, usize), f64>,
+) {
+    /// Less than this in common and the line would hug a corner.
+    const SHARED: f64 = 32.0;
+    let alone = |node: usize, side: Side| {
+        drawn
+            .iter()
+            .filter(|&&(index, source_side, target_side)| {
+                let edge = &graph.edges[index];
+                (edge.source == node && source_side == side)
+                    || (edge.target == node && target_side == side)
+            })
+            .count()
+            == 1
+    };
+    for (position, &(index, source_side, target_side)) in drawn.iter().enumerate() {
+        let edge = &graph.edges[index];
+        let ends = [edge.source, edge.target];
+        let across = match (source_side, target_side) {
+            (Side::Right, Side::Left) | (Side::Left, Side::Right) => true,
+            (Side::Bottom, Side::Top) | (Side::Top, Side::Bottom) => false,
+            _ => continue,
+        };
+        if ends
+            .iter()
+            .any(|&node| !graph.nodes[node].kind.is_container())
+            || !alone(edge.source, source_side)
+            || !alone(edge.target, target_side)
+        {
+            continue;
+        }
+        let spans = ends.map(|node| {
+            let rect = &absolute[node];
+            if across {
+                (rect.y, rect.height)
+            } else {
+                (rect.x, rect.width)
+            }
+        });
+        let from = spans[0].0.max(spans[1].0);
+        let to = (spans[0].0 + spans[0].1).min(spans[1].0 + spans[1].1);
+        if to - from < SHARED {
+            continue;
+        }
+        for (node, (start, length)) in ends.into_iter().zip(spans) {
+            fractions.insert((position, node), ((from + to) / 2.0 - start) / length);
+        }
+    }
 }
 
 /// Choose a label position in connector space, guarding both endpoint content
@@ -583,6 +678,36 @@ fn place_labels(
     }
 }
 
+/// Out through a gutter beside the row, along to a clear channel, and in from
+/// the side: how a line gets past the neighbours of the box it starts from.
+/// `start` leaves through its top or bottom and `end` is entered from its left
+/// or right.
+fn turned(
+    start: (f64, f64),
+    end: (f64, f64),
+    side: Side,
+    target_side: Side,
+    blockers: &[Placement],
+) -> Vec<(f64, f64)> {
+    let row = start.1
+        + if side == Side::Bottom {
+            CLEAR
+        } else {
+            -CLEAR - 4.0
+        };
+    let outward = if target_side == Side::Left { -1.0 } else { 1.0 };
+    let preferred = end.0 + outward * ESCAPE;
+    let intervals = forbidden_intervals(blockers, true, (row, end.1));
+    let channel = free_channel(preferred, (preferred, start.0), &intervals);
+    dedupe(vec![
+        start,
+        (start.0, row),
+        (channel, row),
+        (channel, end.1),
+        end,
+    ])
+}
+
 /// Two elbows in a channel between the anchors, or a U when they face away
 /// from each other. The channel slides off any box it would otherwise be drawn
 /// through, so a trunk runs down the gutter between two tiles rather than
@@ -594,6 +719,15 @@ fn shape(
     target_side: Side,
     blockers: &[Placement],
 ) -> Vec<(f64, f64)> {
+    match (side.is_horizontal(), target_side.is_horizontal()) {
+        (false, true) => return turned(start, end, side, target_side, blockers),
+        (true, false) => {
+            let mut points = turned(end, start, target_side, side, blockers);
+            points.reverse();
+            return points;
+        }
+        _ => {}
+    }
     let points = if side.is_horizontal() {
         let forward = if side == Side::Right {
             end.0 - start.0
@@ -673,48 +807,63 @@ fn shape(
     dedupe(points)
 }
 
-/// Snap mid-segments to a lane grid and fan out any that would coincide, so
-/// parallel trunks read as a bus rather than a smear.
+/// Snap trunks to a lane grid and fan out any that would coincide, so parallel
+/// ones read as a bus rather than a smear. A trunk is any segment that touches
+/// neither end: sliding it sideways keeps every corner square.
 fn deconflict(routes: &mut [EdgeRoute]) {
-    let mut lanes: BTreeMap<(bool, i64), Vec<usize>> = BTreeMap::new();
+    let mut lanes: BTreeMap<(bool, i64), Vec<(usize, usize)>> = BTreeMap::new();
     for (index, route) in routes.iter_mut().enumerate() {
-        if route.points.len() != 4 {
-            continue;
-        }
-        let vertical_channel = (route.points[1].0 - route.points[2].0).abs() < 0.01;
-        let value = if vertical_channel {
-            route.points[1].0
-        } else {
-            route.points[1].1
-        };
-        let snapped = (value / LANE).round() * LANE;
-        if vertical_channel {
-            route.points[1].0 = snapped;
-            route.points[2].0 = snapped;
-        } else {
-            route.points[1].1 = snapped;
-            route.points[2].1 = snapped;
-        }
-        lanes
-            .entry((vertical_channel, snapped as i64))
-            .or_default()
-            .push(index);
-    }
-    for ((vertical_channel, _), members) in lanes {
-        let total = members.len();
-        if total < 2 {
-            continue;
-        }
-        for (rank, index) in members.into_iter().enumerate() {
-            let shift = (rank as f64 - (total as f64 - 1.0) / 2.0) * LANE;
-            let route = &mut routes[index];
-            if vertical_channel {
-                route.points[1].0 += shift;
-                route.points[2].0 += shift;
+        for trunk in 1..route.points.len().saturating_sub(2) {
+            let vertical = (route.points[trunk].0 - route.points[trunk + 1].0).abs() < 0.01;
+            let value = if vertical {
+                route.points[trunk].0
             } else {
-                route.points[1].1 += shift;
-                route.points[2].1 += shift;
-            }
+                route.points[trunk].1
+            };
+            let snapped = (value / LANE).round() * LANE;
+            slide(route, trunk, vertical, snapped - value);
+            lanes
+                .entry((vertical, snapped as i64))
+                .or_default()
+                .push((index, trunk));
+        }
+    }
+    for ((vertical, _), members) in lanes {
+        let spans: Vec<(f64, f64)> = members
+            .iter()
+            .map(|&(index, trunk)| {
+                let along = |point: (f64, f64)| if vertical { point.1 } else { point.0 };
+                let points = &routes[index].points;
+                let (from, to) = (along(points[trunk]), along(points[trunk + 1]));
+                (from.min(to), from.max(to))
+            })
+            .collect();
+        // Two runs in one lane that never pass each other need no fanning.
+        let crowded: Vec<(usize, usize)> = members
+            .iter()
+            .enumerate()
+            .filter(|&(at, _)| {
+                spans.iter().enumerate().any(|(other, span)| {
+                    other != at && span.0 < spans[at].1 && spans[at].0 < span.1
+                })
+            })
+            .map(|(_, &member)| member)
+            .collect();
+        let middle = (crowded.len() as f64 - 1.0) / 2.0;
+        for (rank, (index, trunk)) in crowded.into_iter().enumerate() {
+            let shift = (rank as f64 - middle) * LANE;
+            slide(&mut routes[index], trunk, vertical, shift);
+        }
+    }
+}
+
+/// Move one segment sideways, taking both its corners with it.
+fn slide(route: &mut EdgeRoute, trunk: usize, vertical: bool, by: f64) {
+    for point in &mut route.points[trunk..=trunk + 1] {
+        if vertical {
+            point.0 += by;
+        } else {
+            point.1 += by;
         }
     }
 }
@@ -880,6 +1029,7 @@ mod tests {
             nodes: vec![container(None), container(None)],
             edges: vec![edge(0, 1)],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
         let absolute = vec![
             box_at(0.0, 0.0, 100.0, 100.0),
@@ -899,6 +1049,7 @@ mod tests {
             nodes: vec![leaf(None), leaf(None), leaf(None)],
             edges: vec![edge(0, 2)],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
         let absolute = vec![
             box_at(220.0, 100.0, 180.0, 110.0),
@@ -926,6 +1077,7 @@ mod tests {
             nodes: vec![frame, leaf(None), leaf(Some(0)), leaf(Some(0))],
             edges: vec![edge(3, 1)],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
         let absolute = vec![
             box_at(0.0, 250.0, 680.0, 400.0),
@@ -946,6 +1098,7 @@ mod tests {
             nodes: vec![container(None), container(None)],
             edges: vec![edge(0, 1)],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
         let absolute = vec![
             box_at(0.0, 0.0, 600.0, 200.0),
@@ -969,6 +1122,7 @@ mod tests {
             nodes: vec![container(None), leaf(Some(0))],
             edges: vec![edge(0, 1)],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
         let absolute = vec![
             box_at(0.0, 0.0, 400.0, 400.0),
@@ -985,6 +1139,7 @@ mod tests {
             nodes: vec![container(None), container(None), container(None)],
             edges: vec![edge(0, 1), edge(0, 2)],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
         let absolute = vec![
             box_at(0.0, 0.0, 100.0, 300.0),
@@ -1007,6 +1162,7 @@ mod tests {
             nodes: vec![container(None), container(None), container(None)],
             edges: vec![edge(0, 1), edge(0, 2), edge(1, 2)],
             layout: LayoutMode::Relational,
+            ..EstateGraph::default()
         };
         for edge in &mut graph.edges {
             edge.label = Some("Connected".into());
@@ -1054,6 +1210,7 @@ mod tests {
             ],
             edges: vec![edge(1, 3)],
             layout: LayoutMode::Relational,
+            ..EstateGraph::default()
         };
         graph.edges[0].label = Some("monitors ×1".into());
         let absolute = vec![
@@ -1086,6 +1243,7 @@ mod tests {
             nodes: vec![container(None), container(None), container(None)],
             edges: vec![edge(0, 1), edge(0, 2), edge(1, 2)],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
         let absolute = vec![
             box_at(0.0, 0.0, 120.0, 200.0),
@@ -1136,6 +1294,7 @@ mod tests {
             nodes: vec![leaf(None), leaf(None), leaf(None)],
             edges: vec![edge(0, 2)],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
         let absolute = vec![
             box_at(0.0, 200.0, 152.0, 112.0),
@@ -1176,6 +1335,7 @@ mod tests {
             nodes: vec![container(None), container(None)],
             edges: vec![edge(0, 1), edge(0, 1)],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
         for edge in &mut graph.edges {
             edge.label = Some("peered".to_owned());
@@ -1212,5 +1372,35 @@ mod tests {
         let anchor = label_anchor(&[(0.0, 0.0), (0.0, 10.0), (200.0, 10.0), (200.0, 20.0)]);
 
         assert_eq!(anchor.0, 100.0, "not centred on the long run");
+    }
+
+    /// Networks of different heights were joined by a line with two bends in a
+    /// gap that a straight one crosses.
+    #[test]
+    fn unit_boxes_side_by_side_are_joined_by_a_straight_line() {
+        let graph = EstateGraph {
+            nodes: vec![container(None), container(None)],
+            edges: vec![crate::diagram::graph::DiagEdge {
+                source: 0,
+                target: 1,
+                label: None,
+                style: crate::diagram::graph::EdgeStyle::Dashed,
+            }],
+            ..EstateGraph::default()
+        };
+        let place = |x: f64, height: f64| Placement {
+            x,
+            y: 0.0,
+            width: 200.0,
+            height,
+        };
+
+        let routes = route(
+            &graph,
+            &[place(0.0, 100.0), place(300.0, 400.0)],
+            &crate::diagram::page::COMFORTABLE,
+        );
+
+        assert_eq!(routes[0].points, [(200.0, 50.0), (300.0, 50.0)]);
     }
 }

@@ -2,8 +2,8 @@ use super::*;
 
 pub(in crate::shell::maps) struct SubscriptionFrame {
     pub(in crate::shell::maps) bounds: Tile,
-    lane: usize,
-    summary: String,
+    pub(in crate::shell::maps) lane: usize,
+    pub(in crate::shell::maps) summary: String,
 }
 
 fn summary(groups: usize, resources: usize, w: &Labels) -> String {
@@ -68,14 +68,7 @@ pub(in crate::shell::maps) fn frames(
         }
         bounds
             .entry(id)
-            .and_modify(|b| {
-                let right = (b.x + b.w).max(t.x + t.w);
-                let base = (b.y + b.h).max(t.y + t.h);
-                b.x = b.x.min(t.x);
-                b.y = b.y.min(t.y);
-                b.w = right - b.x;
-                b.h = base - b.y;
-            })
+            .and_modify(|b| *b = layout::around(*b, *t))
             .or_insert(*t);
     }
     graph
@@ -85,14 +78,7 @@ pub(in crate::shell::maps) fn frames(
         .filter(|(_, l)| l.expanded)
         .map(|(lane, l)| {
             let bounds = if let Some(t) = bounds.get(l.subscription_id.as_str()) {
-                let width = (t.w + 36.).max(320.);
-                Tile {
-                    x: t.x + (t.w - width) / 2.,
-                    y: t.y - 62.,
-                    w: width,
-                    h: t.h + 80.,
-                    entry: true,
-                }
+                layout::lane_frame(*t)
             } else {
                 // Hiding unconnected groups can leave an entire subscription empty.
                 // Retain its heading so it can still be collapsed.
@@ -174,6 +160,7 @@ impl Maps {
         stage: Stateful<Div>,
         scene: &Scene,
         cam: Camera,
+        lit: Option<&focus::Lit>,
         labels: &mut Vec<AnyElement>,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
@@ -192,10 +179,10 @@ impl Maps {
                     .top(pt.y)
                     .w(px(width))
                     .h(px(height))
-                    .bg(p.selected.opacity(0.34))
-                    .rounded_xl()
-                    .border_1()
-                    .border_color(p.node_border),
+                    .bg(p.panel)
+                    .rounded(px(16.))
+                    .border(HAIR)
+                    .border_color(p.border),
             );
             if width < 48. || cam.z < 0.4 {
                 continue;
@@ -214,10 +201,10 @@ impl Maps {
                 .left(pt.x + px(3.))
                 .top(pt.y + px(3.))
                 .w(px(width - 6.))
-                .h(px((53. * cam.z - 6.).min(60.)))
+                .h(px((layout::LANE_TOP * cam.z - 22.).clamp(20., 46.)))
                 .px_3()
                 .gap_2()
-                .rounded_lg()
+                .rounded(px(13.))
                 .overflow_hidden()
                 .cursor_pointer()
                 .hover(|v| v.bg(p.hover))
@@ -242,7 +229,7 @@ impl Maps {
                 .child(
                     Icon::new(IconName::ChevronDown)
                         .small()
-                        .text_color(p.accent),
+                        .text_color(p.secondary),
                 )
                 .on_click(cx.listener(move |s, _, _, cx| s.toggle_lane(&id, cx)));
             labels.push(header.into_any_element());
@@ -252,6 +239,11 @@ impl Maps {
                 continue;
             };
             let n = &scene.graph.nodes[i];
+            let shade = if lit.is_none_or(|l| l.nodes[i]) {
+                1.
+            } else {
+                focus::DIM
+            };
             let pt = cam.point(b.x, b.y);
             let width = b.w * cam.z;
             stage = stage.child(
@@ -261,9 +253,10 @@ impl Maps {
                     .top(pt.y)
                     .w(px(width))
                     .h(px(b.h * cam.z))
-                    .rounded_lg()
+                    .rounded(px(12.))
+                    .opacity(shade)
                     .bg(p.graph_canvas)
-                    .border_1()
+                    .border(if self.active == Some(i) { px(2.) } else { HAIR })
                     .border_color(if self.active == Some(i) {
                         p.accent
                     } else {
@@ -279,21 +272,21 @@ impl Maps {
                 .role(Role::Button)
                 .aria_label(n.name.clone())
                 .absolute()
+                .opacity(shade)
                 .left(pt.x + px(2.))
                 .top(pt.y + px(2.))
                 .w(px(width - 4.))
                 .h(px((42. * cam.z).clamp(16., 48.)))
-                .rounded_md()
+                .rounded(px(10.))
                 .px_2()
                 .gap_2()
                 .overflow_hidden()
                 .cursor_pointer()
-                .bg(p.node)
                 .hover(|v| v.bg(p.hover))
                 .child(
                     Icon::new(IconName::ChevronDown)
                         .small()
-                        .text_color(p.accent),
+                        .text_color(p.secondary),
                 )
                 .when(width > 120., |v| v.child(art(&self.browser.group)))
                 .child(

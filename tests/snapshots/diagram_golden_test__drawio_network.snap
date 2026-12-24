@@ -1,131 +1,176 @@
 ---
 source: tests/diagram_golden_test.rs
-assertion_line: 101
 expression: "drawio::render_for(&graph, DiagramDetail::Full, &labels())"
 ---
 <?xml version="1.0" encoding="UTF-8"?>
 <mxfile host="azdocs" type="device">
   <diagram name="Azure network topology" id="azdocs-0">
-    <mxGraphModel dx="1000" dy="800" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1440" pageHeight="915" math="0" shadow="0">
+    <mxGraphModel dx="1000" dy="800" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1488" pageHeight="1190" math="0" shadow="0">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
-        <mxCell id="n0" value="vnet-app  10.1.0.0/16" style="swimlane;html=1;startSize=28;rounded=1;arcSize=6;fillColor=#EFF6FC;strokeColor=#0078D4;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="1" vertex="1">
-          <mxGeometry x="0" y="0" width="1400" height="366" as="geometry"/>
+        <mxCell id="title" value="Azure network topology" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=left;fontSize=24;fontStyle=1;fontColor=#1D1D1F;movable=0;resizable=0;deletable=0;connectable=0;" parent="1" vertex="1">
+          <mxGeometry x="40" y="50" width="1398" height="32" as="geometry"/>
+        </mxCell>
+        <mxCell id="n0" value="vnet-app" style="swimlane;startSize=28;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#EAF3FE;rounded=1;absoluteArcSize=1;arcSize=20;html=1;whiteSpace=wrap;fillColor=#EAF3FE;strokeColor=#8CC0F8;align=left;spacingLeft=41.7;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="1" vertex="1">
+          <mxGeometry x="48" y="128" width="1400" height="362" as="geometry"/>
         </mxCell>
         <mxCell id="h0" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/networking/Virtual_Networks.svg;" parent="n0" vertex="1">
-          <mxGeometry x="8" y="3" width="36.7" height="22" as="geometry"/>
+          <mxGeometry x="12" y="6" width="26.7" height="16" as="geometry"/>
         </mxCell>
-        <mxCell id="n1" value="app  10.1.0.0/24" style="swimlane;html=1;startSize=27;rounded=1;arcSize=6;fillColor=#FFFFFF;strokeColor=#8A8886;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="n0" vertex="1">
-          <mxGeometry x="18" y="45" width="255.2" height="303" as="geometry"/>
+        <mxCell id="c0" value="10.1.0.0/16" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n0" vertex="1">
+          <mxGeometry x="1324.5" y="0" width="63.5" height="28" as="geometry"/>
         </mxCell>
-        <mxCell id="h1" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/networking/Subnet.svg;" parent="n1" vertex="1">
-          <mxGeometry x="8" y="3" width="33.4" height="20" as="geometry"/>
+        <mxCell id="n1" value="app" style="swimlane;startSize=26;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#FFFFFF;rounded=1;absoluteArcSize=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#CFDDEE;align=left;spacingLeft=8;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="n0" vertex="1">
+          <mxGeometry x="18" y="44" width="255.2" height="300" as="geometry"/>
         </mxCell>
-        <mxCell id="n2" value="agw  10.1.1.0/24" style="swimlane;html=1;startSize=27;rounded=1;arcSize=6;fillColor=#FFFFFF;strokeColor=#8A8886;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="n0" vertex="1">
-          <mxGeometry x="295.2" y="45" width="255.2" height="171" as="geometry"/>
+        <mxCell id="c1" value="10.1.0.0/24" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n1" vertex="1">
+          <mxGeometry x="177.0" y="0" width="66.2" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="h2" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/networking/Subnet.svg;" parent="n2" vertex="1">
-          <mxGeometry x="8" y="3" width="33.4" height="20" as="geometry"/>
+        <mxCell id="n2" value="agw" style="swimlane;startSize=26;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#FFFFFF;rounded=1;absoluteArcSize=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#CFDDEE;align=left;spacingLeft=8;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="n0" vertex="1">
+          <mxGeometry x="295.2" y="44" width="255.2" height="168" as="geometry"/>
         </mxCell>
-        <mxCell id="n3" value="aks  10.1.2.0/23" style="swimlane;html=1;startSize=27;rounded=1;arcSize=6;fillColor=#FFFFFF;strokeColor=#8A8886;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="n0" vertex="1">
-          <mxGeometry x="572.4" y="45" width="255.2" height="303" as="geometry"/>
+        <mxCell id="c2" value="10.1.1.0/24" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n2" vertex="1">
+          <mxGeometry x="179.7" y="0" width="63.5" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="h3" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/networking/Subnet.svg;" parent="n3" vertex="1">
-          <mxGeometry x="8" y="3" width="33.4" height="20" as="geometry"/>
+        <mxCell id="n3" value="aks" style="swimlane;startSize=26;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#FFFFFF;rounded=1;absoluteArcSize=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#CFDDEE;align=left;spacingLeft=8;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="n0" vertex="1">
+          <mxGeometry x="572.4" y="44" width="255.2" height="300" as="geometry"/>
         </mxCell>
-        <mxCell id="n4" value="db  10.1.4.0/24" style="swimlane;html=1;startSize=27;rounded=1;arcSize=6;fillColor=#FFFFFF;strokeColor=#8A8886;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="n0" vertex="1">
-          <mxGeometry x="849.6" y="45" width="255.2" height="171" as="geometry"/>
+        <mxCell id="c3" value="10.1.2.0/23" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n3" vertex="1">
+          <mxGeometry x="177.6" y="0" width="65.6" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="h4" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/networking/Subnet.svg;" parent="n4" vertex="1">
-          <mxGeometry x="8" y="3" width="33.4" height="20" as="geometry"/>
+        <mxCell id="n4" value="db" style="swimlane;startSize=26;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#FFFFFF;rounded=1;absoluteArcSize=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#CFDDEE;align=left;spacingLeft=8;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="n0" vertex="1">
+          <mxGeometry x="849.6" y="44" width="255.2" height="168" as="geometry"/>
         </mxCell>
-        <mxCell id="n5" value="cae  10.1.8.0/21" style="swimlane;html=1;startSize=27;rounded=1;arcSize=6;fillColor=#FFFFFF;strokeColor=#8A8886;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="n0" vertex="1">
-          <mxGeometry x="1126.8" y="45" width="255.2" height="171" as="geometry"/>
+        <mxCell id="c4" value="10.1.4.0/24" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n4" vertex="1">
+          <mxGeometry x="176.8" y="0" width="66.4" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="h5" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/networking/Subnet.svg;" parent="n5" vertex="1">
-          <mxGeometry x="8" y="3" width="33.4" height="20" as="geometry"/>
+        <mxCell id="n5" value="cae" style="swimlane;startSize=26;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#FFFFFF;rounded=1;absoluteArcSize=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#CFDDEE;align=left;spacingLeft=8;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="n0" vertex="1">
+          <mxGeometry x="1126.8" y="44" width="255.2" height="168" as="geometry"/>
         </mxCell>
-        <mxCell id="n6" value="vnet-hub  10.0.0.0/16" style="swimlane;html=1;startSize=28;rounded=1;arcSize=6;fillColor=#EFF6FC;strokeColor=#0078D4;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="1" vertex="1">
-          <mxGeometry x="0" y="390" width="1400" height="234" as="geometry"/>
+        <mxCell id="c5" value="10.1.8.0/21" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n5" vertex="1">
+          <mxGeometry x="180.0" y="0" width="63.2" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n6" value="vnet-hub" style="swimlane;startSize=28;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#EAF3FE;rounded=1;absoluteArcSize=1;arcSize=20;html=1;whiteSpace=wrap;fillColor=#EAF3FE;strokeColor=#8CC0F8;align=left;spacingLeft=41.7;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="1" vertex="1">
+          <mxGeometry x="48" y="594" width="1400" height="230" as="geometry"/>
         </mxCell>
         <mxCell id="h6" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/networking/Virtual_Networks.svg;" parent="n6" vertex="1">
-          <mxGeometry x="8" y="3" width="36.7" height="22" as="geometry"/>
+          <mxGeometry x="12" y="6" width="26.7" height="16" as="geometry"/>
         </mxCell>
-        <mxCell id="n7" value="gateway  10.0.0.0/24" style="swimlane;html=1;startSize=27;rounded=1;arcSize=6;fillColor=#FFFFFF;strokeColor=#8A8886;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="n6" vertex="1">
-          <mxGeometry x="18" y="45" width="440" height="171" as="geometry"/>
+        <mxCell id="c6" value="10.0.0.0/16" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n6" vertex="1">
+          <mxGeometry x="1321.8" y="0" width="66.2" height="28" as="geometry"/>
         </mxCell>
-        <mxCell id="h7" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/networking/Subnet.svg;" parent="n7" vertex="1">
-          <mxGeometry x="8" y="3" width="33.4" height="20" as="geometry"/>
+        <mxCell id="n7" value="gateway" style="swimlane;startSize=26;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#FFFFFF;rounded=1;absoluteArcSize=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#CFDDEE;align=left;spacingLeft=8;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="n6" vertex="1">
+          <mxGeometry x="18" y="44" width="440" height="168" as="geometry"/>
         </mxCell>
-        <mxCell id="n8" value="shared  10.0.1.0/24" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#8A8886;verticalAlign=middle;fontSize=13;align=left;spacingLeft=66.1;" parent="n6" vertex="1">
-          <mxGeometry x="480" y="45" width="440" height="31" as="geometry"/>
+        <mxCell id="c7" value="10.0.0.0/24" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n7" vertex="1">
+          <mxGeometry x="359.1" y="0" width="68.9" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="h8" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/networking/Subnet.svg;" parent="n8" vertex="1">
-          <mxGeometry x="8" y="4" width="38.4" height="23" as="geometry"/>
+        <mxCell id="n8" value="shared" style="rounded=1;absoluteArcSize=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#CFDDEE;align=left;spacingLeft=8;fontSize=13;fontStyle=0;fontColor=#1D1D1F;verticalAlign=middle;" parent="n6" vertex="1">
+          <mxGeometry x="480" y="44" width="440" height="31" as="geometry"/>
         </mxCell>
-        <mxCell id="n9" value="AzureFirewallSubnet  10.0.2.0/24" style="swimlane;html=1;startSize=27;rounded=1;arcSize=6;fillColor=#FFFFFF;strokeColor=#8A8886;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="n6" vertex="1">
-          <mxGeometry x="942" y="45" width="440" height="171" as="geometry"/>
+        <mxCell id="c8" value="10.0.1.0/24" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n8" vertex="1">
+          <mxGeometry x="361.8" y="0" width="66.2" height="31" as="geometry"/>
         </mxCell>
-        <mxCell id="h9" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/networking/Subnet.svg;" parent="n9" vertex="1">
-          <mxGeometry x="8" y="3" width="33.4" height="20" as="geometry"/>
+        <mxCell id="n9" value="AzureFirewallSubnet" style="swimlane;startSize=26;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#FFFFFF;rounded=1;absoluteArcSize=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#CFDDEE;align=left;spacingLeft=8;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="n6" vertex="1">
+          <mxGeometry x="942" y="44" width="440" height="168" as="geometry"/>
         </mxCell>
-        <mxCell id="n10" value="aks-nodepool1-12345678-vmss&lt;br&gt;VM Scale Set" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=152;image=img/lib/azure2/compute/VM_Scale_Sets.svg;" parent="n3" vertex="1">
-          <mxGeometry x="104" y="47" width="48" height="48" as="geometry"/>
+        <mxCell id="c9" value="10.0.2.0/24" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n9" vertex="1">
+          <mxGeometry x="359.3" y="0" width="68.7" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n11" value="cae-prod&lt;br&gt;Container Apps Environment" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=152;image=img/lib/azure2/general/All_Resources.svg;" parent="n5" vertex="1">
-          <mxGeometry x="104" y="47" width="48" height="48" as="geometry"/>
-        </mxCell>
-        <mxCell id="n12" value="aks-prod&lt;br&gt;AKS Cluster" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=152;image=img/lib/azure2/containers/Kubernetes_Services.svg;" parent="n3" vertex="1">
-          <mxGeometry x="104" y="179" width="48" height="48" as="geometry"/>
-        </mxCell>
-        <mxCell id="n13" value="psql-prod&lt;br&gt;PostgreSQL Flexible Server" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=152;image=img/lib/azure2/databases/Azure_Database_PostgreSQL_Server.svg;" parent="n4" vertex="1">
-          <mxGeometry x="104" y="47" width="48" height="48" as="geometry"/>
-        </mxCell>
-        <mxCell id="n14" value="agw-prod&lt;br&gt;Application Gateway" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=152;image=img/lib/azure2/networking/Application_Gateways.svg;" parent="n2" vertex="1">
-          <mxGeometry x="104" y="47" width="48" height="48" as="geometry"/>
-        </mxCell>
-        <mxCell id="n15" value="pe-sql&lt;br&gt;Private Endpoint" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=152;image=img/lib/azure2/networking/Private_Link.svg;" parent="n1" vertex="1">
-          <mxGeometry x="104" y="47" width="48" height="48" as="geometry"/>
-        </mxCell>
-        <mxCell id="n16" value="vm-app-01&lt;br&gt;Virtual Machine" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=152;image=img/lib/azure2/compute/Virtual_Machine.svg;" parent="n1" vertex="1">
-          <mxGeometry x="104" y="179" width="48" height="48" as="geometry"/>
-        </mxCell>
-        <mxCell id="n17" value="fw-hub&lt;br&gt;Azure Firewall" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=152;image=img/lib/azure2/networking/Firewalls.svg;" parent="n9" vertex="1">
-          <mxGeometry x="196" y="47" width="48" height="48" as="geometry"/>
-        </mxCell>
-        <mxCell id="n18" value="vgw-hub&lt;br&gt;Virtual Network Gateway" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=152;image=img/lib/azure2/networking/Virtual_Network_Gateways.svg;" parent="n7" vertex="1">
-          <mxGeometry x="196" y="47" width="48" height="48" as="geometry"/>
-        </mxCell>
-        <mxCell id="n19" value="sql-prod&lt;br&gt;SQL Server" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=152;image=img/lib/azure2/databases/SQL_Server.svg;" parent="n21" vertex="1">
-          <mxGeometry x="330" y="49" width="48" height="48" as="geometry"/>
-        </mxCell>
-        <mxCell id="n20" value="nsg-app&lt;br&gt;NSG" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=152;image=img/lib/azure2/networking/Network_Security_Groups.svg;" parent="n21" vertex="1">
-          <mxGeometry x="1023" y="49" width="48" height="48" as="geometry"/>
-        </mxCell>
-        <mxCell id="n21" value="Connected services  NSGs &amp; private-link targets" style="swimlane;html=1;startSize=28;rounded=1;arcSize=6;fillColor=#F3F2F1;strokeColor=#8A8886;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="1" vertex="1">
-          <mxGeometry x="0" y="648" width="1400" height="175" as="geometry"/>
+        <UserObject label="aks-nodepool1-12345678-vmss&lt;br&gt;&lt;span style=&quot;font-size:9px;color:#606065&quot;&gt;VM Scale Set&lt;/span&gt;" link="https://portal.azure.com/#@fixture-tenant/resource/subscriptions/sub-prod/resourcegroups/mc_rg-app_aks-prod_uksouth/providers/microsoft.compute/virtualmachinescalesets/aks-nodepool1-12345678-vmss" id="n10">
+          <mxCell style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;fontColor=#1D1D1F;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=219.2;image=img/lib/azure2/compute/VM_Scale_Sets.svg;" parent="n3" vertex="1">
+            <mxGeometry x="104" y="44" width="48" height="48" as="geometry"/>
+          </mxCell>
+        </UserObject>
+        <UserObject label="cae-prod&lt;br&gt;&lt;span style=&quot;font-size:9px;color:#606065&quot;&gt;Container Apps Environment&lt;/span&gt;" link="https://portal.azure.com/#@fixture-tenant/resource/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.app/managedenvironments/cae-prod" id="n11">
+          <mxCell style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;fontColor=#1D1D1F;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=219.2;image=data:image/svg+xml,[image];" parent="n5" vertex="1">
+            <mxGeometry x="104" y="44" width="48" height="48" as="geometry"/>
+          </mxCell>
+        </UserObject>
+        <UserObject label="aks-prod&lt;br&gt;&lt;span style=&quot;font-size:9px;color:#606065&quot;&gt;AKS Cluster&lt;/span&gt;" link="https://portal.azure.com/#@fixture-tenant/resource/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.containerservice/managedclusters/aks-prod" id="n12">
+          <mxCell style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;fontColor=#1D1D1F;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=219.2;image=img/lib/azure2/containers/Kubernetes_Services.svg;" parent="n3" vertex="1">
+            <mxGeometry x="104" y="176" width="48" height="48" as="geometry"/>
+          </mxCell>
+        </UserObject>
+        <UserObject label="psql-prod&lt;br&gt;&lt;span style=&quot;font-size:9px;color:#606065&quot;&gt;PostgreSQL Flexible Server&lt;/span&gt;" link="https://portal.azure.com/#@fixture-tenant/resource/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.dbforpostgresql/flexibleservers/psql-prod" id="n13">
+          <mxCell style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;fontColor=#1D1D1F;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=219.2;image=img/lib/azure2/databases/Azure_Database_PostgreSQL_Server.svg;" parent="n4" vertex="1">
+            <mxGeometry x="104" y="44" width="48" height="48" as="geometry"/>
+          </mxCell>
+        </UserObject>
+        <UserObject label="agw-prod&lt;br&gt;&lt;span style=&quot;font-size:9px;color:#606065&quot;&gt;Application Gateway&lt;/span&gt;" link="https://portal.azure.com/#@fixture-tenant/resource/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/applicationgateways/agw-prod" id="n14">
+          <mxCell style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;fontColor=#1D1D1F;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=219.2;image=img/lib/azure2/networking/Application_Gateways.svg;" parent="n2" vertex="1">
+            <mxGeometry x="104" y="44" width="48" height="48" as="geometry"/>
+          </mxCell>
+        </UserObject>
+        <UserObject label="pe-sql&lt;br&gt;&lt;span style=&quot;font-size:9px;color:#606065&quot;&gt;Private Endpoint&lt;/span&gt;" link="https://portal.azure.com/#@fixture-tenant/resource/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql" id="n15">
+          <mxCell style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;fontColor=#1D1D1F;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=219.2;image=img/lib/azure2/networking/Private_Link.svg;" parent="n1" vertex="1">
+            <mxGeometry x="104" y="44" width="48" height="48" as="geometry"/>
+          </mxCell>
+        </UserObject>
+        <UserObject label="vm-app-01&lt;br&gt;&lt;span style=&quot;font-size:9px;color:#606065&quot;&gt;Virtual Machine&lt;/span&gt;" link="https://portal.azure.com/#@fixture-tenant/resource/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.compute/virtualmachines/vm-app-01" id="n16">
+          <mxCell style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;fontColor=#1D1D1F;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=219.2;image=img/lib/azure2/compute/Virtual_Machine.svg;" parent="n1" vertex="1">
+            <mxGeometry x="104" y="176" width="48" height="48" as="geometry"/>
+          </mxCell>
+        </UserObject>
+        <UserObject label="fw-hub&lt;br&gt;&lt;span style=&quot;font-size:9px;color:#606065&quot;&gt;Azure Firewall&lt;/span&gt;" link="https://portal.azure.com/#@fixture-tenant/resource/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/azurefirewalls/fw-hub" id="n17">
+          <mxCell style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;fontColor=#1D1D1F;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=404;image=img/lib/azure2/networking/Firewalls.svg;" parent="n9" vertex="1">
+            <mxGeometry x="196" y="44" width="48" height="48" as="geometry"/>
+          </mxCell>
+        </UserObject>
+        <UserObject label="vgw-hub&lt;br&gt;&lt;span style=&quot;font-size:9px;color:#606065&quot;&gt;Virtual Network Gateway&lt;/span&gt;" link="https://portal.azure.com/#@fixture-tenant/resource/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/virtualnetworkgateways/vgw-hub" id="n18">
+          <mxCell style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;fontColor=#1D1D1F;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=404;image=img/lib/azure2/networking/Virtual_Network_Gateways.svg;" parent="n7" vertex="1">
+            <mxGeometry x="196" y="44" width="48" height="48" as="geometry"/>
+          </mxCell>
+        </UserObject>
+        <UserObject label="sql-prod&lt;br&gt;&lt;span style=&quot;font-size:9px;color:#606065&quot;&gt;SQL Server&lt;/span&gt;" link="https://portal.azure.com/#@fixture-tenant/resource/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod" id="n19">
+          <mxCell style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;fontColor=#1D1D1F;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=667;image=img/lib/azure2/databases/SQL_Server.svg;" parent="n21" vertex="1">
+            <mxGeometry x="330" y="48" width="48" height="48" as="geometry"/>
+          </mxCell>
+        </UserObject>
+        <UserObject label="nsg-app&lt;br&gt;&lt;span style=&quot;font-size:9px;color:#606065&quot;&gt;NSG&lt;/span&gt;" link="https://portal.azure.com/#@fixture-tenant/resource/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/networksecuritygroups/nsg-app" id="n20">
+          <mxCell style="image;aspect=fixed;html=1;points=[];align=center;fontSize=11;fontColor=#1D1D1F;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;whiteSpace=wrap;labelWidth=667;image=img/lib/azure2/networking/Network_Security_Groups.svg;" parent="n21" vertex="1">
+            <mxGeometry x="1023" y="48" width="48" height="48" as="geometry"/>
+          </mxCell>
+        </UserObject>
+        <mxCell id="n21" value="Connected services" style="swimlane;startSize=28;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#F5F5F7;rounded=1;absoluteArcSize=1;arcSize=28;html=1;whiteSpace=wrap;fillColor=#F5F5F7;strokeColor=#DCDCE0;align=left;spacingLeft=32.0;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="1" vertex="1">
+          <mxGeometry x="48" y="928" width="1400" height="174" as="geometry"/>
         </mxCell>
         <mxCell id="h21" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/general/Resource_Groups.svg;" parent="n21" vertex="1">
-          <mxGeometry x="8" y="3" width="23.3" height="22" as="geometry"/>
+          <mxGeometry x="12" y="6" width="17.0" height="16" as="geometry"/>
         </mxCell>
-        <mxCell id="e0" value="private link" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;dashPattern=1 3;endArrow=open;strokeColor=#8A8886;fontSize=10;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="n15" target="n19" edge="1">
-          <mxGeometry relative="1" as="geometry"/>
+        <mxCell id="c21" value="NSGs &amp;amp; private-link targets" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n21" vertex="1">
+          <mxGeometry x="1230.1" y="0" width="157.9" height="28" as="geometry"/>
         </mxCell>
-        <mxCell id="e1" value="Connected" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=none;startArrow=none;fontSize=10;strokeColor=#107C10;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="n0" target="n6" edge="1">
-          <mxGeometry relative="1" as="geometry"/>
+        <mxCell id="e0" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;strokeColor=#15A58E;strokeWidth=1.5;fontSize=10;fontColor=#606065;labelBackgroundColor=none;exitX=0;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;" parent="1" source="n15" target="n19" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="40" y="240"/>
+              <mxPoint x="40" y="1000"/>
+            </Array>
+          </mxGeometry>
         </mxCell>
-        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;dashPattern=1 3;endArrow=open;strokeColor=#8A8886;fontSize=10;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="n20" target="n8" edge="1">
-          <mxGeometry relative="1" as="geometry"/>
+        <mxCell id="e1" value="Connected" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;strokeColor=#248A3D;strokeWidth=1.5;fontSize=10;fontColor=#606065;labelBackgroundColor=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" parent="1" source="n0" target="n6" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="34.8" y="-0.5" as="offset"/>
+          </mxGeometry>
         </mxCell>
-        <mxCell id="mark" value="azdocs" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;labelPosition=right;align=left;verticalLabelPosition=middle;verticalAlign=middle;spacingLeft=6;fontSize=12;fontStyle=1;fontColor=#0754BD;image=data:image/svg+xml,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHJvbGU9ImltZyIgdmlld0JveD0iMCAwIDUxMiA1MTIiIHdpZHRoPSIyMDQ4IiBoZWlnaHQ9IjIwNDgiPgogIDx0aXRsZT5hemRvY3MgbWFyayBwcmltYXJ5PC90aXRsZT4KICA8ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9Im1hcmstYmx1ZSIgeDE9IjAuMTgiIHkxPSIwIiB4Mj0iMC43MiIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMxNjhmZTUiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIwLjUyIiBzdG9wLWNvbG9yPSIjMGI4NGRjIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzAwNzhkNCIvPgogICAgPC9saW5lYXJHcmFkaWVudD48L2RlZnM+CjxnPgogICAgPHBhdGggZD0iTTIzMiA1OCBDMjQyIDM4IDI3MCAzOCAyODAgNTggTDQ4MCA0MTQKICAgICAgQzQ5NSA0NDEgNDc2IDQ3MiA0NDQgNDcyIEg2OCBDMzYgNDcyIDE3IDQ0MSAzMiA0MTQgWiIKICAgICAgZmlsbD0idXJsKCNtYXJrLWJsdWUpIi8+CiAgICA8ZyBmaWxsPSIjZmZmZmZmIiBzdHJva2U9IiNmZmZmZmYiPgogICAgICA8cGF0aCBkPSJNMjU2IDE5OCBWMzMwIEwxNTYgMzgyIE0yNTYgMzMwIEwzNTYgMzgyIgogICAgICAgIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iMjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogICAgICA8Y2lyY2xlIGN4PSIyNTYiIGN5PSIxOTgiIHI9IjQwIiBzdHJva2U9Im5vbmUiLz4KICAgICAgPGNpcmNsZSBjeD0iMTU2IiBjeT0iMzgyIiByPSI0MCIgc3Ryb2tlPSJub25lIi8+CiAgICAgIDxjaXJjbGUgY3g9IjM1NiIgY3k9IjM4MiIgcj0iNDAiIHN0cm9rZT0ibm9uZSIvPgogICAgPC9nPgogIDwvZz4KPC9zdmc+Cg==" parent="1" vertex="1">
-          <mxGeometry x="0" y="847" width="28" height="28" as="geometry"/>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;strokeColor=#15A58E;strokeWidth=1.5;fontSize=10;fontColor=#606065;labelBackgroundColor=none;exitX=0;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;" parent="1" source="n20" target="n8" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="984" y="1000"/>
+              <mxPoint x="984" y="654"/>
+            </Array>
+          </mxGeometry>
         </mxCell>
-        <mxCell id="l0" value="Virtual network" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#EFF6FC;strokeColor=#0078D4;dashed=1;dashPattern=7 4;labelPosition=right;align=left;verticalLabelPosition=middle;verticalAlign=middle;spacingLeft=4;fontSize=10;fontColor=#605E5C;movable=0;resizable=0;connectable=0;" parent="1" vertex="1">
-          <mxGeometry x="60" y="851" width="28" height="20" as="geometry"/>
+        <mxCell id="mark" value="azdocs" style="image;aspect=fixed;html=1;points=[];editable=0;movable=0;resizable=0;deletable=0;connectable=0;labelPosition=right;align=left;verticalLabelPosition=middle;verticalAlign=middle;spacingLeft=6;fontSize=13;fontStyle=1;fontColor=#0754BD;image=data:image/svg+xml,[image]" parent="1" vertex="1">
+          <mxGeometry x="40" y="1132" width="24" height="24" as="geometry"/>
         </mxCell>
-        <mxCell id="l1" value="Subnet" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#8A8886;dashed=1;dashPattern=4 3;labelPosition=right;align=left;verticalLabelPosition=middle;verticalAlign=middle;spacingLeft=4;fontSize=10;fontColor=#605E5C;movable=0;resizable=0;connectable=0;" parent="1" vertex="1">
-          <mxGeometry x="202" y="851" width="28" height="20" as="geometry"/>
+        <mxCell id="l0" value="Virtual network" style="rounded=1;absoluteArcSize=1;arcSize=6;html=1;whiteSpace=nowrap;fillColor=#EAF3FE;strokeColor=#8CC0F8;labelPosition=right;align=left;verticalLabelPosition=middle;verticalAlign=middle;spacingLeft=6;fontSize=11;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="1" vertex="1">
+          <mxGeometry x="153.0" y="1138" width="20" height="12" as="geometry"/>
+        </mxCell>
+        <mxCell id="l1" value="Subnet" style="rounded=1;absoluteArcSize=1;arcSize=6;html=1;whiteSpace=nowrap;fillColor=#FFFFFF;strokeColor=#CFDDEE;labelPosition=right;align=left;verticalLabelPosition=middle;verticalAlign=middle;spacingLeft=6;fontSize=11;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="1" vertex="1">
+          <mxGeometry x="285.7" y="1138" width="20" height="12" as="geometry"/>
         </mxCell>
       </root>
     </mxGraphModel>

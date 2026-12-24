@@ -1,0 +1,1639 @@
+# The Contoso Corporation, as azdocs's sample estate.
+#
+# The company is Microsoft's fictional manufacturer: headquarters in Paris,
+# offices in every region, and subscriptions split by region and purpose. The
+# Azure design follows today's Cloud Adoption Framework, not the 2017 poster it
+# comes from: https://learn.microsoft.com/microsoft-365/enterprise/contoso-overview
+#
+# What is here is the newest snapshot. `[[snapshots]]` says how it got there.
+# `services.toml` beside this file fills in what Azure returns for each service.
+#
+# Names: <type>-<workload>-<environment>-<region>-<instance>, with Microsoft's
+# abbreviations. Region codes are the ones Azure Backup uses. A test checks them.
+# https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations
+#
+# Look at a change without rebuilding:
+#   azdocs sample contoso.db --estate data/sample/contoso.toml
+
+[estate]
+company = "Contoso"
+tenant_id = "3f1c8a52-7d0e-4b6a-9c25-0e6d4b1f7a90"
+required_tags = ["workload", "env", "owner", "costcenter", "classification"]
+
+[values]
+changed_by = "5b0a4c1e-2f57-4d0a-8a55-6f4f7a3e9d21"
+customer_key_finance = { type = "EncryptionAtRestWithCustomerKey", diskEncryptionSetId = "{id:des-finance-prod-uks-001}" }
+customer_key_identity = { type = "EncryptionAtRestWithCustomerKey", diskEncryptionSetId = "{id:des-identity-prod-{r}-001}" }
+linux = { publisher = "Canonical", offer = "ubuntu-24_04-lts", sku = "server", version = "latest" }
+sql_on_windows = { publisher = "MicrosoftSQLServer", offer = "SQL2022-WS2025", sku = "enterprise-gen2", version = "latest" }
+
+# --------------------------------------------------------------------- places
+
+# One hub for each part of the world. Europe runs in UK South, beside the Thames
+# Valley office; headquarters in Paris reaches it over ExpressRoute.
+[[sets.regions]]
+r = "uks"
+location = "uksouth"
+area = "eur"
+net = "10.10"
+peerings = []
+controllers = [{ i = "001", zone = "1", host = "10" }, { i = "002", zone = "2", host = "11" }]
+[[sets.regions]]
+r = "eus2"
+location = "eastus2"
+area = "nam"
+net = "10.20"
+peerings = [{ name = "peer-hub-eus2-to-uks", properties = { peeringState = "Connected", allowVirtualNetworkAccess = true, allowForwardedTraffic = true, remoteVirtualNetwork = { id = "{id:vnet-hub-prod-uks-001}" } } }]
+controllers = [{ i = "001", zone = "1", host = "10" }]
+[[sets.regions]]
+r = "sea"
+location = "southeastasia"
+area = "asa"
+net = "10.30"
+peerings = [{ name = "peer-hub-sea-to-uks", properties = { peeringState = "Connected", allowVirtualNetworkAccess = true, allowForwardedTraffic = true, remoteVirtualNetwork = { id = "{id:vnet-hub-prod-uks-001}" } } }]
+controllers = [{ i = "001", zone = "1", host = "10" }]
+
+# The mobile app also runs beside customers whose data must stay near them.
+[[sets.mobile]]
+r = "uks"
+location = "uksouth"
+subscription = "eur-sales"
+net = "10.10.20"
+[[sets.mobile]]
+r = "eus2"
+location = "eastus2"
+subscription = "nam-sales"
+net = "10.20.20"
+[[sets.mobile]]
+r = "sea"
+location = "southeastasia"
+subscription = "asa-sales"
+net = "10.30.20"
+[[sets.mobile]]
+r = "brs"
+location = "brazilsouth"
+subscription = "other-sales"
+net = "10.40.20"
+[[sets.mobile]]
+r = "san"
+location = "southafricanorth"
+subscription = "other-sales"
+net = "10.41.20"
+[[sets.mobile]]
+r = "uan"
+location = "uaenorth"
+subscription = "other-sales"
+net = "10.42.20"
+
+# Offices that reach Azure over a VPN. Paris has ExpressRoute.
+[[sets.offices]]
+r = "eus2"
+location = "eastus2"
+office = "newyork"
+net = "10.20"
+site = "172.20.0.0/16"
+peer_ip = "198.51.100.20"
+[[sets.offices]]
+r = "sea"
+location = "southeastasia"
+office = "tokyo"
+net = "10.30"
+site = "172.30.0.0/16"
+peer_ip = "198.51.100.30"
+
+[[sets.private_zones]]
+zone = "privatelink.blob.core.windows.net"
+[[sets.private_zones]]
+zone = "privatelink.vaultcore.azure.net"
+[[sets.private_zones]]
+zone = "privatelink.database.windows.net"
+[[sets.private_zones]]
+zone = "privatelink.documents.azure.com"
+[[sets.private_zones]]
+zone = "privatelink.azurecr.io"
+[[sets.private_zones]]
+zone = "privatelink.search.windows.net"
+[[sets.private_zones]]
+zone = "privatelink.cognitiveservices.azure.com"
+[[sets.private_zones]]
+zone = "privatelink.services.ai.azure.com"
+
+# --------------------------------------- management groups and subscriptions
+
+[[management_groups]]
+id = "mg-contoso"
+name = "Contoso"
+[[management_groups]]
+id = "mg-platform"
+name = "Platform"
+parent = "mg-contoso"
+[[management_groups]]
+id = "mg-landingzones"
+name = "Landing zones"
+parent = "mg-contoso"
+[[management_groups]]
+id = "mg-corp"
+name = "Corp"
+parent = "mg-landingzones"
+[[management_groups]]
+id = "mg-online"
+name = "Online"
+parent = "mg-landingzones"
+[[management_groups]]
+id = "mg-ai"
+name = "AI"
+parent = "mg-landingzones"
+[[management_groups]]
+id = "mg-nonprod"
+name = "Development and testing"
+parent = "mg-contoso"
+
+[[subscriptions]]
+key = "connectivity"
+name = "Connectivity"
+management_group = "mg-platform"
+[[subscriptions]]
+key = "identity"
+name = "Identity"
+management_group = "mg-platform"
+[[subscriptions]]
+key = "management"
+name = "Management"
+management_group = "mg-platform"
+[[subscriptions]]
+key = "eur-sales"
+name = "EUR Sales Production"
+management_group = "mg-online"
+[[subscriptions]]
+key = "eur-admin"
+name = "EUR Admin Production"
+management_group = "mg-corp"
+[[subscriptions]]
+key = "eur-it"
+name = "EUR IT Production"
+management_group = "mg-corp"
+[[subscriptions]]
+key = "nam-sales"
+name = "NAM Sales Production"
+management_group = "mg-online"
+[[subscriptions]]
+key = "nam-it"
+name = "NAM IT Production"
+management_group = "mg-corp"
+[[subscriptions]]
+key = "asa-sales"
+name = "ASA Sales Production"
+management_group = "mg-online"
+[[subscriptions]]
+key = "asa-it"
+name = "ASA IT Production"
+management_group = "mg-corp"
+[[subscriptions]]
+key = "other-sales"
+name = "Other Regions Sales Production"
+management_group = "mg-online"
+[[subscriptions]]
+key = "ai"
+name = "AI Platform Production"
+management_group = "mg-ai"
+[[subscriptions]]
+key = "eur-test"
+name = "EUR IT Testing"
+management_group = "mg-nonprod"
+[[subscriptions]]
+key = "eur-dev"
+name = "EUR IT Development"
+management_group = "mg-nonprod"
+
+# --------------------------------------------- connectivity: hubs and edges
+
+[[groups]]
+name = "rg-hub-prod-{r}-001"
+subscription = "connectivity"
+location = "{location}"
+each = "regions"
+tags = { workload = "network-hub", env = "prod", owner = "network-platform", costcenter = "CC-1100", classification = "level-1" }
+
+[[groups.resources]]
+type = "Microsoft.Network/virtualNetworks"
+name = "vnet-hub-prod-{r}-001"
+[groups.resources.properties]
+addressSpace = { addressPrefixes = ["{net}.0.0/22"] }
+subnets = [
+  { name = "GatewaySubnet", properties = { addressPrefix = "{net}.0.0/27" } },
+  { name = "AzureFirewallSubnet", properties = { addressPrefix = "{net}.0.64/26" } },
+  { name = "AzureBastionSubnet", properties = { addressPrefix = "{net}.0.128/26" } },
+  { name = "snet-dnspr-prod-{r}-001", properties = { addressPrefix = "{net}.1.0/28" } },
+]
+virtualNetworkPeerings = "{peerings}"
+
+[[groups.resources]]
+type = "Microsoft.Network/azureFirewalls"
+name = "afw-hub-prod-{r}-001"
+properties = { firewallPolicy = { id = "{id:afwp-hub-prod-{r}-001}" }, ipConfigurations = [{ name = "ipconfig1", properties = { privateIPAddress = "{net}.0.68", subnet = { id = "{id:vnet-hub-prod-{r}-001}/subnets/AzureFirewallSubnet" }, publicIPAddress = { id = "{id:pip-afw-hub-prod-{r}-001}" } } }] }
+
+[[groups.resources]]
+type = "Microsoft.Network/firewallPolicies"
+name = "afwp-hub-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.Network/publicIPAddresses"
+name = "pip-afw-hub-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.Network/bastionHosts"
+name = "bas-hub-prod-{r}-001"
+properties = { ipConfigurations = [{ name = "ipconfig1", properties = { subnet = { id = "{id:vnet-hub-prod-{r}-001}/subnets/AzureBastionSubnet" }, publicIPAddress = { id = "{id:pip-bas-hub-prod-{r}-001}" } } }] }
+
+[[groups.resources]]
+type = "Microsoft.Network/publicIPAddresses"
+name = "pip-bas-hub-prod-{r}-001"
+
+# Paris reaches Azure over ExpressRoute.
+[[groups]]
+name = "rg-expressroute-prod-uks-001"
+subscription = "connectivity"
+location = "uksouth"
+tags = { workload = "expressroute", env = "prod", owner = "network-platform", costcenter = "CC-1100", classification = "level-1" }
+
+[[groups.resources]]
+type = "Microsoft.Network/expressRouteCircuits"
+name = "erc-paris-prod-uks-001"
+properties = { serviceProviderProperties = { serviceProviderName = "Orange", peeringLocation = "Paris", bandwidthInMbps = 2000 }, peerings = [{ name = "AzurePrivatePeering", properties = { peeringType = "AzurePrivatePeering", state = "Enabled", azureASN = 12076, peerASN = 65010 } }] }
+
+[[groups.resources]]
+type = "Microsoft.Network/virtualNetworkGateways"
+name = "ergw-hub-prod-uks-001"
+properties = { gatewayType = "ExpressRoute", vpnType = "RouteBased", sku = { name = "ErGw2AZ", tier = "ErGw2AZ", capacity = 2 }, ipConfigurations = [{ name = "ipconfig1", properties = { subnet = { id = "{id:vnet-hub-prod-uks-001}/subnets/GatewaySubnet" }, publicIPAddress = { id = "{id:pip-ergw-hub-prod-uks-001}" } } }] }
+
+[[groups.resources]]
+type = "Microsoft.Network/publicIPAddresses"
+name = "pip-ergw-hub-prod-uks-001"
+
+[[groups.resources]]
+type = "Microsoft.Network/connections"
+name = "con-paris-prod-uks-001"
+properties = { connectionType = "ExpressRoute", virtualNetworkGateway1 = { id = "{id:ergw-hub-prod-uks-001}" }, peer = { id = "{id:erc-paris-prod-uks-001}" } }
+
+[[groups]]
+name = "rg-vpn-prod-{r}-001"
+subscription = "connectivity"
+location = "{location}"
+each = "offices"
+tags = { workload = "vpn", env = "prod", owner = "network-platform", costcenter = "CC-1100", classification = "level-1" }
+
+[[groups.resources]]
+type = "Microsoft.Network/virtualNetworkGateways"
+name = "vpng-hub-prod-{r}-001"
+properties = { gatewayType = "Vpn", vpnType = "RouteBased", sku = { name = "VpnGw2AZ", tier = "VpnGw2AZ", capacity = 2 }, ipConfigurations = [{ name = "ipconfig1", properties = { subnet = { id = "{id:vnet-hub-prod-{r}-001}/subnets/GatewaySubnet" }, publicIPAddress = { id = "{id:pip-vpng-hub-prod-{r}-001}" } } }] }
+
+[[groups.resources]]
+type = "Microsoft.Network/publicIPAddresses"
+name = "pip-vpng-hub-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.Network/localNetworkGateways"
+name = "lgw-{office}-prod-{r}-001"
+properties = { gatewayIpAddress = "{peer_ip}", localNetworkAddressSpace = { addressPrefixes = ["{site}"] } }
+
+[[groups.resources]]
+type = "Microsoft.Network/connections"
+name = "con-{office}-prod-{r}-001"
+properties = { connectionType = "IPsec", connectionProtocol = "IKEv2", virtualNetworkGateway1 = { id = "{id:vpng-hub-prod-{r}-001}" }, localNetworkGateway2 = { id = "{id:lgw-{office}-prod-{r}-001}" } }
+
+[[groups]]
+name = "rg-dns-prod-uks-001"
+subscription = "connectivity"
+location = "uksouth"
+tags = { workload = "dns", env = "prod", owner = "network-platform", costcenter = "CC-1100", classification = "level-1" }
+
+[[groups.resources]]
+type = "Microsoft.Network/dnsZones"
+name = "contoso.com"
+properties = { numberOfRecordSets = 41 }
+
+[[groups.resources]]
+type = "Microsoft.Network/dnsResolvers"
+name = "dnspr-hub-prod-uks-001"
+properties = { virtualNetwork = { id = "{id:vnet-hub-prod-uks-001}" } }
+
+[[groups.resources]]
+part = "private_dns"
+name = "{zone}"
+each = "private_zones"
+network = "vnet-hub-prod-uks-001"
+
+# One front door for every site, and the nearest region for the mobile app.
+[[groups]]
+name = "rg-edge-prod-uks-001"
+subscription = "connectivity"
+location = "uksouth"
+tags = { workload = "edge", env = "prod", owner = "network-platform", costcenter = "CC-1100", classification = "level-1" }
+
+[[groups.resources]]
+type = "Microsoft.Cdn/profiles"
+name = "afd-web-prod-001"
+
+[[groups.resources]]
+type = "Microsoft.Cdn/profiles/afdEndpoints"
+name = "afd-web-prod-001/fde-web-prod-001"
+
+[[groups.resources]]
+type = "Microsoft.Network/frontDoorWebApplicationFirewallPolicies"
+name = "fdfpwebprod001"
+properties = { securityPolicyLinks = [{ id = "{id:afd-web-prod-001}/securityPolicies/web" }] }
+
+[[groups.resources]]
+type = "Microsoft.Network/trafficManagerProfiles"
+name = "traf-mobile-prod-001"
+properties = { endpoints = [{ name = "europe", properties = { endpointLocation = "UK South", endpointStatus = "Enabled" } }, { name = "north-america", properties = { endpointLocation = "East US 2", endpointStatus = "Enabled" } }, { name = "asia", properties = { endpointLocation = "Southeast Asia", endpointStatus = "Enabled" } }] }
+
+# ------------------------------------------------------------------- identity
+
+[[groups]]
+name = "rg-identity-prod-{r}-001"
+subscription = "identity"
+location = "{location}"
+each = "regions"
+tags = { workload = "domain-controllers", env = "prod", owner = "identity-platform", costcenter = "CC-1200", classification = "level-3" }
+
+[[groups.resources]]
+part = "spoke"
+name = "identity-prod-{r}-001"
+space = "{net}.4.0/23"
+net = "{net}.4"
+pep_net = "{net}.5"
+hub = "vnet-hub-prod-{r}-001"
+firewall_ip = "{net}.0.68"
+
+[[groups.resources]]
+part = "vm"
+name = "dc-prod-{r}-{i}"
+each = "{controllers}"
+zone = "{zone}"
+ip = "{net}.4.{host}"
+subnet = "{id:vnet-identity-prod-{r}-001}/subnets/snet-identity-prod-{r}-001"
+encryption = "{customer_key_identity}"
+backup = "rsv-identity-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.RecoveryServices/vaults"
+name = "rsv-identity-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.KeyVault/vaults"
+name = "kv-identity-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.Compute/diskEncryptionSets"
+name = "des-identity-prod-{r}-001"
+properties = { activeKey = { sourceVault = { id = "{id:kv-identity-prod-{r}-001}" }, keyUrl = "https://kv-identity-prod-{r}-001.vault.azure.net/keys/disks" } }
+
+# Federation servers copied from Paris, and gone once sign-in moved to the cloud.
+[[groups]]
+name = "rg-federation-prod-uks-001"
+subscription = "identity"
+location = "uksouth"
+tags = { workload = "federation", env = "prod", owner = "identity-platform", costcenter = "CC-1200", classification = "level-3" }
+
+[[groups.resources]]
+part = "vm"
+name = "adfs-prod-uks-001"
+ip = "10.10.4.20"
+subnet = "{id:vnet-identity-prod-uks-001}/subnets/snet-identity-prod-uks-001"
+image = { publisher = "MicrosoftWindowsServer", offer = "WindowsServer", sku = "2016-datacenter", version = "latest" }
+security_updates = 9
+critical_updates = 3
+guest = "NonCompliant"
+
+[[groups.resources]]
+part = "vm"
+name = "wap-prod-uks-001"
+ip = "10.10.4.21"
+subnet = "{id:vnet-identity-prod-uks-001}/subnets/snet-identity-prod-uks-001"
+image = { publisher = "MicrosoftWindowsServer", offer = "WindowsServer", sku = "2016-datacenter", version = "latest" }
+public_ip = { id = "{id:pip-wap-prod-uks-001}" }
+security_updates = 11
+critical_updates = 4
+guest = "NonCompliant"
+
+[[groups.resources]]
+type = "Microsoft.Network/publicIPAddresses"
+name = "pip-wap-prod-uks-001"
+
+# ----------------------------------------------------- management and security
+
+[[groups]]
+name = "rg-monitor-prod-uks-001"
+subscription = "management"
+location = "uksouth"
+tags = { workload = "monitoring", env = "prod", owner = "cloud-operations", costcenter = "CC-1300", classification = "level-1" }
+
+[[groups.resources]]
+type = "Microsoft.OperationalInsights/workspaces"
+name = "log-platform-prod-uks-001"
+
+[[groups.resources]]
+type = "Microsoft.OperationalInsights/workspaces"
+name = "log-sentinel-prod-uks-001"
+properties = { retentionInDays = 730 }
+
+[[groups.resources]]
+type = "Microsoft.OperationsManagement/solutions"
+name = "SecurityInsights(log-sentinel-prod-uks-001)"
+properties = { workspaceResourceId = "{id:log-sentinel-prod-uks-001}" }
+
+[[groups.resources]]
+type = "Microsoft.Insights/dataCollectionRules"
+name = "dcr-{os}-prod-uks-001"
+each = [{ os = "windows", kind = "Windows" }, { os = "linux", kind = "Linux" }]
+kind = "{kind}"
+properties = { dataSources = { performanceCounters = [{ name = "perf" }] }, destinations = { logAnalytics = [{ name = "platform", workspaceResourceId = "{id:log-platform-prod-uks-001}" }] }, dataFlows = [{ streams = ["Microsoft-Perf"], destinations = ["platform"] }] }
+
+[[groups.resources]]
+type = "Microsoft.Insights/actionGroups"
+name = "ag-operations-prod-001"
+properties = { groupShortName = "ops", emailReceivers = [{ name = "cloud-operations", emailAddress = "cloud-operations@contoso.com" }] }
+
+[[groups.resources]]
+type = "Microsoft.Dashboard/grafana"
+name = "amg-platform-prod-uks-001"
+
+# ---------------------------------------- sales: the public site, per region
+
+[[groups]]
+name = "rg-web-prod-{r}-001"
+subscription = "{area}-sales"
+location = "{location}"
+each = "regions"
+tags = { workload = "web-store", env = "prod", owner = "digital-sales", costcenter = "CC-2100", classification = "level-3" }
+
+[[groups.resources]]
+part = "spoke"
+name = "web-prod-{r}-001"
+space = "{net}.16.0/22"
+net = "{net}.16"
+pep_net = "{net}.17"
+hub = "vnet-hub-prod-{r}-001"
+firewall_ip = "{net}.0.68"
+delegation = [{ name = "app-service", properties = { serviceName = "Microsoft.Web/serverFarms" } }]
+
+[[groups.resources]]
+type = "Microsoft.Web/serverfarms"
+name = "asp-web-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.Web/sites"
+name = "app-web-prod-{r}-001"
+identity = { type = "UserAssigned", userAssignedIdentities = { "{id:id-web-prod-{r}-001}" = { principalId = "{uuid:id-web-prod-{r}-001 principal}" } } }
+properties = { serverFarmId = "{id:asp-web-prod-{r}-001}", virtualNetworkSubnetId = "{id:vnet-web-prod-{r}-001}/subnets/snet-web-prod-{r}-001" }
+
+[[groups.resources]]
+type = "Microsoft.Web/sites/slots"
+name = "app-web-prod-{r}-001/staging"
+properties = { serverFarmId = "{id:asp-web-prod-{r}-001}", defaultHostName = "app-web-prod-{r}-001-staging.azurewebsites.net" }
+
+[[groups.resources]]
+type = "Microsoft.ManagedIdentity/userAssignedIdentities"
+name = "id-web-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.Sql/servers"
+name = "sql-web-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.Sql/servers/databases"
+name = "sql-web-prod-{r}-001/sqldb-orders-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.Cache/redisEnterprise"
+name = "amr-web-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.Storage/storageAccounts"
+name = "stwebprod{r}001"
+
+[[groups.resources]]
+type = "Microsoft.KeyVault/vaults"
+name = "kv-web-prod-{r}-001"
+
+[[groups.resources]]
+type = "Microsoft.Insights/components"
+name = "appi-web-prod-{r}-001"
+properties = { WorkspaceResourceId = "{id:log-platform-prod-uks-001}" }
+
+[[groups.resources]]
+part = "pep"
+name = "pep-{target}"
+each = [
+  { target = "sql-web-prod-{r}-001", service = "sqlServer" },
+  { target = "stwebprod{r}001", service = "blob" },
+  { target = "kv-web-prod-{r}-001", service = "vault" },
+]
+target = "{target}"
+service = "{service}"
+net = "{net}.17"
+subnet = "{id:vnet-web-prod-{r}-001}/subnets/snet-pep-web-prod-{r}-001"
+
+# -------------------------------------- sales: the mobile app, near customers
+
+[[groups]]
+name = "rg-mobile-prod-{r}-001"
+subscription = "{subscription}"
+location = "{location}"
+each = "mobile"
+tags = { workload = "mobile-app", env = "prod", owner = "digital-sales", costcenter = "CC-2200", classification = "level-2" }
+
+[[groups.resources]]
+type = "Microsoft.Network/virtualNetworks"
+name = "vnet-mobile-prod-{r}-001"
+properties = { addressSpace = { addressPrefixes = ["{net}.0/24"] }, subnets = [{ name = "snet-mobile-prod-{r}-001", properties = { addressPrefix = "{net}.0/25", networkSecurityGroup = { id = "{id:nsg-mobile-prod-{r}-001}" }, serviceEndpoints = [{ service = "Microsoft.Storage" }] } }] }
+
+[[groups.resources]]
+type = "Microsoft.Network/networkSecurityGroups"
+name = "nsg-mobile-prod-{r}-001"
+properties = { securityRules = [{ name = "allow-traffic-manager", properties = { priority = 100, direction = "Inbound", access = "Allow", protocol = "Tcp", sourceAddressPrefix = "AzureTrafficManager", sourcePortRange = "*", destinationAddressPrefix = "*", destinationPortRange = "443" } }] }
+
+[[groups.resources]]
+type = "Microsoft.App/managedEnvironments"
+name = "cae-mobile-prod-{r}-001"
+properties = { publicNetworkAccess = "Enabled", vnetConfiguration = { internal = false, infrastructureSubnetId = "{id:vnet-mobile-prod-{r}-001}/subnets/snet-mobile-prod-{r}-001" } }
+
+[[groups.resources]]
+type = "Microsoft.App/containerApps"
+name = "ca-mobileapi-prod-{r}-001"
+properties = { managedEnvironmentId = "{id:cae-mobile-prod-{r}-001}", configuration = { ingress = { external = true, fqdn = "ca-mobileapi-prod-{r}-001.{hash:cae-mobile-{r}}.{location}.azurecontainerapps.io" } } }
+
+# Documents stay in the region their customer is in.
+[[groups.resources]]
+type = "Microsoft.Storage/storageAccounts"
+name = "stmobileprod{r}001"
+sku = { name = "Standard_ZRS" }
+properties = { publicNetworkAccess = "Enabled", networkAcls = { virtualNetworkRules = [{ id = "{id:vnet-mobile-prod-{r}-001}/subnets/snet-mobile-prod-{r}-001", action = "Allow", state = "Succeeded" }] } }
+
+[[groups]]
+name = "rg-mobile-shared-prod-uks-001"
+subscription = "eur-sales"
+location = "uksouth"
+tags = { workload = "mobile-app", env = "prod", owner = "digital-sales", costcenter = "CC-2200", classification = "level-2" }
+
+[[groups.resources]]
+type = "Microsoft.DocumentDB/databaseAccounts"
+name = "cosno-mobile-prod-uks-001"
+properties = { locations = [{ locationName = "UK South", failoverPriority = 0, isZoneRedundant = true }, { locationName = "East US 2", failoverPriority = 1, isZoneRedundant = true }, { locationName = "Southeast Asia", failoverPriority = 2, isZoneRedundant = true }] }
+
+[[groups.resources]]
+type = "Microsoft.ServiceBus/namespaces"
+name = "sbns-orders-prod-uks-001"
+
+[[groups.resources]]
+part = "pep"
+name = "pep-cosno-mobile-prod-uks-001"
+target = "cosno-mobile-prod-uks-001"
+service = "Sql"
+net = "10.10.17"
+subnet = "{id:vnet-web-prod-uks-001}/subnets/snet-pep-web-prod-uks-001"
+
+# ------------------------- administration: finance, archive and remote desktops
+
+[[groups]]
+name = "rg-finance-prod-uks-001"
+subscription = "eur-admin"
+location = "uksouth"
+tags = { workload = "finance", env = "prod", owner = "finance-systems", costcenter = "CC-3100", classification = "level-2" }
+
+[[groups.resources]]
+part = "spoke"
+name = "finance-prod-uks-001"
+space = "10.10.32.0/22"
+net = "10.10.32"
+pep_net = "10.10.33"
+hub = "vnet-hub-prod-uks-001"
+firewall_ip = "10.10.0.68"
+
+# Two SQL Server machines in different zones behind one listener.
+[[groups.resources]]
+part = "vm"
+name = "finsql-prod-uks-{i}"
+each = [{ i = "001", zone = "1", host = "10" }, { i = "002", zone = "2", host = "11" }]
+size = "Standard_E16ds_v5"
+image = "{sql_on_windows}"
+zone = "{zone}"
+ip = "10.10.32.{host}"
+subnet = "{id:vnet-finance-prod-uks-001}/subnets/snet-finance-prod-uks-001"
+data_disks = [1024]
+encryption = "{customer_key_finance}"
+backup = "rsv-finance-prod-uks-001"
+
+[[groups.resources]]
+type = "Microsoft.SqlVirtualMachine/sqlVirtualMachines"
+name = "vm-finsql-prod-uks-{item}"
+each = [{ item = "001" }, { item = "002" }]
+properties = { virtualMachineResourceId = "{id:vm-finsql-prod-uks-{item}}" }
+
+[[groups.resources]]
+type = "Microsoft.Network/loadBalancers"
+name = "lbi-finsql-prod-uks-001"
+properties = { frontendIPConfigurations = [{ name = "listener", properties = { privateIPAddress = "10.10.32.5", privateIPAllocationMethod = "Static", subnet = { id = "{id:vnet-finance-prod-uks-001}/subnets/snet-finance-prod-uks-001" } } }], backendAddressPools = [{ name = "sql", properties = { backendIPConfigurations = [{ id = "{id:nic-finsql-prod-uks-001}/ipConfigurations/ipconfig1" }, { id = "{id:nic-finsql-prod-uks-002}/ipConfigurations/ipconfig1" }] } }], loadBalancingRules = [{ name = "tds", properties = { protocol = "Tcp", frontendPort = 1433, backendPort = 1433 } }] }
+
+# Grows for a few days each quarter, then shrinks again.
+[[groups.resources]]
+type = "Microsoft.Compute/virtualMachineScaleSets"
+name = "vmss-quarterend-prod-uks-001"
+sku = { name = "Standard_D16s_v5", capacity = 24 }
+properties = { virtualMachineProfile = { storageProfile = { osDisk = { osType = "Linux", diskSizeGB = 64 }, imageReference = "{linux}" }, networkProfile = { networkInterfaceConfigurations = [{ name = "nic-quarterend", properties = { primary = true, ipConfigurations = [{ name = "ipconfig1", properties = { subnet = { id = "{id:vnet-finance-prod-uks-001}/subnets/snet-finance-prod-uks-001" } } }] } }] } } }
+
+[[groups.resources]]
+type = "Microsoft.Logic/workflows"
+name = "logic-closebooks-prod-uks-001"
+
+[[groups.resources]]
+type = "Microsoft.Storage/storageAccounts"
+name = "stfinanceproduks001"
+
+[[groups.resources]]
+type = "Microsoft.KeyVault/vaults"
+name = "kv-finance-prod-uks-001"
+
+[[groups.resources]]
+type = "Microsoft.Compute/diskEncryptionSets"
+name = "des-finance-prod-uks-001"
+properties = { activeKey = { sourceVault = { id = "{id:kv-finance-prod-uks-001}" }, keyUrl = "https://kv-finance-prod-uks-001.vault.azure.net/keys/disks" } }
+
+[[groups.resources]]
+type = "Microsoft.RecoveryServices/vaults"
+name = "rsv-finance-prod-uks-001"
+
+[[groups.resources]]
+part = "pep"
+name = "pep-{target}"
+each = [{ target = "stfinanceproduks001", service = "blob" }, { target = "kv-finance-prod-uks-001", service = "vault" }]
+target = "{target}"
+service = "{service}"
+net = "10.10.33"
+subnet = "{id:vnet-finance-prod-uks-001}/subnets/snet-pep-finance-prod-uks-001"
+
+# Years of transactions that used to sit on tape. Kept for seven years.
+[[groups]]
+name = "rg-archive-prod-uks-001"
+subscription = "eur-admin"
+location = "uksouth"
+tags = { workload = "transaction-archive", env = "prod", owner = "finance-systems", costcenter = "CC-3200", classification = "level-3" }
+
+[[groups.resources]]
+type = "Microsoft.Sql/servers"
+name = "sql-archive-prod-uks-001"
+
+[[groups.resources]]
+type = "Microsoft.Sql/servers/databases"
+name = "sql-archive-prod-uks-001/sqldb-transactions-prod-uks-001"
+sku = { name = "HS_Gen5", tier = "Hyperscale", capacity = 8 }
+properties = { maxSizeBytes = 43980465111040, highAvailabilityReplicaCount = 1 }
+
+[[groups.resources]]
+type = "Microsoft.Storage/storageAccounts"
+name = "starchiveproduks001"
+properties = { accessTier = "Cold", immutableStorageWithVersioning = { enabled = true, immutabilityPolicy = { immutabilityPeriodSinceCreationInDays = 2555, state = "Locked" } } }
+
+[[groups.resources]]
+type = "Microsoft.DataFactory/factories"
+name = "adf-archive-prod-uks-001"
+
+[[groups.resources]]
+part = "pep"
+name = "pep-{target}"
+each = [{ target = "sql-archive-prod-uks-001", service = "sqlServer" }, { target = "starchiveproduks001", service = "blob" }]
+target = "{target}"
+service = "{service}"
+net = "10.10.33"
+subnet = "{id:vnet-finance-prod-uks-001}/subnets/snet-pep-finance-prod-uks-001"
+
+[[groups]]
+name = "rg-desktops-prod-uks-001"
+subscription = "eur-admin"
+location = "uksouth"
+tags = { workload = "virtual-desktops", env = "prod", owner = "workplace-it", costcenter = "CC-3300", classification = "level-1" }
+
+[[groups.resources]]
+part = "spoke"
+name = "desktops-prod-uks-001"
+space = "10.10.40.0/23"
+net = "10.10.40"
+pep_net = "10.10.41"
+hub = "vnet-hub-prod-uks-001"
+firewall_ip = "10.10.0.68"
+
+[[groups.resources]]
+type = "Microsoft.DesktopVirtualization/hostPools"
+name = "vdpool-desktops-prod-uks-001"
+properties = { friendlyName = "Sales and support" }
+
+[[groups.resources]]
+type = "Microsoft.DesktopVirtualization/applicationGroups"
+name = "vdag-desktops-prod-uks-001"
+properties = { friendlyName = "Contoso desktop", hostPoolArmPath = "{id:vdpool-desktops-prod-uks-001}" }
+
+[[groups.resources]]
+type = "Microsoft.DesktopVirtualization/workspaces"
+name = "vdws-desktops-prod-uks-001"
+properties = { friendlyName = "Contoso workspace", applicationGroupReferences = ["{id:vdag-desktops-prod-uks-001}"] }
+
+[[groups.resources]]
+type = "Microsoft.DesktopVirtualization/scalingPlans"
+name = "vdscaling-desktops-prod-uks-001"
+properties = { timeZone = "Romance Standard Time", exclusionTag = "no-scaling", hostPoolReferences = [{ hostPoolArmPath = "{id:vdpool-desktops-prod-uks-001}", scalingPlanEnabled = true }] }
+
+[[groups.resources]]
+part = "vm"
+name = "desktops-prod-uks-{i}"
+each = [{ i = "001", zone = "1", host = "10" }, { i = "002", zone = "2", host = "11" }]
+size = "Standard_D8as_v5"
+image = { publisher = "MicrosoftWindowsDesktop", offer = "office-365", sku = "win11-25h2-avd-m365", version = "latest" }
+zone = "{zone}"
+ip = "10.10.40.{host}"
+subnet = "{id:vnet-desktops-prod-uks-001}/subnets/snet-desktops-prod-uks-001"
+
+# ------------------------------------------ IT: resource planning, data, AKS
+
+[[groups]]
+name = "rg-erp-prod-uks-001"
+subscription = "eur-it"
+location = "uksouth"
+tags = { workload = "erp", env = "prod", owner = "business-systems", costcenter = "CC-4100", classification = "level-2" }
+
+[[groups.resources]]
+part = "spoke"
+name = "erp-prod-uks-001"
+space = "10.10.48.0/22"
+net = "10.10.48"
+pep_net = "10.10.49"
+hub = "vnet-hub-prod-uks-001"
+firewall_ip = "10.10.0.68"
+
+[[groups.resources]]
+part = "vm"
+name = "erp-prod-uks-{i}"
+each = [{ i = "001", zone = "1", host = "10", job = "Completed" }, { i = "002", zone = "2", host = "11", job = "Failed" }]
+size = "Standard_E8s_v5"
+os = "Linux"
+image = "{linux}"
+zone = "{zone}"
+ip = "10.10.48.{host}"
+subnet = "{id:vnet-erp-prod-uks-001}/subnets/snet-erp-prod-uks-001"
+data_disks = [512]
+backup = "rsv-erp-prod-uks-001"
+job = "{job}"
+security_updates = 3
+
+[[groups.resources]]
+type = "Microsoft.Network/loadBalancers"
+name = "lbi-erp-prod-uks-001"
+properties = { frontendIPConfigurations = [{ name = "erp", properties = { privateIPAddress = "10.10.48.5", privateIPAllocationMethod = "Static", subnet = { id = "{id:vnet-erp-prod-uks-001}/subnets/snet-erp-prod-uks-001" } } }], backendAddressPools = [{ name = "app", properties = { backendIPConfigurations = [{ id = "{id:nic-erp-prod-uks-001}/ipConfigurations/ipconfig1" }, { id = "{id:nic-erp-prod-uks-002}/ipConfigurations/ipconfig1" }] } }], loadBalancingRules = [{ name = "https", properties = { protocol = "Tcp", frontendPort = 443, backendPort = 443 } }] }
+
+[[groups.resources]]
+type = "Microsoft.RecoveryServices/vaults"
+name = "rsv-erp-prod-uks-001"
+
+[[groups]]
+name = "rg-data-prod-uks-001"
+subscription = "eur-it"
+location = "uksouth"
+tags = { workload = "data-platform", env = "prod", owner = "data-platform", costcenter = "CC-4200", classification = "level-3" }
+
+[[groups.resources]]
+type = "Microsoft.Fabric/capacities"
+name = "fcdataproduks001"
+
+[[groups.resources]]
+type = "Microsoft.Databricks/workspaces"
+name = "dbw-data-prod-uks-001"
+
+[[groups.resources]]
+type = "Microsoft.DataFactory/factories"
+name = "adf-data-prod-uks-001"
+
+[[groups.resources]]
+type = "Microsoft.EventHub/namespaces"
+name = "evhns-data-prod-uks-001"
+
+[[groups.resources]]
+type = "Microsoft.Storage/storageAccounts"
+name = "stlakeproduks001"
+properties = { isHnsEnabled = true }
+
+[[groups.resources]]
+type = "Microsoft.EventGrid/systemTopics"
+name = "egst-lake-prod-uks-001"
+properties = { source = "{id:stlakeproduks001}" }
+
+[[groups.resources]]
+part = "pep"
+name = "pep-stlakeproduks001"
+target = "stlakeproduks001"
+service = "dfs"
+net = "10.10.49"
+subnet = "{id:vnet-erp-prod-uks-001}/subnets/snet-pep-erp-prod-uks-001"
+
+[[groups]]
+name = "rg-containers-prod-uks-001"
+subscription = "eur-it"
+location = "uksouth"
+tags = { workload = "container-platform", env = "prod", owner = "cloud-operations", costcenter = "CC-4300", classification = "level-1" }
+
+[[groups.resources]]
+part = "spoke"
+name = "containers-prod-uks-001"
+space = "10.10.56.0/21"
+net = "10.10.56"
+pep_net = "10.10.57"
+hub = "vnet-hub-prod-uks-001"
+firewall_ip = "10.10.0.68"
+
+[[groups.resources]]
+type = "Microsoft.ContainerService/managedClusters"
+name = "aks-platform-prod-uks-001"
+identity = { type = "UserAssigned", userAssignedIdentities = { "{id:id-aks-prod-uks-001}" = { principalId = "{uuid:id-aks-prod-uks-001 principal}" } } }
+properties = { nodeResourceGroup = "MC_rg-containers-prod-uks-001_aks-platform-prod-uks-001_uksouth", privateFQDN = "aks-platform-{hash:aks}.privatelink.uksouth.azmk8s.io", agentPoolProfiles = [{ name = "npsystem", mode = "System", count = 3, vmSize = "Standard_D4ds_v5", osType = "Linux", osSKU = "AzureLinux", enableAutoScaling = true, minCount = 3, maxCount = 5, orchestratorVersion = "1.34", availabilityZones = ["1", "2", "3"], powerState = { code = "Running" }, vnetSubnetID = "{id:vnet-containers-prod-uks-001}/subnets/snet-containers-prod-uks-001" }, { name = "npapps", mode = "User", count = 4, vmSize = "Standard_D8ds_v5", osType = "Linux", osSKU = "AzureLinux", enableAutoScaling = true, minCount = 3, maxCount = 12, orchestratorVersion = "1.34", availabilityZones = ["1", "2", "3"], powerState = { code = "Running" }, vnetSubnetID = "{id:vnet-containers-prod-uks-001}/subnets/snet-containers-prod-uks-001" }], addonProfiles = { omsagent = { enabled = true, config = { logAnalyticsWorkspaceResourceID = "{id:log-platform-prod-uks-001}" } } } }
+
+[[groups.resources]]
+type = "Microsoft.ManagedIdentity/userAssignedIdentities"
+name = "id-aks-prod-uks-001"
+
+[[groups.resources]]
+type = "Microsoft.ContainerRegistry/registries"
+name = "crplatformproduks001"
+
+[[groups.resources]]
+part = "pep"
+name = "pep-crplatformproduks001"
+target = "crplatformproduks001"
+service = "registry"
+net = "10.10.57"
+subnet = "{id:vnet-containers-prod-uks-001}/subnets/snet-pep-containers-prod-uks-001"
+
+# Azure makes and names this group for the cluster's machines.
+[[groups]]
+name = "MC_rg-containers-prod-uks-001_aks-platform-prod-uks-001_uksouth"
+subscription = "eur-it"
+location = "uksouth"
+tags = { workload = "container-platform", env = "prod", owner = "cloud-operations", costcenter = "CC-4300", classification = "level-1" }
+
+[[groups.resources]]
+type = "Microsoft.Compute/virtualMachineScaleSets"
+name = "aks-{pool}-{number}-vmss"
+each = [{ pool = "npsystem", number = "31840227", size = "Standard_D4ds_v5", nodes = 3 }, { pool = "npapps", number = "31840228", size = "Standard_D8ds_v5", nodes = 4 }]
+sku = { name = "{size}", capacity = "{nodes}" }
+tags = { aks-managed-clusterName = "aks-platform-prod-uks-001", aks-managed-poolName = "{pool}" }
+properties = { orchestrationMode = "Uniform", upgradePolicy = { mode = "Manual" }, virtualMachineProfile = { storageProfile = { osDisk = { osType = "Linux", diskSizeGB = 128 }, imageReference = { publisher = "microsoft-aks", offer = "AzureLinux", sku = "V3gen2" } }, networkProfile = { networkInterfaceConfigurations = [{ name = "{pool}", properties = { primary = true, ipConfigurations = [{ name = "ipconfig1", properties = { subnet = { id = "{id:vnet-containers-prod-uks-001}/subnets/snet-containers-prod-uks-001" } } }] } }] } } }
+
+# Servers still in the Paris datacentre, managed from Azure.
+[[groups]]
+name = "rg-datacentre-prod-uks-001"
+subscription = "eur-it"
+location = "uksouth"
+tags = { workload = "paris-datacentre", env = "prod", owner = "datacentre-operations", costcenter = "CC-4400", classification = "level-3" }
+
+[[groups.resources]]
+type = "Microsoft.HybridCompute/machines"
+name = "arcs-{role}-prod-paris-{i}"
+each = [
+  { role = "sql", i = "001", os = "windows", os_name = "Windows Server 2022 Datacenter", version = "10.0.20348", sku = "Windows Server 2022 Datacenter", status = "Connected" },
+  { role = "mes", i = "001", os = "linux", os_name = "Red Hat Enterprise Linux 9", version = "5.14.0-570", sku = "Red Hat Enterprise Linux 9.6", status = "Connected" },
+  { role = "files", i = "001", os = "windows", os_name = "Windows Server 2019 Datacenter", version = "10.0.17763", sku = "Windows Server 2019 Datacenter", status = "Disconnected" },
+]
+properties = { osType = "{os}", osName = "{os_name}", osVersion = "{version}", osSku = "{sku}", status = "{status}", domainName = "eur.contoso.com", machineFqdn = "{role}{i}.eur.contoso.com" }
+
+[[groups.resources]]
+type = "Microsoft.HybridCompute/machines/extensions"
+name = "arcs-{role}-prod-paris-001/AzureMonitor{os}Agent"
+each = [{ role = "sql", os = "Windows" }, { role = "mes", os = "Linux" }, { role = "files", os = "Windows" }]
+properties = { publisher = "Microsoft.Azure.Monitor", type = "AzureMonitor{os}Agent", typeHandlerVersion = "1.38" }
+
+# ------------------------------------------------- AI platform, on Foundry
+
+[[groups]]
+name = "rg-ai-prod-sdc-001"
+subscription = "ai"
+location = "swedencentral"
+tags = { workload = "ai-platform", env = "prod", owner = "ai-platform", costcenter = "CC-5100", classification = "level-2" }
+
+[[groups.resources]]
+part = "spoke"
+name = "ai-prod-sdc-001"
+space = "10.50.0.0/22"
+net = "10.50.0"
+pep_net = "10.50.1"
+hub = "vnet-hub-prod-uks-001"
+firewall_ip = "10.10.0.68"
+
+[[groups.resources]]
+type = "Microsoft.CognitiveServices/accounts"
+name = "aif-contoso-prod-sdc-001"
+properties = { allowProjectManagement = true, defaultProject = "proj-sales-assistant-prod", networkInjections = [{ scenario = "agent", subnetArmId = "{id:vnet-ai-prod-sdc-001}/subnets/snet-ai-prod-sdc-001" }] }
+
+[[groups.resources]]
+type = "Microsoft.CognitiveServices/accounts/projects"
+name = "aif-contoso-prod-sdc-001/proj-{project}-prod"
+each = [
+  { project = "sales-assistant", title = "Sales assistant" },
+  { project = "support-agent", title = "Customer support agent" },
+  { project = "engineering-search", title = "Engineering search" },
+]
+properties = { displayName = "{title}" }
+
+[[groups.resources]]
+type = "Microsoft.CognitiveServices/accounts"
+name = "di-invoices-prod-sdc-001"
+kind = "FormRecognizer"
+
+[[groups.resources]]
+type = "Microsoft.CognitiveServices/accounts"
+name = "cs-content-prod-sdc-001"
+kind = "ContentSafety"
+
+[[groups.resources]]
+type = "Microsoft.Search/searchServices"
+name = "srch-knowledge-prod-sdc-001"
+properties = { disableLocalAuth = false }
+
+[[groups.resources]]
+type = "Microsoft.MachineLearningServices/workspaces"
+name = "mlw-forecast-prod-sdc-001"
+properties = { friendlyName = "Demand forecasting", keyVault = "{id:kv-ai-prod-sdc-001}", storageAccount = "{id:staiprodsdc001}", applicationInsights = "{id:appi-ai-prod-sdc-001}" }
+
+# Agents keep their conversations here.
+[[groups.resources]]
+type = "Microsoft.DocumentDB/databaseAccounts"
+name = "cosno-agents-prod-sdc-001"
+properties = { locations = [{ locationName = "Sweden Central", failoverPriority = 0, isZoneRedundant = true }] }
+
+[[groups.resources]]
+type = "Microsoft.Storage/storageAccounts"
+name = "staiprodsdc001"
+
+[[groups.resources]]
+type = "Microsoft.KeyVault/vaults"
+name = "kv-ai-prod-sdc-001"
+
+[[groups.resources]]
+type = "Microsoft.Insights/components"
+name = "appi-ai-prod-sdc-001"
+properties = { WorkspaceResourceId = "{id:log-platform-prod-uks-001}" }
+
+# One gateway in front of every model: keys, quotas and logging in one place.
+[[groups.resources]]
+type = "Microsoft.ApiManagement/service"
+name = "apim-ai-prod-sdc-001"
+
+[[groups.resources]]
+part = "pep"
+name = "pep-{target}"
+each = [
+  { target = "aif-contoso-prod-sdc-001", service = "account" },
+  { target = "srch-knowledge-prod-sdc-001", service = "searchService" },
+  { target = "cosno-agents-prod-sdc-001", service = "Sql" },
+  { target = "staiprodsdc001", service = "blob" },
+]
+target = "{target}"
+service = "{service}"
+net = "10.50.1"
+subnet = "{id:vnet-ai-prod-sdc-001}/subnets/snet-pep-ai-prod-sdc-001"
+
+# The first experiment, replaced by the platform above.
+[[groups]]
+name = "rg-support-prod-uks-001"
+subscription = "eur-it"
+location = "uksouth"
+tags = { workload = "support-chat", env = "prod", owner = "customer-support", costcenter = "CC-2300", classification = "level-2" }
+
+[[groups.resources]]
+type = "Microsoft.CognitiveServices/accounts"
+name = "oai-support-prod-uks-001"
+kind = "OpenAI"
+properties = { publicNetworkAccess = "Enabled", networkAcls = { defaultAction = "Allow" }, disableLocalAuth = false, restrictOutboundNetworkAccess = false }
+
+# ---------------------------------------- IT in North America and Asia
+
+[[groups]]
+name = "rg-supplychain-prod-eus2-001"
+subscription = "nam-it"
+location = "eastus2"
+tags = { workload = "supply-chain", env = "prod", owner = "supply-chain-it", costcenter = "CC-4500", classification = "level-2" }
+
+[[groups.resources]]
+part = "spoke"
+name = "supplychain-prod-eus2-001"
+space = "10.20.32.0/22"
+net = "10.20.32"
+pep_net = "10.20.33"
+delegation = [{ name = "container-apps", properties = { serviceName = "Microsoft.App/environments" } }]
+hub = "vnet-hub-prod-eus2-001"
+firewall_ip = "10.20.0.68"
+
+[[groups.resources]]
+type = "Microsoft.App/managedEnvironments"
+name = "cae-supplychain-prod-eus2-001"
+properties = { vnetConfiguration = { infrastructureSubnetId = "{id:vnet-supplychain-prod-eus2-001}/subnets/snet-supplychain-prod-eus2-001", internal = true } }
+
+[[groups.resources]]
+type = "Microsoft.App/containerApps"
+name = "ca-orders-prod-eus2-001"
+properties = { managedEnvironmentId = "{id:cae-supplychain-prod-eus2-001}" }
+
+[[groups.resources]]
+type = "Microsoft.DBforPostgreSQL/flexibleServers"
+name = "pgsql-supplychain-prod-eus2-001"
+properties = { backup = { geoRedundantBackup = "Disabled" } }
+
+[[groups.resources]]
+part = "pep"
+name = "pep-pgsql-supplychain-prod-eus2-001"
+target = "pgsql-supplychain-prod-eus2-001"
+service = "postgresqlServer"
+net = "10.20.33"
+subnet = "{id:vnet-supplychain-prod-eus2-001}/subnets/snet-pep-supplychain-prod-eus2-001"
+
+# Factory machines send their readings here.
+[[groups]]
+name = "rg-factory-prod-sea-001"
+subscription = "asa-it"
+location = "southeastasia"
+tags = { workload = "factory-telemetry", env = "prod", owner = "manufacturing-it", costcenter = "CC-4600", classification = "level-3" }
+
+[[groups.resources]]
+part = "spoke"
+name = "factory-prod-sea-001"
+space = "10.30.32.0/22"
+net = "10.30.32"
+pep_net = "10.30.33"
+hub = "vnet-hub-prod-sea-001"
+firewall_ip = "10.30.0.68"
+
+[[groups.resources]]
+part = "vm"
+name = "historian-prod-sea-001"
+size = "Standard_E4s_v5"
+ip = "10.30.32.10"
+subnet = "{id:vnet-factory-prod-sea-001}/subnets/snet-factory-prod-sea-001"
+security_updates = 5
+critical_updates = 1
+guest = "NonCompliant"
+
+[[groups.resources]]
+type = "Microsoft.EventHub/namespaces"
+name = "evhns-factory-prod-sea-001"
+
+[[groups.resources]]
+type = "Microsoft.Storage/storageAccounts"
+name = "stfactoryprodsea001"
+sku = { name = "Standard_LRS" }
+properties = { allowSharedKeyAccess = true }
+
+[[groups.resources]]
+part = "pep"
+name = "pep-stfactoryprodsea001"
+target = "stfactoryprodsea001"
+service = "blob"
+net = "10.30.33"
+subnet = "{id:vnet-factory-prod-sea-001}/subnets/snet-pep-factory-prod-sea-001"
+
+# --------------------------------------------------- development and testing
+
+[[groups]]
+name = "rg-web-test-uks-001"
+subscription = "eur-test"
+location = "uksouth"
+tags = { workload = "web-store", env = "test", owner = "digital-sales", costcenter = "CC-2100", classification = "level-1" }
+
+[[groups.resources]]
+type = "Microsoft.Web/serverfarms"
+name = "asp-web-test-uks-001"
+sku = { name = "P0v3", tier = "Premium0V3", size = "P0v3", capacity = 1 }
+properties = { zoneRedundant = false }
+
+[[groups.resources]]
+type = "Microsoft.Web/sites"
+name = "app-web-test-uks-001"
+properties = { serverFarmId = "{id:asp-web-test-uks-001}", publicNetworkAccess = "Enabled" }
+
+[[groups.resources]]
+type = "Microsoft.Sql/servers"
+name = "sql-web-test-uks-001"
+properties = { administrators = { azureADOnlyAuthentication = false } }
+
+[[groups.resources]]
+type = "Microsoft.Sql/servers/databases"
+name = "sql-web-test-uks-001/sqldb-orders-test-uks-001"
+sku = { name = "GP_S_Gen5", capacity = 2 }
+properties = { zoneRedundant = false }
+
+[[groups.resources]]
+type = "Microsoft.Web/certificates"
+name = "cert-web-test-uks-001"
+properties = { subjectName = "test.contoso.com", hostNames = ["test.contoso.com"], expirationDate = "{date:19}" }
+
+[[groups]]
+name = "rg-web-dev-uks-001"
+subscription = "eur-dev"
+location = "uksouth"
+tags = { workload = "web-store", env = "dev", owner = "digital-sales", costcenter = "CC-2100", classification = "level-1" }
+
+[[groups.resources]]
+type = "Microsoft.Web/serverfarms"
+name = "asp-web-dev-uks-001"
+sku = { name = "B1", tier = "Basic", size = "B1", capacity = 1 }
+properties = { zoneRedundant = false }
+
+[[groups.resources]]
+type = "Microsoft.Web/sites"
+name = "app-web-dev-uks-001"
+properties = { serverFarmId = "{id:asp-web-dev-uks-001}", publicNetworkAccess = "Enabled", httpsOnly = false, siteConfig = { ftpsState = "AllAllowed" } }
+
+[[groups.resources]]
+type = "Microsoft.Sql/servers"
+name = "sql-web-dev-uks-001"
+properties = { publicNetworkAccess = "Enabled", administrators = { azureADOnlyAuthentication = false } }
+
+[[groups.resources]]
+type = "Microsoft.Sql/servers/databases"
+name = "sql-web-dev-uks-001/sqldb-orders-dev-uks-001"
+sku = { name = "Basic", tier = "Basic", capacity = 5 }
+properties = { zoneRedundant = false }
+
+[[groups.resources]]
+type = "Microsoft.Storage/storageAccounts"
+name = "stwebdevuks001"
+sku = { name = "Standard_LRS" }
+properties = { publicNetworkAccess = "Enabled", networkAcls = { defaultAction = "Allow" }, allowSharedKeyAccess = true }
+
+[[groups.resources]]
+type = "Microsoft.KeyVault/vaults"
+name = "kv-web-dev-uks-001"
+properties = { enablePurgeProtection = false, publicNetworkAccess = "Enabled", networkAcls = { defaultAction = "Allow" } }
+
+[[groups]]
+name = "rg-build-dev-uks-001"
+subscription = "eur-dev"
+location = "uksouth"
+tags = { workload = "build-agents", env = "dev", owner = "cloud-operations", costcenter = "CC-1300" }
+
+[[groups.resources]]
+type = "Microsoft.Network/virtualNetworks"
+name = "vnet-build-dev-uks-001"
+properties = { addressSpace = { addressPrefixes = ["10.60.0.0/24"] }, subnets = [{ name = "snet-build-dev-uks-001", properties = { addressPrefix = "10.60.0.0/26", networkSecurityGroup = { id = "{id:nsg-build-dev-uks-001}" } } }] }
+
+[[groups.resources]]
+type = "Microsoft.Network/networkSecurityGroups"
+name = "nsg-build-dev-uks-001"
+properties = { securityRules = [{ name = "allow-ssh-from-anywhere", properties = { priority = 100, direction = "Inbound", access = "Allow", protocol = "Tcp", sourceAddressPrefix = "*", sourcePortRange = "*", destinationAddressPrefix = "*", destinationPortRange = "22" } }] }
+
+[[groups.resources]]
+part = "vm"
+name = "build-dev-uks-001"
+os = "Linux"
+image = "{linux}"
+ip = "10.60.0.4"
+subnet = "{id:vnet-build-dev-uks-001}/subnets/snet-build-dev-uks-001"
+public_ip = { id = "{id:pip-build-dev-uks-001}" }
+security_updates = 7
+critical_updates = 2
+guest = ""
+
+[[groups.resources]]
+type = "Microsoft.Network/publicIPAddresses"
+name = "pip-build-dev-uks-001"
+
+# Left behind when an older build machine was deleted.
+# Left behind by an earlier build server, before anyone asked for tags.
+[[groups.resources]]
+type = "Microsoft.Compute/disks"
+name = "osdisk-build-dev-uks-000"
+tags = "(unset)"
+properties = { osType = "Linux", diskSizeGB = 128, diskState = "Unattached", encryption = { type = "EncryptionAtRestWithPlatformKey" } }
+
+[[groups.resources]]
+type = "Microsoft.Network/networkSecurityGroups"
+name = "nsg-build-dev-uks-000"
+tags = "(unset)"
+
+[[groups]]
+name = "rg-ai-dev-sdc-001"
+subscription = "eur-dev"
+location = "swedencentral"
+tags = { workload = "ai-platform", env = "dev", owner = "ai-platform", costcenter = "CC-5100", classification = "level-1" }
+
+[[groups.resources]]
+type = "Microsoft.CognitiveServices/accounts"
+name = "aif-contoso-dev-sdc-001"
+properties = { allowProjectManagement = true, publicNetworkAccess = "Enabled", networkAcls = { defaultAction = "Allow" }, disableLocalAuth = false }
+
+[[groups.resources]]
+type = "Microsoft.CognitiveServices/accounts/projects"
+name = "aif-contoso-dev-sdc-001/proj-experiments-dev"
+properties = { displayName = "Experiments" }
+
+# ----------------------------------------------------- policy, roles, Defender
+
+[[records]]
+table = "policyresources"
+type = "Microsoft.Authorization/policyDefinitions"
+name = "{guid}"
+id = "/providers/Microsoft.Authorization/policyDefinitions/{guid}"
+each = [
+  { guid = "b2982f36-99f2-4db5-8eff-283140c09693", title = "Storage accounts should disable public network access" },
+  { guid = "404c3081-a854-4457-ae30-26a93ef643f9", title = "Secure transfer to storage accounts should be enabled" },
+  { guid = "871b6d14-10aa-478d-b590-94f262ecfa99", title = "Require a tag on resources" },
+  { guid = "e56962a6-4747-49cd-b67b-bf8b01975c4c", title = "Allowed locations" },
+]
+properties = { displayName = "{title}", policyType = "BuiltIn", mode = "Indexed", metadata = { version = "1.0.0" } }
+
+[[records]]
+table = "policyresources"
+type = "Microsoft.Authorization/policySetDefinitions"
+name = "1f3afdf9-d0c9-4c3d-847f-89da613e70a8"
+id = "/providers/Microsoft.Authorization/policySetDefinitions/1f3afdf9-d0c9-4c3d-847f-89da613e70a8"
+properties = { displayName = "Microsoft cloud security benchmark", policyType = "BuiltIn", policyDefinitions = [{ policyDefinitionId = "/providers/Microsoft.Authorization/policyDefinitions/b2982f36-99f2-4db5-8eff-283140c09693" }, { policyDefinitionId = "/providers/Microsoft.Authorization/policyDefinitions/404c3081-a854-4457-ae30-26a93ef643f9" }] }
+
+[[records]]
+table = "policyresources"
+type = "Microsoft.Authorization/policyAssignments"
+name = "{assignment}"
+id = "/providers/Microsoft.Management/managementGroups/{scope}/providers/Microsoft.Authorization/policyAssignments/{assignment}"
+each = [
+  { assignment = "security-benchmark", scope = "mg-contoso", title = "Microsoft cloud security benchmark", kind = "policySetDefinitions", guid = "1f3afdf9-d0c9-4c3d-847f-89da613e70a8" },
+  { assignment = "no-public-storage", scope = "mg-contoso", title = "Storage accounts should disable public network access", kind = "policyDefinitions", guid = "b2982f36-99f2-4db5-8eff-283140c09693" },
+  { assignment = "require-owner-tag", scope = "mg-contoso", title = "Require an owner on every resource", kind = "policyDefinitions", guid = "871b6d14-10aa-478d-b590-94f262ecfa99" },
+  { assignment = "europe-only", scope = "mg-corp", title = "Keep corporate data in approved regions", kind = "policyDefinitions", guid = "e56962a6-4747-49cd-b67b-bf8b01975c4c" },
+]
+properties = { displayName = "{title}", scope = "/providers/Microsoft.Management/managementGroups/{scope}", policyDefinitionId = "/providers/Microsoft.Authorization/{kind}/{guid}", enforcementMode = "Default", notScopes = [], metadata = { assignedBy = "Cloud platform team" } }
+
+[[records]]
+table = "policyresources"
+type = "Microsoft.Authorization/policyExemptions"
+name = "mobile-service-endpoints"
+subscription = "eur-sales"
+properties = { displayName = "Mobile storage uses service endpoints", policyAssignmentId = "/providers/Microsoft.Management/managementGroups/mg-contoso/providers/Microsoft.Authorization/policyAssignments/no-public-storage", exemptionCategory = "Mitigated", expiresOn = "{date:38}", description = "Only the app's own subnet is let in, until private endpoints reach every region." }
+
+[[records]]
+table = "policyresources"
+type = "Microsoft.PolicyInsights/policyStates"
+name = "state-storage"
+for = ["type:microsoft.storage/storageaccounts"]
+except = ["stwebdev*", "stmobile*"]
+id = "{target}/providers/Microsoft.PolicyInsights/policyStates/no-public-storage"
+properties = { resourceId = "{target}", complianceState = "Compliant", policyAssignmentId = "/providers/Microsoft.Management/managementGroups/mg-contoso/providers/Microsoft.Authorization/policyAssignments/no-public-storage", policyAssignmentName = "no-public-storage", policyDefinitionId = "/providers/Microsoft.Authorization/policyDefinitions/b2982f36-99f2-4db5-8eff-283140c09693", timestamp = "{taken:-0.5}" }
+
+[[records]]
+table = "policyresources"
+type = "Microsoft.PolicyInsights/policyStates"
+name = "state-storage-dev"
+for = ["stwebdev*"]
+id = "{target}/providers/Microsoft.PolicyInsights/policyStates/no-public-storage"
+properties = { resourceId = "{target}", complianceState = "NonCompliant", policyAssignmentId = "/providers/Microsoft.Management/managementGroups/mg-contoso/providers/Microsoft.Authorization/policyAssignments/no-public-storage", policyAssignmentName = "no-public-storage", policyDefinitionId = "/providers/Microsoft.Authorization/policyDefinitions/b2982f36-99f2-4db5-8eff-283140c09693", timestamp = "{taken:-0.5}" }
+
+[[records]]
+table = "policyresources"
+type = "Microsoft.PolicyInsights/policyStates"
+name = "state-storage-mobile"
+for = ["stmobile*"]
+id = "{target}/providers/Microsoft.PolicyInsights/policyStates/no-public-storage"
+properties = { resourceId = "{target}", complianceState = "Exempt", policyAssignmentId = "/providers/Microsoft.Management/managementGroups/mg-contoso/providers/Microsoft.Authorization/policyAssignments/no-public-storage", policyAssignmentName = "no-public-storage", policyDefinitionId = "/providers/Microsoft.Authorization/policyDefinitions/b2982f36-99f2-4db5-8eff-283140c09693", timestamp = "{taken:-0.5}" }
+
+[[records]]
+table = "authorizationresources"
+type = "Microsoft.Authorization/roleDefinitions"
+name = "{guid}"
+id = "/providers/Microsoft.Authorization/roleDefinitions/{guid}"
+each = [
+  { guid = "8e3af657-a8ff-443c-a75c-2fe8c4bcb635", role = "Owner", actions = ["*"] },
+  { guid = "b24988ac-6180-42a0-ab88-20f7382dd24c", role = "Contributor", actions = ["*"] },
+  { guid = "acdd72a7-3385-48ef-bd42-f606fba81ae7", role = "Reader", actions = ["*/read"] },
+]
+properties = { roleName = "{role}", type = "BuiltInRole", assignableScopes = ["/"], permissions = [{ actions = "{actions}", notActions = [] }] }
+
+[[records]]
+table = "authorizationresources"
+type = "Microsoft.Authorization/roleAssignments"
+name = "{role}"
+for = ["subscription:*"]
+id = "{target}/providers/Microsoft.Authorization/roleAssignments/{uuid:{role} {subscription}}"
+each = [
+  { role = "readers", guid = "acdd72a7-3385-48ef-bd42-f606fba81ae7", kind = "Group" },
+  { role = "deployment", guid = "b24988ac-6180-42a0-ab88-20f7382dd24c", kind = "ServicePrincipal" },
+]
+properties = { roleDefinitionId = "{target}/providers/Microsoft.Authorization/roleDefinitions/{guid}", principalId = "{uuid:{role} {subscription} principal}", principalType = "{kind}", scope = "{target}", createdOn = "{date:-190}", updatedOn = "{date:-190}" }
+
+# Somebody was made an owner to fix something, and still is.
+[[records]]
+table = "authorizationresources"
+type = "Microsoft.Authorization/roleAssignments"
+name = "standing-owner"
+for = ["subscription:eur-dev"]
+id = "{target}/providers/Microsoft.Authorization/roleAssignments/{uuid:standing owner}"
+properties = { roleDefinitionId = "{target}/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635", principalId = "{uuid:standing owner principal}", principalType = "User", scope = "{target}", createdOn = "{date:-74}", updatedOn = "{date:-74}" }
+
+[[records]]
+table = "securityresources"
+type = "Microsoft.Security/pricings"
+name = "{plan}"
+for = ["subscription:*"]
+except = ["subscription:eur-dev", "subscription:eur-test"]
+id = "{target}/providers/Microsoft.Security/pricings/{plan}"
+each = [{ plan = "CloudPosture", sub = "" }, { plan = "VirtualMachines", sub = "P2" }, { plan = "StorageAccounts", sub = "DefenderForStorageV2" }, { plan = "KeyVaults", sub = "PerKeyVault" }, { plan = "SqlServers", sub = "" }, { plan = "Containers", sub = "" }, { plan = "AI", sub = "" }]
+properties = { pricingTier = "Standard", subPlan = "{sub}", freeTrialRemainingTime = "PT0S", enablementTime = "{date:-118}" }
+
+[[records]]
+table = "securityresources"
+type = "Microsoft.Security/pricings"
+name = "{plan}"
+for = ["subscription:eur-dev", "subscription:eur-test"]
+id = "{target}/providers/Microsoft.Security/pricings/{plan}"
+each = [{ plan = "CloudPosture", tier = "Standard" }, { plan = "VirtualMachines", tier = "Free" }, { plan = "StorageAccounts", tier = "Free" }]
+properties = { pricingTier = "{tier}", subPlan = "", freeTrialRemainingTime = "PT0S" }
+
+[[records]]
+table = "securityresources"
+type = "Microsoft.Security/assessments"
+name = "vulnerabilities"
+for = ["type:microsoft.compute/virtualmachines"]
+except = ["vm-historian-*", "vm-build-*"]
+id = "{target}/providers/Microsoft.Security/assessments/1195afff-c881-495e-9bc5-1486211ae03f"
+properties = { displayName = "Machines should have vulnerability findings resolved", status = { code = "Healthy" }, metadata = { severity = "High", assessmentType = "BuiltIn" }, resourceDetails = { Source = "Azure", Id = "{target}" } }
+
+[[records]]
+table = "securityresources"
+type = "Microsoft.Security/assessments"
+name = "vulnerabilities-open"
+for = ["vm-historian-*", "vm-build-*"]
+id = "{target}/providers/Microsoft.Security/assessments/1195afff-c881-495e-9bc5-1486211ae03f"
+properties = { displayName = "Machines should have vulnerability findings resolved", status = { code = "Unhealthy", cause = "OpenVulnerabilities", description = "Updates that fix known weaknesses are waiting." }, metadata = { severity = "High", assessmentType = "BuiltIn" }, resourceDetails = { Source = "Azure", Id = "{target}" } }
+
+[[records]]
+table = "securityresources"
+type = "Microsoft.Security/assessments/subAssessments"
+name = "missing-updates"
+for = ["vm-historian-*"]
+id = "{target}/providers/Microsoft.Security/assessments/1195afff-c881-495e-9bc5-1486211ae03f/subAssessments/missing-updates"
+properties = { displayName = "The latest cumulative update is not installed", status = { code = "Unhealthy", severity = "High" }, description = "The operating system is behind on security updates.", remediation = "Install the latest cumulative update.", resourceDetails = { source = "Azure", id = "{target}" }, additionalData = { assessedResourceType = "ServerVulnerability" } }
+
+[[records]]
+table = "securityresources"
+type = "Microsoft.Security/locations/alerts"
+name = "ssh-brute-force"
+for = ["vm-build-*"]
+id = "/subscriptions/{subscription_id}/resourceGroups/{group}/providers/Microsoft.Security/locations/uksouth/alerts/{uuid:ssh alert}"
+properties = { Status = "Active", Severity = "Medium", AlertDisplayName = "Repeated failed SSH sign-ins", AlertType = "VM_LoginBruteForceAttempts", SystemAlertId = "{uuid:ssh alert}", StartTimeUtc = "{taken:-1.4}", EndTimeUtc = "{taken:-1.1}", ResourceIdentifiers = [{ Type = "AzureResource", AzureResourceId = "{target}" }], Description = "Many failed SSH sign-ins came from the Internet.", RemediationSteps = ["Close port 22 to the Internet", "Use Azure Bastion"] }
+
+[[records]]
+table = "securityresources"
+type = "Microsoft.Security/secureScores/secureScoreControls"
+name = "{control}"
+subscription = "{sub}"
+id = "/subscriptions/{subscription_id}/providers/Microsoft.Security/secureScores/ascScore/secureScoreControls/{control}-{sub}"
+each = [
+  { control = "mfa-eur-sales", sub = "eur-sales", title = "Enable MFA", current = 10.0, max = 10, part = 1.0, good = 1, bad = 0 },
+  { control = "access-eur-sales", sub = "eur-sales", title = "Restrict unauthorized network access", current = 3.4, max = 4, part = 0.85, good = 17, bad = 3 },
+  { control = "updates-eur-it", sub = "eur-it", title = "Apply system updates", current = 4.5, max = 6, part = 0.75, good = 3, bad = 1 },
+  { control = "encryption-eur-admin", sub = "eur-admin", title = "Enable encryption at rest", current = 4.0, max = 4, part = 1.0, good = 9, bad = 0 },
+  { control = "updates-asa-it", sub = "asa-it", title = "Apply system updates", current = 1.5, max = 6, part = 0.25, good = 1, bad = 3 },
+  { control = "ports-eur-dev", sub = "eur-dev", title = "Secure management ports", current = 0.0, max = 8, part = 0.0, good = 0, bad = 1 },
+]
+properties = { displayName = "{title}", score = { current = "{current}", max = "{max}", percentage = "{part}" }, healthyResourceCount = "{good}", unhealthyResourceCount = "{bad}", notApplicableResourceCount = 0 }
+
+[[records]]
+table = "securityresources"
+type = "Microsoft.Security/regulatoryComplianceStandards"
+name = "{standard}"
+subscription = "eur-admin"
+id = "/subscriptions/{subscription_id}/providers/Microsoft.Security/regulatoryComplianceStandards/{standard}"
+each = [{ standard = "Microsoft-cloud-security-benchmark", passed = 58, failed = 4 }, { standard = "ISO-27001-2022", passed = 41, failed = 3 }]
+properties = { state = "Failed", passedControls = "{passed}", failedControls = "{failed}", skippedControls = 2, unsupportedControls = 5 }
+
+[[records]]
+table = "securityresources"
+type = "Microsoft.Security/regulatoryComplianceStandards/regulatoryComplianceControls"
+name = "{control}"
+subscription = "eur-admin"
+id = "/subscriptions/{subscription_id}/providers/Microsoft.Security/regulatoryComplianceStandards/ISO-27001-2022/regulatoryComplianceControls/{control}"
+each = [{ control = "A.8.13", state = "Passed", title = "Information backup" }, { control = "A.8.20", state = "Passed", title = "Networks security" }, { control = "A.8.8", state = "Failed", title = "Management of technical vulnerabilities" }]
+properties = { state = "{state}", description = "{title}" }
+
+[[records]]
+table = "securityresources"
+type = "Microsoft.Security/regulatoryComplianceStandards/regulatoryComplianceControls/regulatoryComplianceAssessments"
+name = "assessment-{control}"
+subscription = "eur-admin"
+id = "/subscriptions/{subscription_id}/providers/Microsoft.Security/regulatoryComplianceStandards/ISO-27001-2022/regulatoryComplianceControls/{control}/regulatoryComplianceAssessments/{uuid:{control}}"
+each = [{ control = "A.8.13", state = "Passed", title = "Azure Backup should be enabled for virtual machines", good = 2, bad = 0 }, { control = "A.8.20", state = "Passed", title = "Subnets should be associated with a network security group", good = 4, bad = 0 }, { control = "A.8.8", state = "Failed", title = "Machines should be configured to check for missing updates", good = 2, bad = 2 }]
+properties = { description = "{title}", state = "{state}", passedResources = "{good}", failedResources = "{bad}", skippedResources = 0 }
+
+# What azdocs asks Front Door itself, since Resource Graph does not have it.
+[[records]]
+table = "website_evidence"
+type = "Microsoft.Cdn/profiles/customDomains"
+kind = "domains"
+name = "{domain}"
+for = ["afd-web-prod-001"]
+id = "{target}/customDomains/{domain}"
+each = [{ domain = "www-contoso-com", host = "www.contoso.com" }, { domain = "shop-contoso-com", host = "shop.contoso.com" }]
+properties = { hostName = "{host}", tlsSettings = { certificateType = "ManagedCertificate", minimumTlsVersion = "TLS12" }, domainValidationState = "Approved" }
+
+[[records]]
+table = "website_evidence"
+type = "Microsoft.Cdn/profiles/afdEndpoints/routes"
+kind = "routes"
+name = "web"
+for = ["afd-web-prod-001/fde-web-prod-001"]
+id = "{target}/routes/web"
+properties = { enabledState = "Enabled", supportedProtocols = ["Http", "Https"], httpsRedirect = "Enabled", linkToDefaultDomain = "Disabled", customDomains = [{ id = "{id:afd-web-prod-001}/customDomains/www-contoso-com" }, { id = "{id:afd-web-prod-001}/customDomains/shop-contoso-com" }] }
+
+# -------------------------------------------------------- cost and operations
+
+[[records]]
+table = "advisorresources"
+type = "Microsoft.Advisor/recommendations"
+name = "resize-historian"
+for = ["vm-historian-*"]
+id = "{target}/providers/Microsoft.Advisor/recommendations/{uuid:resize-historian}"
+properties = { category = "Cost", impact = "Medium", recommendationTypeId = "{uuid:type resize-historian}", shortDescription = { problem = "This machine uses a fraction of its processor", solution = "Move it to a smaller size" }, resourceMetadata = { resourceId = "{target}" }, extendedProperties = { savingsAmount = "96", annualSavingsAmount = "1152", savingsCurrency = "EUR", savingsPeriod = "Monthly" }, lastUpdated = "{taken:-0.8}" }
+
+[[records]]
+table = "advisorresources"
+type = "Microsoft.Advisor/recommendations"
+name = "reserve-finsql"
+for = ["vm-finsql-prod-uks-001"]
+id = "{target}/providers/Microsoft.Advisor/recommendations/{uuid:reserve-finsql}"
+properties = { category = "Cost", impact = "High", recommendationTypeId = "{uuid:type reserve-finsql}", shortDescription = { problem = "These machines run all the time at full price", solution = "Buy a three-year reservation" }, resourceMetadata = { resourceId = "{target}" }, extendedProperties = { savingsAmount = "1480", annualSavingsAmount = "17760", savingsCurrency = "EUR", savingsPeriod = "Monthly" }, lastUpdated = "{taken:-0.8}" }
+
+[[records]]
+table = "advisorresources"
+type = "Microsoft.Advisor/recommendations"
+name = "delete-disk"
+for = ["osdisk-build-dev-uks-000"]
+id = "{target}/providers/Microsoft.Advisor/recommendations/{uuid:delete-disk}"
+properties = { category = "Cost", impact = "Low", recommendationTypeId = "{uuid:type delete-disk}", shortDescription = { problem = "This disk is not attached to anything", solution = "Take a snapshot and delete it" }, resourceMetadata = { resourceId = "{target}" }, extendedProperties = { savingsAmount = "19", annualSavingsAmount = "228", savingsCurrency = "EUR", savingsPeriod = "Monthly" }, lastUpdated = "{taken:-0.8}" }
+
+[[records]]
+table = "recoveryservicesresources"
+type = "Microsoft.RecoveryServices/vaults/backupPolicies"
+name = "bkpol-vm-daily"
+for = ["type:microsoft.recoveryservices/vaults"]
+id = "{target}/backupPolicies/bkpol-vm-daily"
+properties = { backupManagementType = "AzureIaasVM", policyType = "V2", timeZone = "UTC", instantRpRetentionRangeInDays = 7, retentionPolicy = { dailySchedule = { retentionDuration = { count = 30, durationType = "Days" } }, yearlySchedule = { retentionDuration = { count = 7, durationType = "Years" } } } }
+
+[[records]]
+table = "patchinstallationresources"
+type = "Microsoft.Compute/virtualMachines/patchInstallationResults"
+name = "installation"
+for = ["type:microsoft.compute/virtualmachines"]
+except = ["vm-historian-*"]
+id = "{target}/patchInstallationResults/{uuid:installation {name}}"
+properties = { status = "Succeeded", osType = "", startDateTime = "{taken:-6.2}", lastModifiedDateTime = "{taken:-6.15}", installedPatchCount = 4, failedPatchCount = 0, pendingPatchCount = 0, rebootStatus = "Completed", maintenanceWindowExceeded = false }
+
+[[records]]
+table = "patchinstallationresources"
+type = "Microsoft.Compute/virtualMachines/patchInstallationResults"
+name = "installation-failed"
+for = ["vm-historian-*"]
+id = "{target}/patchInstallationResults/{uuid:installation {name}}"
+properties = { status = "Failed", osType = "Windows", startDateTime = "{taken:-6.2}", lastModifiedDateTime = "{taken:-6.05}", installedPatchCount = 1, failedPatchCount = 2, pendingPatchCount = 3, rebootStatus = "Failed", maintenanceWindowExceeded = true, errorDetails = { code = "PatchInstallationFailed", message = "Two updates could not be installed in the maintenance window." } }
+
+[[records]]
+table = "servicehealthresources"
+type = "Microsoft.ResourceHealth/events"
+name = "expressroute-paris"
+subscription = "connectivity"
+properties = { EventType = "PlannedMaintenance", Status = "Active", Title = "Planned maintenance on ExpressRoute in Paris", TrackingId = "PM7K-1T0", ImpactStartTime = "{taken:4}", ImpactMitigationTime = "{taken:4.2}", Impact = [{ ImpactedService = "ExpressRoute", ImpactedRegions = [{ ImpactedRegion = "UK South" }] }] }
+
+# -------------------------------------------------------------------- history
+
+# Each entry says what that snapshot was the first to have (`adds`), what the
+# one before was the last to have (`removes`), and how things were until then
+# (`was`). `(unset)` leaves a setting out. Patterns match a resource's name;
+# `group:`, `subscription:` and `type:` match those instead.
+
+[[snapshots]]
+key = "migration"
+days_ago = 154
+notes = "First servers and the web store moved from Paris"
+
+[[snapshots]]
+key = "landing-zones"
+days_ago = 126
+notes = "Hub networks, firewalls and Bastion in every region"
+adds = ["mg:mg-corp", "mg:mg-online", "group:rg-hub-prod-eus2-001", "group:rg-hub-prod-sea-001", "group:rg-vpn-*", "group:rg-identity-prod-eus2-001", "group:rg-identity-prod-sea-001", "bas-hub-*", "pip-bas-hub-*", "amg-*", "rsv-*"]
+
+[[snapshots.was]]
+match = ["nsg-finance-*", "nsg-erp-*"]
+properties = { securityRules = { allow-rdp-from-anywhere = { properties = { priority = 110, direction = "Inbound", access = "Allow", protocol = "Tcp", sourceAddressPrefix = "*", sourcePortRange = "*", destinationAddressPrefix = "*", destinationPortRange = "3389" } } } }
+
+[[snapshots.was]]
+match = ["afw-hub-prod-uks-001"]
+properties = { sku = { tier = "Standard" }, threatIntelMode = "Alert" }
+
+[[snapshots.was]]
+match = ["afwp-hub-prod-uks-001"]
+properties = { sku = { tier = "Standard" }, threatIntelMode = "Alert", intrusionDetection = "(unset)" }
+
+[[snapshots.was]]
+match = ["stweb*", "stfinance*"]
+properties = { minimumTlsVersion = "TLS1_0", supportsHttpsTrafficOnly = false }
+
+[[snapshots.was]]
+match = ["*finance*", "*finsql*", "*erp*", "*-web-*", "stweb*", "*finsql*/*", "*erp*/*", "*-web-*/*", "group:rg-finance*", "group:rg-erp*", "group:rg-web*"]
+tags = { owner = "(unset)", costcenter = "(unset)", classification = "(unset)" }
+
+[[snapshots]]
+key = "new-regions"
+days_ago = 98
+notes = "Web store and mobile app live in North America and Asia"
+adds = ["subscription:nam-*", "subscription:asa-*", "subscription:other-sales", "group:rg-mobile-*", "group:rg-edge-*", "group:rg-containers-*", "group:MC_*", "group:rg-data-*", "group:rg-support-*"]
+failed = { resource_health = "The request to Azure Resource Graph timed out after 60 seconds" }
+
+[[snapshots.was]]
+match = ["sql-web-prod-uks-001"]
+properties = { minimalTlsVersion = "1.0", administrators = { azureADOnlyAuthentication = false } }
+
+[[snapshots.was]]
+match = ["app-web-prod-uks-001"]
+properties = { httpsOnly = false, publicNetworkAccess = "Enabled", siteConfig = { minTlsVersion = "1.1", ftpsState = "AllAllowed" } }
+
+[[snapshots.was]]
+match = ["stweb*"]
+properties = { allowBlobPublicAccess = true }
+
+[[snapshots]]
+key = "private-access"
+days_ago = 63
+notes = "Databases, storage and key vaults moved behind private endpoints"
+adds = ["pep-*", "privatelink.*", "dnspr-*", "group:rg-archive-*"]
+
+[[snapshots.was]]
+match = ["stwebprod*", "stfinance*", "stlake*", "stfactory*", "kv-*-prod-*"]
+properties = { publicNetworkAccess = "Enabled", networkAcls = { defaultAction = "Allow" } }
+
+[[snapshots.was]]
+match = ["sql-web-prod-*-001"]
+properties = { publicNetworkAccess = "Enabled" }
+
+[[snapshots.was]]
+match = ["pgsql-*"]
+properties = { network = { publicNetworkAccess = "Enabled" } }
+
+[[snapshots.was]]
+match = ["state-storage@*"]
+properties = { complianceState = "NonCompliant" }
+
+[[snapshots]]
+key = "ai-platform"
+days_ago = 35
+notes = "AI platform on Microsoft Foundry replaces the support chat trial"
+adds = ["mg:mg-ai", "subscription:ai", "group:rg-ai-*", "group:rg-desktops-*", "des-*", "amr-*"]
+removes = ["group:rg-support-*"]
+
+[[snapshots.was]]
+match = ["osdisk-dc-*", "osdisk-finsql-*", "disk-finsql-*"]
+properties = { encryption = { type = "EncryptionAtRestWithPlatformKey", diskEncryptionSetId = "(unset)" } }
+
+[[snapshots.was]]
+match = ["st*prod*"]
+properties = { allowSharedKeyAccess = true }
+
+[[snapshots.was]]
+match = ["kv-web-prod-*", "kv-finance-*"]
+properties = { enablePurgeProtection = false }
+
+[[snapshots]]
+key = "quarter-end"
+days_ago = 0
+notes = "Quarter-end review"
+adds = ["mlw-*", "di-*", "cs-*", "cosno-agents-*", "pep-cosno-agents-*", "standing-owner@*"]
+removes = ["group:rg-federation-*"]
+
+[[snapshots.was]]
+match = ["vmss-quarterend-*"]
+sku = { capacity = 2 }
+
+[[snapshots.was]]
+match = ["vm-erp-*"]
+properties = { hardwareProfile = { vmSize = "Standard_E4s_v5" } }
+
+[[snapshots.was]]
+match = ["nsg-build-dev-uks-001"]
+properties = { securityRules = { allow-ssh-from-anywhere = { properties = { sourceAddressPrefix = "10.10.0.128/26" } } } }
+
+[[snapshots.was]]
+match = ["job-erp-*"]
+properties = { status = "Completed" }
+
+[[snapshots.was]]
+match = ["app-web-prod-*"]
+properties = { siteConfig = { linuxFxVersion = "DOTNETCORE|9.0" } }
+
+[[snapshots.was]]
+match = ["aks-platform-*"]
+properties = { kubernetesVersion = "1.33" }
+
+[[snapshots.was]]
+match = ["stfactory*"]
+sku = { name = "Standard_GRS" }

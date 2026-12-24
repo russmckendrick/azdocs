@@ -1,6 +1,5 @@
 ---
 source: tests/report_golden_test.rs
-assertion_line: 46
 expression: content
 ---
 # Azure Estate Report
@@ -159,8 +158,8 @@ Compared with snapshot [snapshot-id], collected [timestamp]. Azure rewrites some
 | Change | Source | Relationship | Target |
 |---|---|---|---|
 | Added | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/networkinterfaces/pe-sql.nic.4f2a` | attached to | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql` |
-| Added | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/networkinterfaces/pe-sql.nic.4f2a` | nic in subnet | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/app` |
-| Added | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql` | nic in subnet | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/app` |
+| Added | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/networkinterfaces/pe-sql.nic.4f2a` | NIC in subnet | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/app` |
+| Added | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql` | NIC in subnet | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/app` |
 | Added | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql` | private endpoint for | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod` |
 | Added | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod/databases/app-db` | attached to | `/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod` |
 

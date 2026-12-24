@@ -7,14 +7,16 @@ description = "NSG rules allowing inbound traffic from the Internet"
 kql = '''
 // The portal writes multi-value rules to the plural array fields, so both
 // shapes are read; a scalar-only check let every such rule through.
+// Azure sends the plural fields of a one-value rule as [], which isnotempty()
+// calls not empty, so the lists are counted.
 resources
 | where type == "microsoft.network/networksecuritygroups"
 | mv-expand rule = properties.securityRules
 | where rule.properties.direction =~ "Inbound" and rule.properties.access =~ "Allow"
-| extend sources = iff(isnotempty(rule.properties.sourceAddressPrefixes), rule.properties.sourceAddressPrefixes, pack_array(rule.properties.sourceAddressPrefix))
+| extend sources = iff(array_length(rule.properties.sourceAddressPrefixes) > 0, rule.properties.sourceAddressPrefixes, pack_array(rule.properties.sourceAddressPrefix))
 | mv-expand source = sources
 | where tostring(source) in ("*", "0.0.0.0/0", "0.0.0.0", "::/0", "Internet")
-| extend port = iff(isnotempty(rule.properties.destinationPortRanges), strcat_array(rule.properties.destinationPortRanges, ","), tostring(rule.properties.destinationPortRange))
+| extend port = iff(array_length(rule.properties.destinationPortRanges) > 0, strcat_array(rule.properties.destinationPortRanges, ","), tostring(rule.properties.destinationPortRange))
 | summarize by id, name, resourceGroup, subscriptionId,
              ruleName = tostring(rule.name), port,
              protocol = tostring(rule.properties.protocol),

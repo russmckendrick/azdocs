@@ -1,51 +1,46 @@
-[workspace]
-
 [package]
 name = "azdocs-gpui"
-version = "0.1.0"
-edition = "2024"
+description = "The azdocs desktop window"
+version.workspace = true
+edition.workspace = true
+# GPUI needs a newer compiler than the command does.
+rust-version = "1.100"
 publish = false
-license = "MIT"
-
-[dependencies]
-azdocs = { path = "../.." }
-gpui-kit = "=0.9.1"
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
-anyhow = "1"
-woff2-patched = "0.4.0"
-ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
-tokio = { version = "1.54.2", features = ["rt-multi-thread"] }
-rquickjs = "0.11"
-chrono = "0.4"
-csv = "1.4.0"
-async-channel = "2.5.0"
-[dev-dependencies]
-gpui-kit = { version = "=0.9.1", features = ["test-support"] }
-tempfile = "3"
-
-[profile.dev]
-debug = 0
-
-# Keep the rendering path within the display budget in local builds, without
-# optimising the much larger offline report and collection dependency tree.
-[profile.dev.package.azdocs-gpui]
-opt-level = 1
-
-[profile.dev.package.gpui-pre]
-opt-level = 2
-
-[profile.dev.package.gpui-pre-macos]
-opt-level = 2
-
-[profile.dev.package.gpui-component]
-opt-level = 2
-
-[profile.dev.package.taffy]
-opt-level = 2
-
-[profile.dev.package.lyon_tessellation]
-opt-level = 2
+license.workspace = true
+repository.workspace = true
 
 [features]
 dev-stats = ["gpui-kit/profiler"]
+# Lets a script click through the app and photograph it, for the website. Anyone who can
+# start the app could then control it, so this must never be in a release.
+driver = ["gpui-kit/driver"]
+
+[dependencies]
+azdocs = { workspace = true }
+anyhow = { workspace = true }
+# The same version as the library, which embeds icons the same way.
+base64 = "0.23.1"
+async-channel = "2.5.0"
+chrono = "0.4.45"
+csv = "1.4.0"
+# Pinned: GPUI is young, and the Kit brings the exact GPUI it was made for.
+gpui-kit = "=1.1.0"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+woff2-patched = "0.4.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The system's Liquid Glass view, behind the sidebar.
+objc2 = "0.6.4"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAppearance", "NSGlassEffectView", "NSGraphics", "NSResponder", "NSView"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry", "NSString"] }
+raw-window-handle = "0.6.2"
+
+[target.'cfg(windows)'.dependencies]
+# Whether this Windows can draw Mica behind the sidebar.
+windows-version = "0.1.7"
+
+[dev-dependencies]
+gpui-kit = { version = "=1.1.0", features = ["test-support"] }

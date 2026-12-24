@@ -35,6 +35,7 @@ pub fn run_with_outputs(
             ReportFormat::Xlsx,
             ReportFormat::Pdf,
             ReportFormat::Docx,
+            ReportFormat::Pptx,
         ],
         single => &[single],
     };
@@ -54,9 +55,8 @@ pub fn run_selected_with_outputs(
     run_selected_with_progress(config, config_dir, store, args, formats, |_| {})
 }
 
-/// Notify the caller before composing each artifact, including companions.
-/// A PDF reference can take much longer than the assessment; the desktop must
-/// identify that stage while both use this same offline export path.
+/// Notify the caller before composing each artifact. A PDF can take much longer
+/// than the rest, so the desktop says which one it is waiting for.
 pub fn run_selected_with_progress(
     config: &Config,
     config_dir: Option<&Path>,
@@ -80,7 +80,11 @@ pub fn run_selected_with_progress(
     let include_images = formats.iter().any(|f| {
         matches!(
             f,
-            ReportFormat::Md | ReportFormat::Html | ReportFormat::Pdf | ReportFormat::Docx
+            ReportFormat::Md
+                | ReportFormat::Html
+                | ReportFormat::Pdf
+                | ReportFormat::Docx
+                | ReportFormat::Pptx
         )
     });
     let context = ReportContext::build_with(
@@ -120,23 +124,21 @@ pub fn run_selected_with_progress(
             &scope,
             &branding.labels.diagram,
         )?
-    } else if print_selected && args.include_reference {
-        crate::diagram::assets::build_group_summaries_capped(
+    } else {
+        Vec::new()
+    };
+    let kind = crate::report::ReportKind::from(args.report);
+    let depth = args.depth();
+    let print_diagrams = if print_selected {
+        crate::diagram::assets::build_studies(
             store,
             &snapshot_id,
             &scope,
             &branding.labels.diagram,
+            &context.insight,
+            depth,
             config.report.max_group_diagrams,
         )?
-    } else {
-        Vec::new()
-    };
-    let assessment_diagrams = if print_selected {
-        crate::diagram::assets::build_assessment(
-            &context.analysis,
-            &branding.labels,
-            config.report.max_figure_nodes,
-        )
     } else {
         Vec::new()
     };
@@ -208,38 +210,29 @@ pub fn run_selected_with_progress(
                 outputs.push(out);
             }
             ReportFormat::Pdf => {
-                let out = out_root.join("report.pdf");
+                let out = out_root.join(format!("{}.pdf", kind.file_stem(depth)));
                 on_artifact(&out);
-                report::pdf::write(&context, &branding, &assessment_diagrams, &out)?;
+                let (bytes, _) =
+                    report::pdf::render(&context, kind, depth, &branding, &print_diagrams)?;
+                std::fs::write(&out, bytes)?;
                 println!("{}", fill(&words.pdf_written, &[("path", &out.display())]));
                 outputs.push(out);
-                if args.include_reference {
-                    let out = out_root.join("technical-reference.pdf");
-                    on_artifact(&out);
-                    std::fs::write(
-                        &out,
-                        report::pdf::render_reference(&context, &branding, &diagrams)?,
-                    )?;
-                    println!("{}", fill(&words.pdf_written, &[("path", &out.display())]));
-                    outputs.push(out);
-                }
             }
             ReportFormat::Docx => {
-                let out = out_root.join("report.docx");
+                let out = out_root.join(format!("{}.docx", kind.file_stem(depth)));
                 on_artifact(&out);
-                report::docx::write(&context, &branding, &assessment_diagrams, &out)?;
+                let bytes =
+                    report::docx::render(&context, kind, depth, &branding, &print_diagrams)?;
+                std::fs::write(&out, bytes)?;
                 println!("{}", fill(&words.docx_written, &[("path", &out.display())]));
                 outputs.push(out);
-                if args.include_reference {
-                    let out = out_root.join("technical-reference.docx");
-                    on_artifact(&out);
-                    std::fs::write(
-                        &out,
-                        report::docx::render_reference(&context, &branding, &diagrams)?,
-                    )?;
-                    println!("{}", fill(&words.docx_written, &[("path", &out.display())]));
-                    outputs.push(out);
-                }
+            }
+            ReportFormat::Pptx => {
+                let out = out_root.join(format!("{}.pptx", kind.summary_stem()));
+                on_artifact(&out);
+                std::fs::write(&out, report::pptx::render(&context, kind, &branding)?)?;
+                println!("{}", fill(&words.pptx_written, &[("path", &out.display())]));
+                outputs.push(out);
             }
             ReportFormat::All => unreachable!("expanded above"),
         }
@@ -297,8 +290,8 @@ mod tests {
             ..BrandingConfig::default()
         };
 
-        let branding = resolve_branding(&config, None, Some("field-report")).unwrap();
+        let branding = resolve_branding(&config, None, Some("azure")).unwrap();
 
-        assert_eq!(branding.tokens.name, "field-report");
+        assert_eq!(branding.tokens.name, "azure");
     }
 }

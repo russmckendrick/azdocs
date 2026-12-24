@@ -7,25 +7,23 @@ data/icons/
 
 # Vendored type — glyph data, not source.
 data/fonts/
-desktop/src/assets/fonts/
+data/fonts-pdf/
 
 # Generated brand assets; the prose in docs/marks/*.md is still indexed.
 docs/marks/assets/
 docs/marks/png/
 docs/marks/concepts/
-desktop/src-tauri/icons/
+packaging/linux/icon.png
+packaging/macos/AppIcon.icns
+packaging/windows/AppIcon.ico
 
 # Build output and dependencies (most are gitignored already; listed so a
 # rebuild is correct even when run against a dirty tree).
 target/
 output/
-desktop/dist/
-desktop/node_modules/
-desktop/src-tauri/target/
-desktop/src-tauri/gen/
 
-# Committed render of docs/reference/design.md — indexing both duplicates it.
-docs/reference/design.html
+# Committed render of docs/development/design.md — indexing both duplicates it.
+docs/development/design.html
 
 # Symlink to AGENTS.md. Indexing both files the symlink resolves to creates a
 # second copy of every invariant node under a parallel `claude_*` id stem.
@@ -33,5 +31,3 @@ CLAUDE.md
 
 # Lockfiles: large, generated, and no semantic content.
 Cargo.lock
-desktop/package-lock.json
-desktop/pnpm-lock.yaml

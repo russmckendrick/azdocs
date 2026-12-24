@@ -54,6 +54,16 @@ pub(crate) fn has_active_job(cx: &mut App) -> bool {
     true
 }
 
+/// Whether any window has changes in Settings that were not saved.
+pub(crate) fn has_unsaved_settings(cx: &App) -> bool {
+    bars(cx).any(|bar| {
+        bar.read(cx).owner.upgrade().is_some_and(|shell| {
+            let workspace = shell.read(cx).workspace.as_ref();
+            workspace.is_some_and(|ws| ws.tools.read(cx).dirty(cx))
+        })
+    })
+}
+
 /// Owned by the window so a source change doesn't lose completed outputs.
 pub(in crate::shell) struct ActivityBar {
     owner: WeakEntity<Shell>,
@@ -108,7 +118,7 @@ impl ActivityBar {
     pub(super) fn toggle_notifications(&mut self, cx: &mut Context<Self>) {
         self.notify = !self.notify;
         if !self.notify {
-            cx.dismiss_system_notification(&self.tag());
+            cx.dismiss_system_notification(&self.tag()).detach();
         }
         cx.notify();
     }
@@ -232,20 +242,17 @@ impl ActivityBar {
                             .flex_1()
                             .min_w_0()
                             .whitespace_normal()
-                            .text_color(
-                                if matches!(entry.status, Completion::Warning | Completion::Failed)
-                                {
-                                    p.danger
-                                } else {
-                                    p.text
-                                },
-                            )
+                            .text_color(match entry.status {
+                                Completion::Failed => p.danger_text,
+                                Completion::Warning => p.warning_text,
+                                _ => p.text,
+                            })
                             .child(entry.message.clone()),
                     )
                     .when_some(entry.snapshot.clone(), |v, source| {
                         let owner = self.owner.clone();
                         v.child(
-                            Button::new(("job-open", i))
+                            plain(("job-open", i))
                                 .small()
                                 .disabled(self.running.is_some())
                                 .label(w.gpui.job_open_snapshot.clone())
@@ -298,27 +305,26 @@ impl Render for ActivityBar {
             )
         } else if let Some(done) = self.history.first() {
             match done.status {
-                Completion::Done => (&done.message, IconName::Check, p.success),
+                Completion::Done => (&done.message, IconName::Check, p.success_text),
                 Completion::Stopped => (&done.message, IconName::Square, p.secondary),
-                Completion::Warning => (&done.message, IconName::TriangleAlert, p.warning),
-                Completion::Failed => (&done.message, IconName::TriangleAlert, p.danger),
+                Completion::Warning => (&done.message, IconName::TriangleAlert, p.warning_text),
+                Completion::Failed => (&done.message, IconName::TriangleAlert, p.danger_text),
             }
         } else {
             return div();
         };
-        v_flex()
+        card(cx)
             .flex_none()
-            .bg(p.panel)
+            .mx_3()
+            .my_3()
             .text_color(p.text)
             .text_sm()
-            .border_t_1()
-            .border_color(p.line)
             .when(self.warning, |v| {
                 v.child(
                     div()
                         .px_3()
                         .pt_2()
-                        .text_color(p.warning)
+                        .text_color(p.warning_text)
                         .child(w.gpui.job_wait.clone()),
                 )
             })
@@ -335,7 +341,7 @@ impl Render for ActivityBar {
                     .child(div().flex_1().min_w_0().truncate().child(text.clone()))
                     .when_some(cancel, |v, token| {
                         v.child(
-                            Button::new("cancel-job")
+                            plain("cancel-job")
                                 .small()
                                 .label(w.desktop.settings.editor["cancel"].clone())
                                 .disabled(stopping)
@@ -395,10 +401,9 @@ mod tests {
                 crate::init(cx, Arc::new(Labels::builtin().unwrap()));
             }
             let bounds = Bounds::new(Default::default(), size(px(1200.), px(750.)));
-            crate::open_workspace(Source::default(), bounds, cx).unwrap()
+            crate::open_workspace(Source::default(), bounds, cx)
         });
-        cx.run_until_parked();
-        win
+        crate::shell::tests::opened(cx, win)
     }
 
     #[gpui_kit::test]

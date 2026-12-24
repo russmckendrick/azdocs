@@ -1,15 +1,23 @@
 pub mod analysis;
 pub mod branding;
 pub mod csv;
+mod dashboard;
+mod deck;
 pub mod details;
 pub mod docx;
+pub(crate) mod figure;
 pub mod fonts;
 pub mod governance;
 pub mod html;
+pub mod insight;
 pub mod markdown;
 pub mod pdf;
 pub mod posture;
+pub mod pptx;
+pub mod preview;
 pub mod provenance;
+pub mod risk;
+pub mod settings;
 pub mod site;
 pub mod theme;
 pub mod websites;
@@ -108,6 +116,61 @@ impl From<&ReportScope> for crate::diagram::DiagramScope {
     }
 }
 
+/// The printed reports. Each is a document of its own, in PDF or Word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportKind {
+    /// What is deployed, where it runs and how it connects.
+    Infrastructure,
+    /// What needs attention, in the order to fix it.
+    Findings,
+    /// Both in one document, with every resource and finding listed behind.
+    Full,
+}
+
+impl ReportKind {
+    /// The file it is written to, without the extension. Each depth has a
+    /// name of its own, so one export never replaces the other.
+    pub fn file_stem(self, depth: ReportDepth) -> &'static str {
+        match (self, depth) {
+            (Self::Infrastructure, ReportDepth::Overview) => "infrastructure-report",
+            (Self::Infrastructure, ReportDepth::Everything) => "infrastructure-report-full",
+            (Self::Findings, ReportDepth::Overview) => "findings-report",
+            (Self::Findings, ReportDepth::Everything) => "findings-report-full",
+            (Self::Full, ReportDepth::Overview) => "report",
+            (Self::Full, ReportDepth::Everything) => "report-full",
+        }
+    }
+
+    /// The same, for the summary presentation.
+    pub fn summary_stem(self) -> &'static str {
+        match self {
+            Self::Infrastructure => "infrastructure-summary",
+            Self::Findings => "findings-summary",
+            Self::Full => "summary",
+        }
+    }
+}
+
+/// How much of an estate a printed report holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportDepth {
+    /// The findings and figures worth a reader's time, with long lists cut.
+    #[default]
+    Overview,
+    /// The overview, then everything it summarises, with nothing cut.
+    Everything,
+}
+
+impl ReportDepth {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Overview => "overview",
+            Self::Everything => "everything",
+        }
+    }
+}
+
 /// Everything the report emitters need, built once from the store and shaped
 /// for direct serialization into templates.
 #[derive(Debug, Serialize)]
@@ -118,6 +181,10 @@ pub struct ReportContext {
     pub websites: websites::WebsiteReport,
     #[serde(skip)]
     pub analysis: analysis::ReportAnalysis,
+    #[serde(skip)]
+    pub insight: insight::Insight,
+    #[serde(skip)]
+    pub risk: risk::Risk,
     pub snapshot_id: String,
     pub created_at: String,
     pub tenant_id: String,
@@ -164,7 +231,7 @@ pub struct TypeCount {
     pub count: usize,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct NameCount {
     /// The stored Azure value, e.g. `uksouth`. Kept so anything joining or
     /// filtering on it still matches what SQLite holds.
@@ -613,6 +680,8 @@ impl ReportContext {
             snapshot.created_at,
             &resources,
         );
+        let insight = insight::Insight::build(&analysis);
+        let risk = risk::Risk::build(&analysis);
         let mut websites = websites::WebsiteReport::build(store, snapshot_id, include_images)?;
         if !scope.is_unscoped() {
             let kept: std::collections::HashSet<&str> =
@@ -622,6 +691,8 @@ impl ReportContext {
         Ok(Self {
             posture,
             websites,
+            insight,
+            risk,
             analysis,
             changes,
             trend,

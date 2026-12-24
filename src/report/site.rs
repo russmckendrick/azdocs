@@ -54,7 +54,7 @@ fn style(branding: &BrandingContext) -> String {
     let (th_bg, th_fg) = match tokens.layout.table {
         TableStyle::SolidHeader => (palette.primary.as_str(), palette.on_primary.as_str()),
         TableStyle::Banded => (palette.primary_tint.as_str(), palette.ink.as_str()),
-        TableStyle::Hairline => ("transparent", palette.ink.as_str()),
+        TableStyle::Card => ("transparent", palette.ink.as_str()),
     };
     let zebra = if tokens.layout.zebra_rows {
         palette.zebra.as_str()

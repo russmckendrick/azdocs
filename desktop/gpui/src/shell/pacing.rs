@@ -193,7 +193,7 @@ impl Render for Meter {
             .test_support()
             .flex_none()
             .gap_3()
-            .text_color(p.ice);
+            .text_color(p.accent);
         if let Some(fps) = stats.fps() {
             let rate = if stats.live {
                 &w.frame_rate
@@ -222,14 +222,14 @@ impl Render for Meter {
             let ms = |time: Duration| format!("{:.1}", time.as_secs_f64() * 1000.);
             row = row.child(
                 div()
-                    .text_color(p.ink)
+                    .text_color(p.text)
                     .child(fill(&w.frame_draw, &[("ms", &ms(*last))])),
             );
             if self.detailed {
                 let mut sorted: Vec<_> = self.draws.iter().copied().collect();
                 sorted.sort_unstable();
                 let percentile = |pct: usize| ms(sorted[(pct * sorted.len()).div_ceil(100) - 1]);
-                row = row.child(div().text_color(p.muted).child(fill(
+                row = row.child(div().text_color(p.secondary).child(fill(
                     &w.frame_detail,
                     &[
                         ("p90", &percentile(90)),

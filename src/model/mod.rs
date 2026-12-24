@@ -258,6 +258,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unit_share_text_marks_a_share_too_small_to_round() {
+        assert_eq!(share_text(0.0), "0%");
+        assert_eq!(share_text(0.004), "<1%");
+        assert_eq!(share_text(0.5), "50%");
+    }
+
+    #[test]
+    fn unit_azure_portal_url_formats_resources_groups_and_subscriptions() {
+        let tenant = "72f988bf-86f1-41af-91ab-2d7cd011db47";
+        let vm = "/subscriptions/sub-1/resourceGroups/rg-app/providers/Microsoft.Compute/virtualMachines/vm 01";
+        assert_eq!(
+            azure_portal_url(tenant, vm).as_deref(),
+            Some(
+                "https://portal.azure.com/#@72f988bf-86f1-41af-91ab-2d7cd011db47/resource/subscriptions/sub-1/resourceGroups/rg-app/providers/Microsoft.Compute/virtualMachines/vm%2001"
+            )
+        );
+        assert_eq!(
+            azure_portal_url("", "/subscriptions/sub-1/resourceGroups/rg-app").as_deref(),
+            Some("https://portal.azure.com/#resource/subscriptions/sub-1/resourceGroups/rg-app")
+        );
+        assert_eq!(azure_portal_url(tenant, "not-an-arm-id"), None);
+        assert_eq!(azure_portal_url(tenant, "/subscriptions/"), None);
+    }
+
+    #[test]
     fn edge_kind_round_trips_through_strings() {
         for kind in [
             EdgeKind::SubnetOf,
@@ -284,11 +309,68 @@ mod tests {
     }
 }
 
+pub fn thousands(value: usize) -> String {
+    let digits = value.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+/// A share from 0 to 1 as a percentage, without rounding a small one to none.
+pub(crate) fn share_text(share: f64) -> String {
+    if share > 0.0 && share < 0.01 {
+        "<1%".to_owned()
+    } else {
+        format!("{:.0}%", share * 100.0)
+    }
+}
+
+/// An Azure Portal deep link for any ARM resource, resource group, or
+/// subscription ID: `https://portal.azure.com/#@<tenant>/resource<arm_id>`.
+pub fn azure_portal_url(tenant_id: &str, arm_id: &str) -> Option<String> {
+    let arm_id = arm_id.trim();
+    const PREFIX: &str = "/subscriptions/";
+    let known = arm_id
+        .get(..PREFIX.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(PREFIX));
+    if !known || arm_id.len() == PREFIX.len() {
+        return None;
+    }
+    let mut encoded = String::with_capacity(arm_id.len());
+    for ch in arm_id.chars() {
+        match ch {
+            '%' => encoded.push_str("%25"),
+            ' ' => encoded.push_str("%20"),
+            '#' => encoded.push_str("%23"),
+            '?' => encoded.push_str("%3F"),
+            '&' => encoded.push_str("%26"),
+            '+' => encoded.push_str("%2B"),
+            _ => encoded.push(ch),
+        }
+    }
+    let tenant = tenant_id.trim();
+    if !tenant.is_empty()
+        && !tenant
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '/' | '#' | '?'))
+    {
+        Some(format!(
+            "https://portal.azure.com/#@{tenant}/resource{encoded}"
+        ))
+    } else {
+        Some(format!("https://portal.azure.com/#resource{encoded}"))
+    }
+}
+
 /// The last segment of an ARM id — the resource's own name.
 ///
 /// Falls back to the whole id rather than an empty string, so a trailing slash
-/// or a value that is not an ARM id still shows the reader something. Mirrors
-/// `resourceName` in desktop/src/format.ts.
+/// or a value that is not an ARM id still shows the reader something.
 pub fn short_name(arm_id: &str) -> &str {
     arm_id
         .rsplit('/')

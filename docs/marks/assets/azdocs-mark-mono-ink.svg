@@ -1,15 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 512 512" width="2048" height="2048">
-  <title>azdocs mark mono ink</title>
-  <defs><mask id="mark-separation" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
-      <rect width="512" height="512" fill="white"/>
-      <path d="M256 198 V330 L156 382 M256 330 L356 382"
-        fill="none" stroke="black" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="256" cy="198" r="42" fill="black"/>
-      <circle cx="156" cy="382" r="42" fill="black"/>
-      <circle cx="356" cy="382" r="42" fill="black"/>
-    </mask></defs>
-<path d="M232 58 C242 38 270 38 280 58 L480 414
-    C495 441 476 472 444 472 H68 C36 472 17 441 32 414 Z"
-    fill="#1c2430" mask="url(#mark-separation)"/>
+  <title>azdocs</title>
+  <g transform="translate(11.6 14) scale(4.8400)">
+    <path d="M50.3 17.64A5 5 0 0 1 55.02 11L64.25 11A7 7 0 0 1 70.75 15.41L95.65 78.05A8 8 0 0 1 88.21 89L79.27 89A6 6 0 0 1 73.6 84.96Z" fill="#1d1d1f" fill-opacity="0.24"/>
+    <path d="M34.3 17.64A5 5 0 0 1 39.02 11L48.25 11A7 7 0 0 1 54.75 15.41L79.65 78.05A8 8 0 0 1 72.21 89L63.27 89A6 6 0 0 1 57.6 84.96Z" fill="#1d1d1f" fill-opacity="0.5"/>
+    <path d="M30.25 15.41A7 7 0 0 1 36.75 11L45.98 11A5 5 0 0 1 50.7 17.64L27.4 84.96A6 6 0 0 1 21.73 89L12.79 89A8 8 0 0 1 5.35 78.05Z" fill="#1d1d1f"/>
+    <circle cx="42.5" cy="80" r="9" fill="#1d1d1f"/>
+  </g>
 </svg>

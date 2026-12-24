@@ -1,0 +1,172 @@
+{#- One page of Contoso's websites. The words come from content.toml and the
+    colours from the desktop app's tokens.css, passed in as `tokens`. -#}
+{%- macro art(name) -%}
+<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+{%- if name == "gauge" -%}
+<circle cx="60" cy="56" r="38"/><path d="M60 56 80 40M32 66a30 30 0 0 1 56 0M60 94v14M48 108h24"/><circle cx="60" cy="56" r="4" fill="currentColor"/>
+{%- elif name == "motor" -%}
+<rect x="24" y="36" width="58" height="48" rx="8"/><path d="M38 36v48M52 36v48M66 36v48M82 52h10v16H82M92 60h14M32 84v10M74 84v10M24 94h58"/>
+{%- elif name == "valve" -%}
+<path d="M22 52v36M98 52v36M22 58l76 24V58L22 82zM60 70V38"/><rect x="42" y="18" width="36" height="20" rx="6"/>
+{%- elif name == "sensor" -%}
+<rect x="36" y="46" width="48" height="52" rx="12"/><circle cx="60" cy="72" r="10"/><path d="M44 32a24 24 0 0 1 32 0M34 21a40 40 0 0 1 52 0"/>
+{%- elif name == "battery" -%}
+<rect x="20" y="38" width="76" height="46" rx="10"/><path d="M102 54v14M62 46 48 63h20L54 78"/>
+{%- elif name == "panel" -%}
+<rect x="18" y="26" width="84" height="60" rx="10"/><path d="M32 72V58M46 72V46M60 72V54M76 44h12M76 57h12M76 70h12M46 100h28"/>
+{%- elif name == "lamp" -%}
+<path d="M34 100h40M54 100V76L34 52l30-26M56 18l28 24-20 14-20-22zM80 58l8 10M90 50l12 6"/>
+{%- else -%}
+<circle cx="60" cy="60" r="14"/><path d="M60 22v12M60 86v12M22 60h12M86 60h12M33 33l9 9M78 78l9 9M87 33l-9 9M42 78l-9 9"/><circle cx="60" cy="60" r="28"/>
+{%- endif -%}
+</svg>
+{%- endmacro -%}
+{%- macro mark() -%}
+<svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="var(--az-primary-fill)"/><path d="M21.5 12a7 7 0 1 0 0 8" fill="none" stroke="var(--az-on-primary)" stroke-width="3.4" stroke-linecap="round"/></svg>
+{%- endmacro -%}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ page.title or shop.title if page.layout != "company" else company }}</title>
+<style>
+{{ tokens | safe }}
+@font-face { font-family: Inter; font-weight: 400; src: url("fonts/Inter-Regular.ttf") }
+@font-face { font-family: Inter; font-weight: 600; src: url("fonts/Inter-SemiBold.ttf") }
+@font-face { font-family: Inter; font-weight: 700; src: url("fonts/Inter-Bold.ttf") }
+* { box-sizing: border-box; margin: 0 }
+::-webkit-scrollbar { display: none }
+body { background: var(--az-canvas); color: var(--az-text-primary); font: 400 16px/1.45 Inter, sans-serif; min-height: 100vh; display: flex; flex-direction: column }
+.wide { width: 1216px; margin: 0 auto }
+.bar { background: var(--az-sheet); border-bottom: 1px solid var(--az-border-subtle) }
+.bar .wide { height: 76px; display: flex; align-items: center; gap: 28px }
+.brand { display: flex; align-items: center; gap: 11px; font-size: 21px; font-weight: 700; letter-spacing: -.02em }
+.mark { width: 32px; height: 32px }
+.menu { display: flex; gap: 28px; font-size: 15px }
+.grow { flex: 1 }
+.pill { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 20px; border-radius: 21px; font-size: 15px; font-weight: 600; background: var(--az-surface-3); white-space: nowrap }
+.pill.fill { background: var(--az-primary-fill); color: var(--az-on-primary) }
+.pill.small { height: 34px; padding: 0 15px; font-size: 13px }
+.search { flex: 1; height: 42px; border-radius: 21px; background: var(--az-surface-3); color: var(--az-text-secondary); padding: 0 20px; display: flex; align-items: center; font-size: 15px }
+.quiet { color: var(--az-text-secondary) }
+.link { color: var(--az-primary); font-weight: 600; font-size: 15px }
+h1 { font-weight: 700; letter-spacing: -.035em; line-height: 1.04 }
+h2 { font-size: 24px; font-weight: 700; letter-spacing: -.02em }
+.card { background: var(--az-surface-1); border: 1px solid var(--az-edge); border-radius: 16px; box-shadow: 0 1px 3px var(--az-hover) }
+.dot { width: 10px; height: 10px; border-radius: 5px; flex: none }
+footer { margin-top: auto; padding: 22px 0; font-size: 13px; color: var(--az-text-secondary); border-top: 1px solid var(--az-border-subtle) }
+
+.hero { display: grid; grid-template-columns: 1fr 520px; gap: 56px; align-items: center; padding: 44px 0 36px }
+.hero h1 { font-size: 66px }
+.hero p { font-size: 20px; margin: 22px 0 30px; max-width: 540px }
+.scene { height: 370px; border-radius: 28px; background: linear-gradient(140deg, var(--az-primary-fill), var(--az-sidebar-icon)); color: var(--az-on-primary); display: grid; grid-template-columns: 1fr 1fr; padding: 26px; gap: 18px }
+.scene div { border-radius: 20px; background: #ffffff1f; display: grid; place-items: center }
+.scene svg { width: 112px }
+.figures { display: grid; grid-template-columns: repeat(3, 1fr); padding: 24px 30px }
+.figures b { display: block; font-size: 40px; letter-spacing: -.03em; line-height: 1.15 }
+.stories { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin: 20px 0 30px }
+.stories .card { padding: 20px 22px }
+.stories small { font-size: 13px; font-weight: 600; color: var(--az-text-secondary) }
+.stories h3 { font-size: 18px; letter-spacing: -.01em; margin: 5px 0 }
+.stories p { font-size: 15px; color: var(--az-text-secondary) }
+
+.notice { background: var(--az-text-primary); color: var(--az-sheet); font-size: 14px; font-weight: 600; text-align: center; padding: 10px }
+.shelves { background: var(--az-sheet); border-bottom: 1px solid var(--az-border-subtle); font-size: 15px }
+.shelves .wide { height: 48px; display: flex; align-items: center; gap: 30px }
+.offer { margin-top: 26px; border-radius: 20px; background: linear-gradient(110deg, var(--az-primary-fill), var(--az-sidebar-icon)); color: var(--az-on-primary); padding: 26px 34px; display: flex; align-items: center; height: 124px }
+.offer h1 { font-size: 32px }
+.offer p { margin-top: 8px }
+.offer .things { margin-left: auto; display: flex; gap: 22px }
+.offer svg { width: 74px; opacity: .85 }
+.heading { display: flex; align-items: baseline; justify-content: space-between; margin: 24px 0 14px }
+.goods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-bottom: 28px }
+.goods .card { overflow: hidden }
+.goods .tile { height: 104px; display: grid; place-items: center }
+.goods .tile svg { width: 76px }
+.goods .said { padding: 13px 16px 14px }
+.goods h3 { font-size: 15px; letter-spacing: -.01em }
+.goods p { font-size: 13px; color: var(--az-text-secondary) }
+.goods .buy { display: flex; align-items: center; justify-content: space-between; margin-top: 9px; font-size: 17px }
+
+.about { padding: 44px 0 28px }
+.about h1 { font-size: 46px; margin-bottom: 14px }
+.about p { font-size: 19px; color: var(--az-text-secondary) }
+.board { display: grid; grid-template-columns: 1fr 380px; gap: 22px; align-items: start; margin-bottom: 34px }
+.board .card { padding: 22px 26px }
+.board .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px }
+.row { display: flex; align-items: center; gap: 14px; height: 49px; border-top: 1px solid var(--az-border-subtle) }
+.row:first-of-type { border-top: 0 }
+.row b { font-weight: 600 }
+.badge { font-size: 13px; font-weight: 600; background: var(--az-surface-3); border-radius: 13px; padding: 4px 12px }
+</style>
+</head>
+<body>
+{%- if page.layout == "company" %}
+<header class="bar"><div class="wide">
+  <span class="brand">{{ mark() }}{{ company }}</span>
+  <nav class="menu">{% for item in page.menu %}<span>{{ item }}</span>{% endfor %}</nav>
+  <span class="grow"></span><span class="pill">{{ page.action }}</span>
+</div></header>
+<main class="wide">
+  <section class="hero">
+    <div>
+      <h1>{{ page.headline }}</h1>
+      <p class="quiet">{{ page.lead }}</p>
+      <span class="pill fill">{{ page.primary }}</span>&ensp;<span class="pill">{{ page.secondary }}</span>
+    </div>
+    <div class="scene">{% for name in page.art %}<div>{{ art(name) }}</div>{% endfor %}</div>
+  </section>
+  <section class="card figures">
+    {% for figure in page.figures %}<div><b>{{ figure.value }}</b><span class="quiet">{{ figure.label }}</span></div>{% endfor %}
+  </section>
+  <section class="stories">
+    {% for story in page.stories %}<article class="card"><small>{{ story.kind }}</small><h3>{{ story.title }}</h3><p>{{ story.text }}</p></article>{% endfor %}
+  </section>
+</main>
+{%- elif page.layout == "shop" %}
+{% if page.notice %}<div class="notice">{{ page.notice }}</div>{% endif %}
+<header class="bar"><div class="wide">
+  <span class="brand">{{ mark() }}{{ shop.title }}</span>
+  <span class="search">{{ shop.search }}</span>
+  <span class="quiet">{{ page.region }} · {{ page.currency }}</span>
+  <span>{{ shop.account }}</span><span class="pill">{{ shop.basket }}</span>
+</div></header>
+<nav class="shelves"><div class="wide">{% for item in shop.menu %}<span>{{ item }}</span>{% endfor %}</div></nav>
+<main class="wide">
+  <section class="offer">
+    <div><h1>{{ page.offer }}</h1><p>{{ page.offer_detail }}</p></div>
+    <div class="things">{% for name in ["gauge", "motor", "lamp"] %}{{ art(name) }}{% endfor %}</div>
+  </section>
+  <div class="heading"><h2>{{ shop.heading }}</h2><span class="link">{{ shop.all }}</span></div>
+  <section class="goods">
+    {% for item in shop.products %}
+    <article class="card">
+      <div class="tile" style="color: var(--cat-{{ item.tone }}); background: color-mix(in srgb, var(--cat-{{ item.tone }}) 13%, var(--az-surface-1))">{{ art(item.art) }}</div>
+      <div class="said"><h3>{{ item.name }}</h3><p>{{ item.detail }}</p>
+        <div class="buy"><b>{{ currencies[page.currency] }}{{ item.price[page.currency] }}</b><span class="pill small">{{ shop.add }}</span></div></div>
+    </article>
+    {% endfor %}
+  </section>
+</main>
+{%- else %}
+<header class="bar"><div class="wide">
+  <span class="brand">{{ mark() }}{{ shop.title }}</span><span class="badge">{{ page.badge }}</span>
+  <span class="grow"></span><span class="quiet">{{ page.host }}</span>
+</div></header>
+<main class="wide">
+  <section class="about"><h1>{{ page.title }}</h1><p>{{ page.lead }}</p></section>
+  <section class="board">
+    <div class="card">
+      <div class="top"><h2>{{ page.list }}</h2><span class="quiet">{{ page.summary }}</span></div>
+      {% for row in page.rows %}<div class="row"><span class="dot" style="background: var(--az-{{ row.state }})"></span><b>{{ row.name }}</b><span class="grow"></span><span class="quiet">{{ row.result }}</span></div>{% endfor %}
+    </div>
+    <div class="card">
+      {% for fact in page.facts %}<div class="row"><span class="quiet">{{ fact.name }}</span><span class="grow"></span><b>{{ fact.value }}</b></div>{% endfor %}
+      <span class="pill fill" style="margin-top: 16px; width: 100%; justify-content: center">{{ page.primary }}</span>
+    </div>
+  </section>
+</main>
+{%- endif %}
+<footer><div class="wide">{{ footer }}</div></footer>
+</body>
+</html>

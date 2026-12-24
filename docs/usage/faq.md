@@ -20,9 +20,10 @@ by id. See [snapshots](snapshots.md).
 
 ## The report says "Showing 20 of 300 rows". Where is the rest?
 
-Printed formats stop tables at `[report] max_evidence_rows` and say so; the
-CSV and XLSX exports and the snapshot database hold everything. See
-[reports › honest caps](reports.md#honest-caps).
+Reports stop tables at `[report] max_evidence_rows` and say so. Export with
+`--everything` to print every row; the CSV and Excel exports and the snapshot
+database also hold everything. See
+[reports › include everything](reports.md#include-everything).
 
 ## A finding names a resource that is not in the inventory. Is that a bug?
 
@@ -39,7 +40,7 @@ Azure rewrites some properties on every read. The built-in noise list in
 ## Can I run it against Azure Government or Azure China?
 
 Yes: set `cloud = "usgov"` or `cloud = "china"` in the configuration or a
-tenant profile. See [configuration](configuration.md#sovereign-clouds).
+tenant profile. See [configuration](../reference/configuration-file.md#sovereign-clouds).
 
 ## Where does my client secret go?
 
@@ -50,9 +51,37 @@ environment variable. It is never written to the configuration file by
 
 ## Windows says "Windows protected your PC" when I run the installer
 
-The installer is unsigned unless the release was built with Trusted Signing
-credentials. Verify the checksum or attestation and choose *More info › Run
+SmartScreen builds trust in each new file as people download it, so even a signed
+installer can be flagged for a few days after a release. A release note says if a
+build is unsigned. Verify the checksum or attestation and choose *More info › Run
 anyway*. See [installation](installation.md#windows-smartscreen).
+
+## Do I need a desktop to use it?
+
+No. The command, the [terminal browser](tui.md) and every export work on a server
+or over SSH. Only the desktop window and website screenshots need a graphical
+session.
+
+## Can one installation handle several customers?
+
+Yes. Add a named tenant for each. Their history stays separate in one database, or
+use `--db` to keep a file for each. See [configuration](configuration.md).
+
+## Which AI assistants work with it?
+
+Any that can run a local [MCP](https://modelcontextprotocol.io/) server. See
+[AI assistants](mcp.md) for setup in the common ones, including how to keep
+everything on your own machine with a local model.
+
+## Does azdocs send my data to an AI service?
+
+No. azdocs sends nothing to any AI service. If *you* connect an assistant, what it
+reads goes to whoever runs that assistant's model. See [AI assistants](mcp.md).
+
+## How often should I collect?
+
+As often as you want to see change. Monthly suits reporting; before and after a
+big change suits review. Old snapshots can be [pruned](snapshots.md#deleting-and-pruning).
 
 ## How do I remove everything?
 

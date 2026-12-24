@@ -16,8 +16,8 @@ lists setup and validation commands.
    Add mocked or fixture tests for interpretation and ingestion as appropriate.
 4. A new category becomes an inventory evidence section and an XLSX query sheet.
    Update the [query reference](../reference/queries.md), its counts and source
-   notes. Custom checks use generic assessment guidance unless the shared
-   assessment analysis explicitly supports them.
+   notes. A check without its own entry under `[report.checks]` in the labels gets
+   generic guidance in the Findings report.
 
 ### Add an edge kind
 
@@ -26,29 +26,29 @@ lists setup and validation commands.
 2. Write the extractor in `collect/extractors.rs`; register the resource type
    in `extract()`.
 3. Unit-test with realistic property JSON, including a malformed variant.
-4. The desktop's `kind_class` match (`desktop/src-tauri/src/topology.rs`) is
+4. The `kind_class` match (`src/topology/mod.rs`) is
    exhaustive, so the compiler makes you assign the kind to a filter family
-   (network / structure / data / identity / monitoring); mirror it in
-   `desktop/src/components/topology-fallback.ts` for the browser preview.
+   (network / structure / data / identity / monitoring).
 5. Detail-page "Related" lists and the desktop graphs pick it up
    automatically; the CLI diagram (`diagram/graph.rs::add_resource_edges`)
    draws only its own whitelist — extend that deliberately if the kind should
    appear in printed diagrams.
 
-### Change the desktop relationship renderer
+### Change a desktop map
 
-Read [Desktop map](desktop-relationships.md) before editing the
-layout or Cytoscape component. Keep graph semantics in Rust, deterministic
-placement in `topology-layout.ts`, and pure connector/label decisions in
-`topology-presentation.ts`. A rendered relationship uses two invisible
-boundary-port nodes, while tracing and camera logic continue to use its
-logical source and target ids. Never move relationship text back into
-Cytoscape edge labels.
+Read the [map contract](desktop-relationships.md) first. What a map means stays in
+`src/topology/`; where things go stays in
+`desktop/gpui/src/shell/maps/explore/layout.rs`. Test every geometry change with a
+pure function, then look at the estate, a group and a neighbourhood in both
+themes at the smallest window size.
 
-Add or update pure-function tests for every geometry change, including peer
-ordering at shared endpoints and behaviour after a node crosses its peer.
-Run `pnpm test` and `pnpm run build` in `desktop/`, then review estate, group,
-and neighbourhood scopes at all documented viewport widths in both themes.
+### Add an MCP tool
+
+Put the parameters and description in `cli/src/mcp/mod.rs`, and the work in
+`estate.rs` if it reads or `export.rs` if it writes files. Give a total whenever a
+list is cut, and an error that says what to try next. Mark it `read_only_hint`
+only if it writes nothing. Test it through the real program in `cli/tests/mcp.rs`,
+and add it to the [tool list](../usage/mcp.md#tools).
 
 ### Polish a resource type
 
@@ -82,22 +82,27 @@ golden-test it from the fixture estate. If it is a *styled* format, take
 `&BrandingContext` and read every colour and size from `branding.tokens` —
 never hardcode a palette.
 
-### Change the PDF/DOCX report
+### Change a printed report
 
-Edit chapter composition in `src/report/assessment.rs`: `build` creates the
-main assessment and `reference` creates the optional technical companion.
-`src/report/document.rs` defines their shared `PrintDocument` and block types,
-cover metadata and supporting builders. `src/report/metadata.rs` selects
-reference settings from `data/reference_fields.toml`.
-The Typst and DOCX backends are exhaustive renderers of those blocks and must
-not reconstruct report-specific loops or lookup maps.
+Edit the page in `src/report/compose/`: `infrastructure.rs`, `findings.rs`, `full.rs`,
+and `register.rs` and `evidence.rs` for what `--everything` adds. `slides.rs` is the
+presentation and `dashboard.rs` the first sheet of the workbook. A figure that more than
+one of them shows belongs in `insight.rs` or `risk.rs`, so that they cannot disagree.
+`document.rs` defines the `PrintDocument` and its block types.
 
-Reordering content or adding content made from an existing block changes only
-the shared builder. Adding a genuinely new visual primitive requires a new
-exhaustive block variant plus implementations in both
-`templates/typst/report.typ`/`theme.typ` and `report/docx/sections.rs`/`style.rs`.
-Add a semantic-model test and extend the rendered parity/OOXML tests whenever
-the block stream changes.
+The Typst, Word and PowerPoint backends are exhaustive renderers of those blocks and must
+not reconstruct report-specific loops or lookup maps. A new visual primitive needs a
+block variant plus implementations in `templates/typst/report.typ`/`theme.typ` and
+`report/docx/sections.rs`/`style.rs`. A new kind of chart is a `Chart` form in
+`report/figure`, which all of them then have.
+
+If you change a cover, change `report/preview.rs` too: the desktop draws its pictures of
+the covers there. Look at both, side by side:
+
+```sh
+cargo test --test report_preview -- --ignored --nocapture
+cargo test --test report_covers_test -- --ignored --nocapture
+```
 
 ### Add a document theme
 
@@ -105,16 +110,16 @@ Drop a TOML file into `data/themes/`. Do not add Rust: if a theme needs
 something the schema cannot express, add a new *variant* to one of the layout
 strategy enums in `report/theme/mod.rs` and implement it in every emitter
 (`templates/typst/theme.typ`, `report/docx/style.rs`, `report/site.rs`,
-`templates/html/report.html.j2`). See
+`report/preview.rs`, `templates/html/report.html.j2`). `common::user_themes` in the
+tests covers the variants the built-in theme does not use. See
 [reference/themes.md](../reference/themes.md).
 
 ### Change wording
 
 Edit `data/labels/en.toml`, never a literal: no user-facing string lives in
-Rust, the templates or the desktop TSX. Adding a string is a TOML key plus a
-field on the matching struct in `src/labels/schema.rs`; the desktop reads its
-type from `desktop/src/generated-labels.json`, regenerated by
-`cargo test -p azdocs-desktop`. Report goldens pin the shipped wording, so a
+Rust or the templates. Adding a string is a TOML key plus a
+field on the matching struct in `src/labels/schema.rs`. Command help and the MCP
+tool descriptions are the exceptions. Report goldens pin the shipped wording, so a
 change there is reviewed through the snapshot diff. Note that a local override
 in `<config dir>/azdocs/labels/` is read by the tests too, so it will make
 them drift. See [reference/labels.md](../reference/labels.md).

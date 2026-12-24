@@ -1,6 +1,6 @@
 use super::*;
 use azdocs::{cloud::Cloud, config::TenantProfile};
-use gpui_kit::component::{accordion::Accordion, switch::Switch};
+use gpui_kit::component::{accordion::Accordion, slider::Slider, switch::Switch};
 use serde_json::Value;
 
 const BRAND: &[&str] = &[
@@ -237,11 +237,12 @@ impl Tools {
             .map(|c| c.branding)
             .unwrap_or_else(|_| v.branding.clone());
         self.configured = branding.theme.clone();
-        self.themes = specimen::Specimen::load(&branding);
+        self.themes = covers::styles(&branding);
+        self.draw(cx);
     }
     fn form(&self, keys: &[&'static str], cx: &Context<Self>) -> Div {
         let editor = &words(cx).desktop.settings.editor;
-        v_flex().gap_3().children(keys.iter().map(|&key| {
+        let fields = keys.iter().map(|&key| {
             let plain = key
                 .strip_prefix("tenant_")
                 .filter(|v| *v != "id")
@@ -256,8 +257,10 @@ impl Tools {
                     .unwrap_or(plain),
             };
             let mut row = h_flex()
+                .min_h(px(46.))
+                .py_1p5()
                 .gap_4()
-                .child(div().w(relative(0.35)).child(label.to_owned()));
+                .child(div().w(relative(0.3)).flex_none().child(label.to_owned()));
             if plain == "theme" && !self.themes.is_empty() {
                 let value = self.inputs[key].read(cx).value().to_string();
                 let mut opts = vec![];
@@ -275,7 +278,9 @@ impl Tools {
                     .map(|v| v.0.clone())
                     .unwrap_or(value);
                 row = row.child(picker(
-                    Button::new(key).label(title).disabled(self.running()),
+                    crate::components::plain(key)
+                        .label(title)
+                        .disabled(self.running()),
                     opts,
                     cx.processor(move |s, v, win, cx| {
                         s.inputs[key].update(cx, |input, cx| input.set_value(v, win, cx));
@@ -306,7 +311,9 @@ impl Tools {
                 );
                 let label = names.get(&value).unwrap_or(&inherited).clone();
                 row = row.child(picker(
-                    Button::new(key).label(label).disabled(self.running()),
+                    crate::components::plain(key)
+                        .label(label)
+                        .disabled(self.running()),
                     opts,
                     cx.processor(move |s, v, win, cx| {
                         s.inputs[key].update(cx, |input, cx| input.set_value(v, win, cx));
@@ -325,8 +332,9 @@ impl Tools {
                     ),
                 );
             }
-            row
-        }))
+            row.into_any_element()
+        });
+        rows(fields, (0., 0.), cx)
     }
     fn submit(&mut self, test: bool, win: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.document.clone() else {
@@ -486,7 +494,7 @@ impl Tools {
             .gap_2()
             .when(!opts.is_empty(), |v| {
                 v.child(picker(
-                    Button::new("tenant")
+                    plain("tenant")
                         .tooltip(words(cx).gpui.tenant_menu.clone())
                         .label(title)
                         .disabled(self.running()),
@@ -502,7 +510,7 @@ impl Tools {
                 self.pane == Pane::Connection && self.tenant.is_some(),
                 |v| {
                     v.child(
-                        Button::new("add-tenant")
+                        plain("add-tenant")
                             .disabled(self.running())
                             .label(a["add_tenant"].clone())
                             .on_click(cx.listener(|s, _, win, cx| {
@@ -534,26 +542,33 @@ impl Tools {
             &a["secret_detail"]
         };
         let single = doc.values.tenants.len() + usize::from(self.tenant.is_none()) == 1;
-        let source = h_flex()
-            .gap_4()
-            .child(div().w(relative(0.35)).child(a["secret_source"].clone()))
-            .child(h_flex().gap_1().flex_wrap().children(
-                [("native_store", false), ("environment", true)].map(|(key, env)| {
-                    let active = self.use_environment == env;
-                    choice(key, active, cx)
-                        .toggled(active)
-                        .disabled(self.running())
-                        .label(a[key].clone())
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            if s.use_environment != env {
-                                s.use_environment = env;
-                                s.feedback.clear();
-                                s.removing = false;
-                                cx.notify();
-                            }
-                        }))
-                }),
-            ));
+        let source =
+            h_flex()
+                .min_h(px(46.))
+                .py_1p5()
+                .gap_4()
+                .child(
+                    div()
+                        .w(relative(0.3))
+                        .flex_none()
+                        .child(a["secret_source"].clone()),
+                )
+                .child(segments(cx).children(
+                    [("native_store", false), ("environment", true)].map(|(key, env)| {
+                        let active = self.use_environment == env;
+                        segment(key, active, cx)
+                            .disabled(self.running())
+                            .label(a[key].clone())
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                if s.use_environment != env {
+                                    s.use_environment = env;
+                                    s.feedback.clear();
+                                    s.removing = false;
+                                    cx.notify();
+                                }
+                            }))
+                    }),
+                ));
         v_flex()
             .gap_3()
             .when(
@@ -561,20 +576,29 @@ impl Tools {
                 |v| v.child(self.select_tenant(cx)),
             )
             .when(self.tenant.is_none(), |v| {
-                v.child(caption(&w.gpui.tenant_reference_hint, cx))
+                v.child(note(&w.gpui.tenant_reference_hint, cx))
             })
-            .child(self.form(CONNECTION, cx))
-            .child(self.form(&["tenant_cloud"], cx))
-            .child(source)
-            .child(self.form(
-                if self.use_environment {
-                    &["secret_env"]
-                } else {
-                    &["new_secret"]
-                },
-                cx,
-            ))
-            .child(caption(hint, cx))
+            .child(
+                group(cx).child(rows(
+                    [
+                        self.form(CONNECTION, cx),
+                        self.form(&["tenant_cloud"], cx),
+                        source,
+                        self.form(
+                            if self.use_environment {
+                                &["secret_env"]
+                            } else {
+                                &["new_secret"]
+                            },
+                            cx,
+                        ),
+                    ]
+                    .map(IntoElement::into_any_element),
+                    (0., 0.),
+                    cx,
+                )),
+            )
+            .child(note(hint, cx))
             .when(!single, |v| {
                 v.child(
                     Checkbox::new("default-tenant")
@@ -589,63 +613,61 @@ impl Tools {
                 )
             })
             .child(
-                Accordion::new("profile-overrides")
-                    .bordered(false)
-                    .multiple(true)
-                    .h_auto()
-                    .item(|item| {
-                        item.title(a["collection_audit"].clone())
-                            .open(self.scope_open)
-                            .child(
-                                v_flex()
-                                    .gap_3()
-                                    .child(caption(&a["override_detail"], cx))
-                                    .child(self.form(
-                                        &[
-                                            "tenant_subscriptions",
-                                            "tenant_concurrency",
-                                            "tenant_required_tags",
-                                        ],
-                                        cx,
-                                    ))
-                                    .child(caption(&a["list_hint"], cx)),
-                            )
-                    })
-                    .item(|item| {
-                        item.title(a["report_branding"].clone())
-                            .open(self.branding_open)
-                            .child(
-                                v_flex()
-                                    .gap_3()
-                                    .child(caption(&a["override_detail"], cx))
-                                    .child(self.form(
-                                        &[
-                                            "tenant_company",
-                                            "tenant_title",
-                                            "tenant_theme",
-                                            "tenant_logo",
-                                        ],
-                                        cx,
-                                    )),
-                            )
-                    })
-                    .on_toggle_click(cx.listener(|s, open: &[usize], _, cx| {
-                        s.scope_open = open.contains(&0);
-                        s.branding_open = open.contains(&1);
-                        cx.notify();
-                    })),
+                group(cx).px_1().child(
+                    Accordion::new("profile-overrides")
+                        .bordered(false)
+                        .multiple(true)
+                        .h_auto()
+                        .item(|item| {
+                            item.title(a["collection_audit"].clone())
+                                .open(self.scope_open)
+                                .child(
+                                    v_flex()
+                                        .gap_3()
+                                        .child(note(&a["override_detail"], cx))
+                                        .child(self.form(
+                                            &[
+                                                "tenant_subscriptions",
+                                                "tenant_concurrency",
+                                                "tenant_required_tags",
+                                            ],
+                                            cx,
+                                        ))
+                                        .child(note(&a["list_hint"], cx)),
+                                )
+                        })
+                        .item(|item| {
+                            item.title(a["report_branding"].clone())
+                                .open(self.branding_open)
+                                .child(
+                                    v_flex()
+                                        .gap_3()
+                                        .child(note(&a["override_detail"], cx))
+                                        .child(self.form(
+                                            &[
+                                                "tenant_company",
+                                                "tenant_title",
+                                                "tenant_theme",
+                                                "tenant_logo",
+                                            ],
+                                            cx,
+                                        )),
+                                )
+                        })
+                        .on_toggle_click(cx.listener(|s, open: &[usize], _, cx| {
+                            s.scope_open = open.contains(&0);
+                            s.branding_open = open.contains(&1);
+                            cx.notify();
+                        })),
+                ),
             )
             .when(self.tenant.is_some(), |v| {
                 v.child(
                     h_flex()
                         .gap_2()
-                        .border_t_1()
-                        .border_color(p.line)
-                        .pt_2()
                         .child(
-                            Button::new("remove")
-                                .ghost()
-                                .small()
+                            plain("remove")
+                                .text_color(p.danger_text)
                                 .disabled(self.running())
                                 .label(
                                     a[if self.removing {
@@ -665,21 +687,42 @@ impl Tools {
                                 })),
                         )
                         .when(self.removing, |v| {
-                            v.child(caption(&a["remove_detail"], cx)).child(
-                                Button::new("cancel-removal")
-                                    .small()
-                                    .label(a["cancel"].clone())
-                                    .on_click(cx.listener(|s, _, _, cx| {
+                            v.child(note(&a["remove_detail"], cx).flex_1()).child(
+                                plain("cancel-removal").label(a["cancel"].clone()).on_click(
+                                    cx.listener(|s, _, _, cx| {
                                         s.removing = false;
                                         cx.notify()
-                                    })),
+                                    }),
+                                ),
                             )
                         }),
                 )
             })
     }
 
-    fn collect_ready(&self) -> bool {
+    /// Moves an older configuration's secret to where secrets belong.
+    pub(super) fn migrate(&self, cx: &Context<Self>) -> Button {
+        plain("migrate")
+            .label(words(cx).desktop.settings.editor["migrate"].clone())
+            .on_click(cx.listener(|s, _, win, cx| {
+                let Some(doc) = s.document.clone() else {
+                    return;
+                };
+                s.run(
+                    words(cx).desktop.settings.editor["saving"].clone(),
+                    Job::Save,
+                    win,
+                    cx,
+                    move |w, _, _| {
+                        let (values, secrets) =
+                            doc.migration("default", &w.desktop.settings.editor["tenant"])?;
+                        jobs::save(&doc, values, secrets, true)
+                    },
+                );
+            }))
+    }
+
+    pub(super) fn collect_ready(&self) -> bool {
         self.document
             .as_ref()
             .and_then(|d| d.values.tenants.get(self.tenant.as_ref()?))
@@ -698,15 +741,15 @@ impl Tools {
             .gap_2()
             .px_6()
             .py_3()
-            .border_t_1()
+            .border_t(HAIR)
             .border_color(palette(cx).line);
         footer
             .when(
                 connection && self.tenant.is_some() && !dirty && !can_collect,
-                |v| v.child(caption(&w.gpui.inactive_credential, cx)),
+                |v| v.child(note(&w.gpui.inactive_credential, cx)),
             )
             .when(connection && dirty, |v| {
-                v.child(caption(&w.gpui.access_hint, cx))
+                v.child(note(&w.gpui.access_hint, cx))
             })
             .child(
                 h_flex()
@@ -714,7 +757,7 @@ impl Tools {
                     .flex_wrap()
                     .when(connection, |v| {
                         v.child(
-                            Button::new("test")
+                            plain("test")
                                 .disabled(locked)
                                 .label(a["test"].clone())
                                 .on_click(cx.listener(|s, _, win, cx| s.submit(true, win, cx))),
@@ -730,7 +773,7 @@ impl Tools {
                     })
                     .when(dirty, |v| {
                         v.child(
-                            Button::new("discard")
+                            plain("discard")
                                 .disabled(self.running())
                                 .label(a["discard"].clone())
                                 .on_click(cx.listener(|s, _, win, cx| {
@@ -745,7 +788,11 @@ impl Tools {
                             primary("continue-collection")
                                 .disabled(locked)
                                 .label(w.gpui.collect_next.clone())
-                                .on_click(cx.listener(|s, _, win, cx| s.collection(win, cx))),
+                                .on_click(
+                                    cx.listener(|s, _, win, cx| {
+                                        s.go(Route::Collect, None, win, cx)
+                                    }),
+                                ),
                         )
                     }),
             )
@@ -757,26 +804,34 @@ impl Tools {
         let d = &w.desktop;
         let t = &d.settings;
         let a = &t.editor;
-        let mut side = v_flex().flex_none().w(rems(15.)).bg(p.panel).gap_1().p_3();
+        let mut side = v_flex().flex_none().w(px(224.)).gap_0p5().p_2p5();
         let mut heading = &t.appearance;
         for (pane, name, icon) in [
             (Pane::Appearance, &t.appearance, IconName::Monitor),
             (Pane::Connection, &a["tenants"], IconName::KeyRound),
-            (Pane::Collection, &d.shell.collect, IconName::RefreshCw),
             (Pane::Defaults, &a["defaults"], IconName::Settings),
-            (Pane::Websites, &w.common.websites.title, IconName::Globe),
             (Pane::Shortcuts, &t.shortcuts, IconName::Command),
             (Pane::Diagnostics, &w.gpui.diagnostics, IconName::Database),
+            (Pane::About, &t.about, IconName::Info),
         ] {
             if self.pane == pane {
                 heading = name;
             }
             side = side.child(
-                choice(("pane", pane as usize), self.pane == pane, cx)
+                row(("pane", pane as usize), self.pane == pane, cx)
                     .toggled(self.pane == pane)
                     .w_full()
+                    .px_2()
                     .accessibility_label(name.clone())
-                    .child(navigation_label(icon, name))
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .child(navigation_label(icon, name).flex_1().min_w_0())
+                            .when(
+                                pane == Pane::About && Updates::shared(cx).read(cx).phase.waiting(),
+                                |v| v.child(dot(on_row(self.pane == pane, p.accent, cx))),
+                            ),
+                    )
                     .on_click(cx.listener(move |s, _, win, cx| {
                         if s.pane != pane {
                             s.request(Pending::Pane(pane), win, cx);
@@ -787,17 +842,15 @@ impl Tools {
         side = side.child(
             v_flex()
                 .gap_2()
-                .pt_3()
-                .border_t_1()
-                .border_color(p.line)
+                .px_2()
+                .pt_4()
                 .child(caption(&t.configuration, cx))
                 .child(
-                    Button::new("load-config")
-                        .small()
+                    plain("load-config")
                         .accessibility_label(a["load_config"].clone())
                         .child(navigation_label(IconName::FolderOpen, &a["load_config"]))
                         .disabled(self.running())
-                        .on_click(cx.listener(|s, _, win, cx| s.choose(false, win, cx))),
+                        .on_click(cx.listener(|s, _, win, cx| s.choose(win, cx))),
                 )
                 .when_some(self.document.as_ref(), |v, doc| {
                     let path = doc
@@ -825,40 +878,57 @@ impl Tools {
         let editing = self.pending.is_none()
             && matches!(self.pane, Pane::Connection | Pane::Defaults)
             && self.document.as_ref().is_some_and(|d| !d.has_legacy());
-        let mut body = v_flex().gap_4().p_6().max_w(rems(52.)).child(
-            div()
-                .text_lg()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(heading.clone()),
-        );
+        let mut body = v_flex()
+            .w_full()
+            .max_w(px(700.))
+            .mx_auto()
+            .gap_4()
+            .px_6()
+            .py_5()
+            .child(
+                div()
+                    .text_size(rems(20. / 15.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(heading.clone()),
+            );
         if self.pane == Pane::Defaults
             && self.estate.path.is_some()
             && let Some(keys) = &self.estate.required
         {
             let g = &d.governance;
-            body = body
-                .child(caption(&g.required, cx))
-                .child(if keys.is_empty() {
-                    g.not_enforced.clone()
-                } else {
-                    azdocs::labels::fill(&g.required_tags_from, &[("tags", &keys.join(", "))])
-                });
+            let required = if keys.is_empty() {
+                g.not_enforced.clone()
+            } else {
+                azdocs::labels::fill(&g.required_tags_from, &[("tags", &keys.join(", "))])
+            };
+            body = body.child(titled(
+                &g.required,
+                None,
+                group(cx).py_2p5().child(required),
+                cx,
+            ));
         }
         if self.pane == Pane::Appearance {
             let notify = self.activity.read(cx).notify;
             let current = self.owner.upgrade().map(|o| o.read(cx).appearance);
-            body = body
-                .child(caption(&t.theme, cx))
-                .child(h_flex().gap_3().children(
+            let line =
+                |content: AnyElement| h_flex().min_h(px(44.)).child(content).into_any_element();
+            let theme = h_flex()
+                .min_h(px(46.))
+                .gap_4()
+                .child(div().flex_1().child(t.theme.clone()))
+                .child(segments(cx).children(
                     [Appearance::System, Appearance::Light, Appearance::Dark].map(|mode| {
                         let owner = self.owner.clone();
-                        choice(mode.key(), current == Some(mode), cx)
-                            .toggled(current == Some(mode))
-                            .icon(Icon::new(match mode {
-                                Appearance::System => IconName::Monitor,
-                                Appearance::Light => IconName::Sun,
-                                Appearance::Dark => IconName::Moon,
-                            }))
+                        segment(mode.key(), current == Some(mode), cx)
+                            .icon(
+                                Icon::new(match mode {
+                                    Appearance::System => IconName::Monitor,
+                                    Appearance::Light => IconName::Sun,
+                                    Appearance::Dark => IconName::Moon,
+                                })
+                                .small(),
+                            )
                             .label(t.theme_options[mode.key()].clone())
                             .on_click(cx.listener(move |_, _, win, cx| {
                                 let _ = owner.update(cx, |s, cx| s.appearance(mode, win, cx));
@@ -866,31 +936,63 @@ impl Tools {
                             }))
                     }),
                 ))
-                .child(
-                    Switch::new("motion")
-                        .checked(cx.reduce_motion())
-                        .label(w.gpui.reduce_motion.clone())
-                        .on_change(cx.listener(|_, checked, _, cx| {
-                            cx.set_reduce_motion(*checked);
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    Switch::new("job-notify")
-                        .checked(notify)
-                        .label(w.gpui.job_notify.clone())
-                        .on_change(cx.listener(|s, _, _, cx| {
-                            s.activity
-                                .update(cx, |bar, cx| bar.toggle_notifications(cx));
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(p.secondary)
-                        .child(w.gpui.job_notify_hint.clone()),
-                );
+                .into_any_element();
+            let motion = line(
+                Switch::new("motion")
+                    .checked(cx.reduce_motion())
+                    .label(w.gpui.reduce_motion.clone())
+                    .on_change(cx.listener(|_, checked, _, cx| {
+                        cx.set_reduce_motion(*checked);
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+            );
+            let alerts = line(
+                Switch::new("job-notify")
+                    .checked(notify)
+                    .label(w.gpui.job_notify.clone())
+                    .on_change(cx.listener(|s, _, _, cx| {
+                        s.activity
+                            .update(cx, |bar, cx| bar.toggle_notifications(cx));
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+            );
+            // Elsewhere the sidebar is solid, and there is nothing to set.
+            let see_through = crate::theme::material() != WindowBackgroundAppearance::Opaque;
+            let glass = h_flex()
+                .min_h(px(46.))
+                .gap_4()
+                .child(div().flex_1().child(w.gpui.glass_opacity.clone()))
+                .when(GlassOpacity::get(cx).0.is_some(), |v| {
+                    v.child(
+                        plain("glass-reset")
+                            .small()
+                            .label(w.gpui.glass_opacity_reset.clone())
+                            .on_click(|_, _, cx| {
+                                cx.set_global(GlassOpacity::default());
+                                Shell::remember_glass(cx);
+                            }),
+                    )
+                })
+                .child(div().w(px(180.)).child(
+                    Slider::new(&self.glass).accessibility_label(w.gpui.glass_opacity.clone()),
+                ))
+                .child(div().w(px(40.)).text_right().text_color(p.secondary).child(
+                    azdocs::labels::fill(&w.gpui.percent, &[("value", &GlassOpacity::percent(cx))]),
+                ))
+                .into_any_element();
+            body = body
+                .child(group(cx).child(rows(
+                    [theme].into_iter().chain(see_through.then_some(glass)),
+                    (0., 0.),
+                    cx,
+                )))
+                .when(see_through, |v| {
+                    v.child(note(&w.gpui.glass_opacity_hint, cx))
+                })
+                .child(group(cx).child(rows([motion, alerts], (0., 0.), cx)))
+                .child(note(&w.gpui.job_notify_hint, cx));
         } else if self.pane == Pane::Diagnostics {
             body = body
                 .map(|v| {
@@ -900,14 +1002,14 @@ impl Tools {
                             .gap_2()
                             .flex_wrap()
                             .child(
-                                Button::new("frame-stats")
+                                plain("frame-stats")
                                     .label(w.gpui.frame_stats.clone())
                                     .on_click(|_, win, cx| {
                                         win.dispatch_action(Box::new(CycleStats), cx)
                                     }),
                             )
                             .child(
-                                Button::new("reset-stats")
+                                plain("reset-stats")
                                     .label(w.gpui.reset_frame_stats.clone())
                                     .on_click(|_, win, cx| {
                                         win.dispatch_action(Box::new(ResetStats), cx)
@@ -918,7 +1020,7 @@ impl Tools {
                 })
                 .when(!self.activity.read(cx).empty(), |v| {
                     v.child(
-                        Button::new("show-jobs")
+                        plain("show-jobs")
                             .self_start()
                             .label(w.gpui.job_details.clone())
                             .on_click(cx.listener(|s, _, _, cx| {
@@ -926,39 +1028,42 @@ impl Tools {
                             })),
                     )
                 })
-                .child(field(
-                    &a["config_file"],
-                    &self
-                        .document
-                        .as_ref()
-                        .and_then(|doc| doc.source.clone())
-                        .unwrap_or_else(azdocs::config::default_config_path)
-                        .display()
-                        .to_string(),
-                    cx,
-                ))
                 .child(
-                    caption(&t.store, cx)
-                        .border_t_1()
-                        .border_color(p.line)
-                        .pt_4(),
+                    group(cx).py_2p5().child(field(
+                        &a["config_file"],
+                        &self
+                            .document
+                            .as_ref()
+                            .and_then(|doc| doc.source.clone())
+                            .unwrap_or_else(azdocs::config::default_config_path)
+                            .display()
+                            .to_string(),
+                        cx,
+                    )),
                 )
-                .child(self.estate.path.as_ref().map_or_else(
-                    || d.shell.preview_badge.clone(),
-                    |v| v.display().to_string(),
+                .child(titled(
+                    &t.store,
+                    None,
+                    group(cx)
+                        .py_2p5()
+                        .child(self.estate.path.as_ref().map_or_else(
+                            || d.shell.preview_badge.clone(),
+                            |v| v.display().to_string(),
+                        )),
+                    cx,
                 ))
                 .child(
                     h_flex()
                         .gap_2()
                         .flex_wrap()
                         .child(
-                            Button::new("open-store")
+                            plain("open-store")
                                 .self_start()
                                 .label(t.open_another.clone())
                                 .on_click(|_, win, cx| win.dispatch_action(Box::new(OpenData), cx)),
                         )
                         .child(
-                            Button::new("diagnostics")
+                            plain("diagnostics")
                                 .self_start()
                                 .label(a["export"].clone())
                                 .disabled(self.document.is_none() || self.running())
@@ -966,184 +1071,146 @@ impl Tools {
                         ),
                 );
         } else if self.pane == Pane::Shortcuts {
-            body = body.child(
-                v_flex()
-                    .gap_2()
-                    .child(caption(&w.gpui.operations, cx))
-                    .children(
-                        [
-                            (
-                                &w.desktop.nav.switch_workspace,
-                                &SwitchWorkspace as &dyn Action,
-                            ),
-                            (&w.gpui.snapshot_search, &SearchResources),
-                            (&d.shell.open_data, &OpenData),
-                            (&w.gpui.back, &GoBack),
-                            (&w.gpui.forward, &GoForward),
-                            (&w.gpui.new_window, &NewWindow),
-                            (&w.gpui.close_window, &CloseWindow),
-                        ]
-                        .map(|(name, action)| pair(name, win.keystroke_text_for(action, cx), cx)),
-                    )
-                    .child(caption(&w.gpui.workspace_menu, cx).mt_3())
-                    .children(ROUTES.map(|r| pair(r.item(cx).0, r.shortcut(win, cx), cx))),
-            );
-        } else if self.pane == Pane::Websites {
-            body = body.child(self.websites(cx));
+            let keys = |name: &str, keys: String| {
+                h_flex()
+                    .min_h(px(36.))
+                    .child(div().flex_1().child(name.to_owned()))
+                    .child(div().text_color(p.secondary).child(keys))
+                    .into_any_element()
+            };
+            let operations = [
+                (&w.gpui.find_anything, &SearchResources as &dyn Action),
+                (&w.gpui.next_view, &NextView),
+                (&w.gpui.previous_view, &PreviousView),
+                (&d.shell.open_data, &OpenData),
+                (&w.gpui.back, &GoBack),
+                (&w.gpui.forward, &GoForward),
+                (&w.gpui.new_window, &NewWindow),
+                (&w.gpui.close_window, &CloseWindow),
+            ]
+            .map(|(name, action)| keys(name, win.keystroke_text_for(action, cx)));
+            let topology = &d.topology;
+            let map = [
+                (&w.gpui.show_map, "M"),
+                (&topology.tools.focus_mode, "F"),
+                (&topology.graph.open_record, "↩"),
+                (&w.gpui.estate_focus, "R"),
+                (&w.gpui.fit_canvas, "0"),
+            ]
+            .map(|(name, key)| keys(name, key.to_owned()));
+            let places = Place::ALL.map(|v| keys(v.item(cx).0, v.shortcut(win, cx).to_string()));
+            body = body
+                .child(titled(
+                    &w.gpui.operations,
+                    None,
+                    group(cx).child(rows(operations, (0., 0.), cx)),
+                    cx,
+                ))
+                .child(titled(
+                    &w.gpui.estate_split,
+                    None,
+                    group(cx).child(rows(map, (0., 0.), cx)),
+                    cx,
+                ))
+                .child(titled(
+                    &w.gpui.places,
+                    None,
+                    group(cx).child(rows(places, (0., 0.), cx)),
+                    cx,
+                ));
+        } else if self.pane == Pane::About {
+            body = body.child(self.about(cx));
         } else if let Some(doc) = &self.document {
             if doc.has_legacy() {
-                body = body.child(a["legacy_detail"].clone()).child(
-                    Button::new("migrate")
-                        .label(a["migrate"].clone())
-                        .on_click(cx.listener(|s, _, win, cx| {
-                            let Some(doc) = s.document.clone() else {
-                                return;
-                            };
-                            s.run(
-                                words(cx).desktop.settings.editor["saving"].clone(),
-                                Job::Save,
-                                win,
-                                cx,
-                                move |w, _, _| {
-                                    let (values, secrets) = doc.migration(
-                                        "default",
-                                        &w.desktop.settings.editor["tenant"],
-                                    )?;
-                                    jobs::save(&doc, values, secrets, true)
-                                },
-                            );
-                        })),
-                );
-            } else if self.pane == Pane::Collection && !self.collect_ready() {
                 body = body
-                    .child(if self.tenant.is_some() {
-                        w.gpui.inactive_credential.clone()
-                    } else {
-                        w.gpui.collection_setup.clone()
-                    })
-                    .when(!doc.values.tenants.is_empty(), |v| {
-                        v.child(self.select_tenant(cx))
-                    })
-                    .child(
-                        primary("setup-tenant")
-                            .self_start()
-                            .label(a["setup"].clone())
-                            .on_click(cx.listener(|s, _, win, cx| {
-                                s.request(Pending::Pane(Pane::Connection), win, cx)
-                            })),
-                    );
-            } else if self.pane == Pane::Collection {
-                body = body
-                    .child(self.select_tenant(cx))
-                    .child(caption(&w.gpui.collect_detail, cx));
-                if let Ok(config) = doc.resolve(self.tenant.as_deref()) {
-                    let scope = if config.collect.subscriptions.is_empty() {
-                        d.inventory.all_visible.clone()
-                    } else {
-                        config.collect.subscriptions.join(", ")
-                    };
-                    body = body.child(field(&a["scope"], &scope, cx)).child(field(
-                        &t.database,
-                        &config.storage.db_path.display().to_string(),
-                        cx,
-                    ));
-                }
-                body = body
-                    .child(
-                        Checkbox::new("auto-capture")
-                            .checked(self.auto_capture)
-                            .disabled(self.running())
-                            .label(w.gpui.capture_after.clone())
-                            .on_change(cx.listener(|s, checked, _, cx| {
-                                s.auto_capture = *checked;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        primary("start-collection")
-                            .self_start()
-                            .disabled(self.running() || self.tenant.is_none())
-                            .label(d.shell.collect.clone())
-                            .on_click(cx.listener(|s, _, win, cx| {
-                                let Some(doc) = s.document.clone() else {
-                                    return;
-                                };
-                                let tenant = s.tenant.clone();
-                                let auto = s.auto_capture;
-                                s.run(
-                                    words(cx).desktop.shell.preparing_collection.clone(),
-                                    Job::Collection,
-                                    win,
-                                    cx,
-                                    move |w, cancel, progress| {
-                                        jobs::collect(
-                                            doc.resolve(tenant.as_deref())?,
-                                            &w,
-                                            cancel,
-                                            &progress,
-                                            auto,
-                                        )
-                                    },
-                                );
-                            })),
-                    );
+                    .child(a["legacy_detail"].clone())
+                    .child(self.migrate(cx).self_start());
             } else if self.pane == Pane::Connection {
                 body = body.child(self.connection(doc, cx));
             } else {
                 body = body
-                    .child(caption(&a["database"], cx))
-                    .child(self.form(&["db_path", "cloud"], cx))
-                    .child(caption(&a["collection_audit"], cx))
-                    .child(self.form(AUDIT, cx))
-                    .child(caption(&a["list_hint"], cx))
-                    .child(caption(&a["branding"], cx))
-                    .child(self.form(&["company", "title", "subtitle", "theme", "logo"], cx))
+                    .child(titled(
+                        &a["database"],
+                        None,
+                        group(cx).child(self.form(&["db_path", "cloud"], cx)),
+                        cx,
+                    ))
                     .child(
-                        Accordion::new("advanced-settings")
-                            .bordered(false)
-                            .h_auto()
-                            .item(|item| {
-                                item.title(a["advanced"].clone())
-                                    .open(self.advanced_open)
-                                    .child(self.form(
-                                        &[
-                                            "primary_color",
-                                            "accent_color",
-                                            "page_size",
-                                            "margin",
-                                            "footer",
-                                            "labels",
-                                            "font_family",
-                                            "mono_family",
-                                            "font_dir",
-                                        ],
-                                        cx,
-                                    ))
-                            })
-                            .on_toggle_click(cx.listener(|s, open: &[usize], _, cx| {
-                                s.advanced_open = !open.is_empty();
-                                cx.notify()
-                            })),
+                        titled(
+                            &a["collection_audit"],
+                            None,
+                            group(cx).child(self.form(AUDIT, cx)),
+                            cx,
+                        )
+                        .child(note(&a["list_hint"], cx)),
+                    )
+                    .child(titled(
+                        &a["branding"],
+                        None,
+                        group(cx).child(
+                            self.form(&["company", "title", "subtitle", "theme", "logo"], cx),
+                        ),
+                        cx,
+                    ))
+                    .child(
+                        group(cx).px_1().child(
+                            Accordion::new("advanced-settings")
+                                .bordered(false)
+                                .h_auto()
+                                .item(|item| {
+                                    item.title(a["advanced"].clone())
+                                        .open(self.advanced_open)
+                                        .child(self.form(
+                                            &[
+                                                "primary_color",
+                                                "accent_color",
+                                                "page_size",
+                                                "margin",
+                                                "footer",
+                                                "labels",
+                                                "font_family",
+                                                "mono_family",
+                                                "font_dir",
+                                            ],
+                                            cx,
+                                        ))
+                                })
+                                .on_toggle_click(cx.listener(|s, open: &[usize], _, cx| {
+                                    s.advanced_open = !open.is_empty();
+                                    cx.notify()
+                                })),
+                        ),
                     );
             }
         }
         if self.pending.is_some() {
             body = v_flex()
+                .w_full()
+                .max_w(px(700.))
+                .mx_auto()
                 .gap_3()
-                .p_6()
-                .child(caption(&a["leave_title"], cx))
+                .px_6()
+                .py_5()
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(a["leave_title"].clone()),
+                )
                 .child(a["leave_detail"].clone())
                 .child(
                     h_flex()
                         .gap_2()
                         .child(primary("keep-editing").label(a["stay"].clone()).on_click(
-                            cx.listener(|s, _, _, cx| {
+                            cx.listener(|s, _, win, cx| {
                                 s.pending = None;
+                                if s.route != Route::Settings {
+                                    s.go(Route::Settings, None, win, cx);
+                                }
                                 cx.notify();
                             }),
                         ))
                         .child(
-                            Button::new("discard-and-switch")
+                            plain("discard-and-switch")
                                 .label(a["discard"].clone())
                                 .on_click(cx.listener(|s, _, win, cx| {
                                     if let Some(pending) = s.pending.take() {
@@ -1156,29 +1223,31 @@ impl Tools {
         }
         h_flex()
             .items_stretch()
-            .bg(p.panel)
+            .bg(p.canvas)
             .min_h_0()
             .flex_1()
-            .child(
-                div()
-                    .id("preferences-list")
-                    .w(rems(15.))
-                    .overflow_y_scrollbar()
-                    .flex_none()
-                    .child(side),
-            )
+            .when(self.route == Route::Settings, |v| {
+                v.child(
+                    div()
+                        .id("preferences-list")
+                        .w(px(224.))
+                        .bg(p.sheet)
+                        .overflow_y_scrollbar()
+                        .flex_none()
+                        .child(side),
+                )
+            })
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
-                    .border_l_1()
+                    .border_l(HAIR)
                     .border_color(p.line)
                     .child(
                         div()
                             .id(("settings", self.pane as usize))
                             .flex_1()
-                            .bg(p.panel)
                             .overflow_y_scrollbar()
                             .child(body),
                     )
@@ -1231,15 +1300,32 @@ mod profile_tests {
         assert!(!tools.read(cx).use_environment);
         assert!(win.try_find("continue-collection").is_none());
         assert!(win.find("save").bounds().right()<=px(960.));
-        win.click("discard",cx);
-        win.render_frame(cx);
-        assert!(tools.read(cx).use_environment);
-        assert!(!tools.read(cx).dirty(cx));
-        win.click("continue-collection",cx);
-        win.render_frame(cx);
-        assert!(tools.read(cx).pane==Pane::Collection);
-        assert!(!tools.read(cx).auto_capture);
-        assert!(!tools.read(cx).running());
+        crate::shell::tests::go(&shell, Route::Collect, win, cx);
+        assert!(tools.read(cx).pane==Pane::Connection);
+        win.click("keep-editing",cx);
     }).unwrap();
+        cx.run_until_parked();
+        cx.update_window(window, |_, win, cx| {
+            let tools = shell.read(cx).workspace.as_ref().unwrap().tools.clone();
+            win.render_frame(cx);
+            assert_eq!(shell.read(cx).route, Route::Settings);
+            assert!(tools.read(cx).dirty(cx));
+            win.click("discard", cx);
+            win.render_frame(cx);
+            assert!(tools.read(cx).use_environment);
+            assert!(!tools.read(cx).dirty(cx));
+            win.click("continue-collection", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(window, |_, win, cx| {
+            let tools = shell.read(cx).workspace.as_ref().unwrap().tools.clone();
+            win.render_frame(cx);
+            assert_eq!(shell.read(cx).route, Route::Collect);
+            assert!(tools.read(cx).pane == Pane::Collection);
+            assert!(!tools.read(cx).auto_capture);
+            assert!(!tools.read(cx).running());
+        })
+        .unwrap();
     }
 }

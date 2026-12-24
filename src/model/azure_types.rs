@@ -92,6 +92,91 @@ pub fn is_child_type(azure_type: &str) -> bool {
     azure_type.matches('/').count() > 1
 }
 
+/// The broad kind of service a resource type belongs to, for composition
+/// charts. Listed in the one order every chart and legend keeps, so a colour
+/// never moves with the data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Family {
+    Compute,
+    Network,
+    Data,
+    Identity,
+    Integration,
+    Monitoring,
+    Other,
+}
+
+impl Family {
+    pub const ALL: [Self; 7] = [
+        Self::Compute,
+        Self::Network,
+        Self::Data,
+        Self::Identity,
+        Self::Integration,
+        Self::Monitoring,
+        Self::Other,
+    ];
+
+    /// By resource provider, so a type Azure adds tomorrow lands with its
+    /// siblings. `azure_type` is lowercase, as the store holds it.
+    pub fn of(azure_type: &str) -> Self {
+        let provider = azure_type.split('/').next().unwrap_or_default();
+        match provider.strip_prefix("microsoft.").unwrap_or(provider) {
+            "compute"
+            | "web"
+            | "containerservice"
+            | "app"
+            | "containerregistry"
+            | "containerinstance"
+            | "desktopvirtualization"
+            | "hybridcompute"
+            | "batch"
+            | "servicefabric"
+            | "avs" => Self::Compute,
+            "network" | "cdn" => Self::Network,
+            "storage" | "sql" | "sqlvirtualmachine" | "documentdb" | "cache" | "netapp"
+            | "elasticsan" | "storagesync" => Self::Data,
+            other if other.starts_with("dbfor") => Self::Data,
+            "keyvault" | "managedidentity" | "aad" | "security" => Self::Identity,
+            "logic"
+            | "synapse"
+            | "datafactory"
+            | "cognitiveservices"
+            | "search"
+            | "eventgrid"
+            | "eventhub"
+            | "servicebus"
+            | "relay"
+            | "apimanagement"
+            | "botservice"
+            | "fabric"
+            | "powerbidedicated"
+            | "databricks"
+            | "machinelearningservices"
+            | "kusto"
+            | "streamanalytics"
+            | "purview"
+            | "signalrservice"
+            | "appconfiguration" => Self::Integration,
+            "insights"
+            | "operationalinsights"
+            | "operationsmanagement"
+            | "monitor"
+            | "recoveryservices"
+            | "dataprotection"
+            | "portal"
+            | "alertsmanagement"
+            | "automation"
+            | "dashboard" => Self::Monitoring,
+            _ => Self::Other,
+        }
+    }
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// Display name for a (lowercased) Azure resource type. Types without a
 /// mapping fall back to the last path segment of the type string.
 pub fn display_name(azure_type: &str) -> &str {
@@ -110,6 +195,29 @@ pub fn display_name(azure_type: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unit_family_groups_types_by_provider_and_keeps_strangers_apart() {
+        for (azure_type, family) in [
+            ("microsoft.compute/virtualmachines", Family::Compute),
+            ("microsoft.dbforpostgresql/flexibleservers", Family::Data),
+            ("microsoft.fabric/capacities", Family::Integration),
+            (
+                "microsoft.operationsmanagement/solutions",
+                Family::Monitoring,
+            ),
+            ("contoso.widgets/things", Family::Other),
+        ] {
+            assert_eq!(Family::of(azure_type), family, "{azure_type}");
+        }
+    }
+
+    #[test]
+    fn unit_family_index_follows_the_listed_order() {
+        for (index, family) in Family::ALL.into_iter().enumerate() {
+            assert_eq!(family.index(), index);
+        }
+    }
 
     #[test]
     fn unit_parses_embedded_display_names_when_loading_builtins() {

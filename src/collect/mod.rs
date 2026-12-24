@@ -13,6 +13,7 @@ use tokio::task::JoinSet;
 
 use crate::arg::ArgClient;
 use crate::auth::TokenProvider;
+use crate::config::AuditConfig;
 use crate::model::{QueryRun, SnapshotStatus};
 use crate::querypack::{QueryDef, QueryKind};
 use crate::store::Store;
@@ -155,8 +156,10 @@ pub async fn run_with_progress<P: TokenProvider + 'static>(
         latest_query: None,
     });
     let mut completed = 0;
-    let mut queries_failed = 0;
-    let mut inventory_incomplete = false;
+    let mut outcome = Outcome {
+        total,
+        ..Outcome::default()
+    };
     let mut rows_ingested: u64 = 0;
     let mut heartbeat = tokio::time::interval(HEARTBEAT_INTERVAL);
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -180,10 +183,10 @@ pub async fn run_with_progress<P: TokenProvider + 'static>(
             Ok(data) => {
                 let count = data.rows.len() as u64;
                 match ingest::ingest(store, &snapshot.id, &def, &data.rows) {
-                    Ok(outcome) => {
-                        inventory_incomplete |=
-                            def.kind == QueryKind::Inventory && outcome.rows_dropped > 0;
-                        rows_ingested += count - outcome.rows_dropped;
+                    Ok(stored) => {
+                        outcome.inventory_incomplete |=
+                            def.kind == QueryKind::Inventory && stored.rows_dropped > 0;
+                        rows_ingested += count - stored.rows_dropped;
                         progress.set_message(format!("{} ({count} rows)", def.name));
                         QueryRun {
                             provenance: None,
@@ -192,25 +195,25 @@ pub async fn run_with_progress<P: TokenProvider + 'static>(
                             row_count: Some(count),
                             duration_ms: Some(duration_ms),
                             error: None,
-                            rows_dropped: Some(outcome.rows_dropped),
+                            rows_dropped: Some(stored.rows_dropped),
                         }
                     }
                     Err(err) => {
-                        queries_failed += 1;
+                        outcome.failed += 1;
                         tracing::error!(query = %def.name, %err, "ingest failed");
                         query_failure(&def, duration_ms, err.to_string())
                     }
                 }
             }
             Err(err) => {
-                queries_failed += 1;
+                outcome.failed += 1;
                 tracing::error!(query = %def.name, %err, "query failed");
                 progress.set_message(format!("{} FAILED", def.name));
                 query_failure(&def, duration_ms, err)
             }
         };
         if run_record.error.is_some() && def.kind == QueryKind::Inventory {
-            inventory_incomplete = true;
+            outcome.inventory_incomplete = true;
         }
         // Record even failed queries: absence of rows does not erase what was attempted.
         run_record.provenance = Some(def.provenance(&subscriptions));
@@ -221,7 +224,7 @@ pub async fn run_with_progress<P: TokenProvider + 'static>(
             completed,
             total,
             rows: rows_ingested,
-            failed: queries_failed,
+            failed: outcome.failed,
             latest_query: Some(def.description.clone()),
         });
         cancelled = cancel.is_cancelled();
@@ -239,48 +242,66 @@ pub async fn run_with_progress<P: TokenProvider + 'static>(
             snapshot_id: snapshot.id,
             status: SnapshotStatus::Cancelled,
             queries_run: completed,
-            queries_failed,
+            queries_failed: outcome.failed,
             rows_ingested,
         });
     }
 
-    // Post-pass over stored resources: derive relationship edges and run the
-    // config-driven audits.
-    let resources = store.resources(&snapshot.id)?;
+    let status = settle(store, &snapshot.id, &audit_config, &outcome)?;
+
+    Ok(CollectSummary {
+        snapshot_id: snapshot.id,
+        status,
+        queries_run: total,
+        queries_failed: outcome.failed,
+        rows_ingested,
+    })
+}
+
+/// How a run's queries went, which decides the status its snapshot ends with.
+#[derive(Debug, Default)]
+pub(crate) struct Outcome {
+    pub total: usize,
+    pub failed: usize,
+    pub inventory_incomplete: bool,
+}
+
+/// The post-pass over stored resources: derive relationship edges, run the
+/// config-driven audits, and close the snapshot.
+pub(crate) fn settle(
+    store: &Store,
+    snapshot_id: &str,
+    audit_config: &AuditConfig,
+    outcome: &Outcome,
+) -> Result<SnapshotStatus, crate::error::StoreError> {
+    let resources = store.resources(snapshot_id)?;
     let mut edges = extractors::extract_all(&resources);
-    edges.extend(extractors::evidence_edges(store, &snapshot.id)?);
-    store.insert_edges(&snapshot.id, &edges)?;
+    edges.extend(extractors::evidence_edges(store, snapshot_id)?);
+    store.insert_edges(snapshot_id, &edges)?;
     let tag_findings = audit::required_tag_findings(
-        &audit_config,
+        audit_config,
         &resources,
-        &store.resource_groups(&snapshot.id)?,
-        &store.subscriptions(&snapshot.id)?,
+        &store.resource_groups(snapshot_id)?,
+        &store.subscriptions(snapshot_id)?,
     );
-    store.insert_findings(&snapshot.id, &tag_findings)?;
+    store.insert_findings(snapshot_id, &tag_findings)?;
     tracing::info!(
         edges = edges.len(),
         tag_findings = tag_findings.len(),
         "post-pass complete"
     );
 
-    let status = if total > 0 && queries_failed == total {
+    let status = if outcome.total > 0 && outcome.failed == outcome.total {
         SnapshotStatus::Failed
-    } else if inventory_incomplete {
+    } else if outcome.inventory_incomplete {
         SnapshotStatus::Partial
-    } else if queries_failed > 0 {
+    } else if outcome.failed > 0 {
         SnapshotStatus::Warnings
     } else {
         SnapshotStatus::Complete
     };
-    store.set_snapshot_status(&snapshot.id, status)?;
-
-    Ok(CollectSummary {
-        snapshot_id: snapshot.id,
-        status,
-        queries_run: total,
-        queries_failed,
-        rows_ingested,
-    })
+    store.set_snapshot_status(snapshot_id, status)?;
+    Ok(status)
 }
 
 struct QueryPageData {

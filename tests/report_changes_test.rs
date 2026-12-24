@@ -7,7 +7,7 @@ use std::io::Read;
 
 use azdocs::model::{Finding, Severity};
 use azdocs::report::branding::BrandingContext;
-use azdocs::report::{ReportContext, csv, docx, html, markdown, xlsx};
+use azdocs::report::{ReportContext, ReportDepth, ReportKind, csv, docx, html, markdown, xlsx};
 use azdocs::store::Store;
 
 fn archive_entry(bytes: &[u8], name: &str) -> String {
@@ -97,10 +97,18 @@ fn unit_every_format_renders_the_changes_chapter() {
         );
     }
 
-    let bytes = docx::render(&report, &branding, &[]).unwrap();
+    let bytes = docx::render(
+        &report,
+        ReportKind::Full,
+        ReportDepth::Overview,
+        &branding,
+        &[],
+    )
+    .unwrap();
     let document = archive_entry(&bytes, "word/document.xml");
-    assert!(document.contains(words.chapter.as_str()));
-    assert!(document.contains(words.new_findings.as_str()));
+    let words = &branding.labels.report;
+    assert!(document.contains(words.infrastructure.changes.as_str()));
+    assert!(document.contains(words.risk.changes.as_str()));
 }
 
 #[test]

@@ -4,9 +4,11 @@ use std::collections::HashSet;
 
 use azdocs::diagram::graph::NamedGraph;
 use azdocs::diagram::page::DiagramDetail;
+use azdocs::diagram::workbook::Workbook;
 use azdocs::diagram::{DiagramScope, EstateGraph, drawio, mermaid, png, svg};
 use azdocs::error::StoreError;
 use azdocs::labels::{DiagramLabels, Labels};
+use azdocs::report::theme::ThemeTokens;
 use azdocs::store::Store;
 use quick_xml::events::Event;
 
@@ -31,26 +33,26 @@ fn svg_insta_settings() -> insta::Settings {
     settings
 }
 
-/// Same sheet assembly as `azdocs diagram --type workbook`.
 fn workbook_xml(store: &Store, id: &str) -> String {
-    let scope = DiagramScope::default();
-    let network = EstateGraph::network(store, id, &scope, &labels()).unwrap();
-    let peerings = EstateGraph::peerings(store, id, &scope, &labels()).unwrap();
-    let vnets = EstateGraph::per_vnet(store, id, &scope, &labels()).unwrap();
-    let groups =
-        EstateGraph::per_resource_group(store, id, &scope, DiagramDetail::Full, &labels()).unwrap();
-    let words = labels();
-    let mut sheets: Vec<(&str, &EstateGraph)> = vec![
-        (words.workbook.network_topology.as_str(), &network),
-        (words.workbook.vnet_peerings.as_str(), &peerings),
-    ];
-    for named in &vnets {
-        sheets.push((named.sheet_name.as_str(), &named.graph));
-    }
-    for named in &groups {
-        sheets.push((named.sheet_name.as_str(), &named.graph));
-    }
-    drawio::render_workbook_for(&sheets, DiagramDetail::Full, &labels())
+    let (labels, tokens) = (Labels::default(), ThemeTokens::default());
+    Workbook::build(store, id, &DiagramScope::default(), &labels, &tokens)
+        .unwrap()
+        .render()
+}
+
+/// draw.io files embed SVGs without the usual `;base64`.
+fn drawio_insta_settings() -> insta::Settings {
+    let mut settings = insta::Settings::clone_current();
+    settings.add_filter(
+        r"data:image/svg\+xml,[A-Za-z0-9+/=]+",
+        "data:image/svg+xml,[image]",
+    );
+    // The seeded snapshot is taken as the test runs.
+    settings.add_filter(
+        r"Snapshot \d+ \w+ \d{4}, \d{2}:\d{2} UTC",
+        "Snapshot [time]",
+    );
+    settings
 }
 
 #[test]
@@ -98,10 +100,12 @@ fn drawio_outputs_match_golden_files() {
             EstateGraph::network(&store, &id, &scope, &labels()).unwrap(),
         ),
     ] {
-        insta::assert_snapshot!(
-            format!("drawio_{name}"),
-            drawio::render_for(&graph, DiagramDetail::Full, &labels())
-        );
+        drawio_insta_settings().bind(|| {
+            insta::assert_snapshot!(
+                format!("drawio_{name}"),
+                drawio::render_for(&graph, DiagramDetail::Full, &labels())
+            );
+        });
     }
 }
 
@@ -112,7 +116,9 @@ fn assert_unique_resolving_ids(xml: &str) {
     loop {
         match reader.read_event().expect("well-formed XML") {
             Event::Eof => break,
-            Event::Start(e) | Event::Empty(e) if e.name().as_ref() == "mxCell" => {
+            Event::Start(e) | Event::Empty(e)
+                if matches!(e.name().as_ref(), "mxCell" | "UserObject") =>
+            {
                 for attribute in e.attributes().map(Result::unwrap) {
                     let value = attribute.value.into_owned();
                     match attribute.key.as_ref() {
@@ -156,7 +162,116 @@ fn workbook_xml_has_file_wide_unique_resolving_ids() {
 fn workbook_matches_golden_file() {
     let (store, id) = seeded();
 
-    insta::assert_snapshot!("drawio_workbook", workbook_xml(&store, &id));
+    drawio_insta_settings().bind(|| {
+        insta::assert_snapshot!("drawio_workbook", workbook_xml(&store, &id));
+    });
+}
+
+/// Values of `key` in every element called `name`.
+fn attributes(xml: &str, name: &str, key: &str) -> Vec<String> {
+    let mut reader = quick_xml::Reader::from_str(xml);
+    let mut found = Vec::new();
+    loop {
+        match reader.read_event().expect("well-formed XML") {
+            Event::Eof => break,
+            Event::Start(e) | Event::Empty(e) if e.name().as_ref() == name => {
+                found.extend(
+                    e.attributes()
+                        .map(Result::unwrap)
+                        .filter(|attribute| attribute.key.as_ref() == key)
+                        .map(|attribute| attribute.value.into_owned()),
+                );
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+#[test]
+fn workbook_index_leads_to_every_other_sheet_and_back() {
+    let (store, id) = seeded();
+    let xml = workbook_xml(&store, &id);
+    let sheets: HashSet<String> = attributes(&xml, "diagram", "id").into_iter().collect();
+    let index = xml.split("</diagram>").next().unwrap().to_owned() + "</diagram></mxfile>";
+    let target = |link: &String| link.strip_prefix("data:page/id,").map(str::to_owned);
+
+    let reached: HashSet<String> = attributes(&index, "UserObject", "link")
+        .iter()
+        .filter_map(target)
+        .collect();
+    let every: Vec<String> = attributes(&xml, "UserObject", "link")
+        .iter()
+        .filter_map(target)
+        .collect();
+
+    assert_eq!(reached.len(), sheets.len() - 1, "a sheet has no way in");
+    assert!(
+        every.iter().all(|link| sheets.contains(link)),
+        "a dead link"
+    );
+    let back = every.iter().filter(|link| *link == "azdocs-0").count();
+    assert_eq!(back, sheets.len() - 1, "a sheet has no way back");
+}
+
+/// draw.io opens a second page for anything above or left of the first one,
+/// which put half a blank sheet over the network.
+#[test]
+fn workbook_draws_nothing_off_the_top_or_the_left() {
+    let (store, id) = seeded();
+    let xml = workbook_xml(&store, &id);
+
+    for (element, key) in [
+        ("mxPoint", "x"),
+        ("mxPoint", "y"),
+        ("mxGeometry", "x"),
+        ("mxGeometry", "y"),
+    ] {
+        // A label's own offset is measured from its line, so it can be either.
+        let xml = xml
+            .lines()
+            .filter(|line| !line.contains(r#"as="offset""#))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for value in attributes(&xml, element, key) {
+            assert!(
+                value.parse::<f64>().unwrap() >= 0.0,
+                "{element} {key}={value}"
+            );
+        }
+    }
+}
+
+#[test]
+fn workbook_has_a_row_for_every_private_endpoint_and_security_group() {
+    let (store, id) = seeded();
+    let scope = DiagramScope::default();
+    let resources = store.resources(&id).unwrap();
+    let named = |azure_type: &str| -> HashSet<String> {
+        resources
+            .iter()
+            .filter(|r| r.azure_type == azure_type)
+            .map(|r| r.name.clone())
+            .collect()
+    };
+
+    for (graph, azure_type) in [
+        (
+            EstateGraph::private_links(&store, &id, &scope, &labels()).unwrap(),
+            "microsoft.network/privateendpoints",
+        ),
+        (
+            EstateGraph::security_groups(&store, &id, &scope, &labels()).unwrap(),
+            "microsoft.network/networksecuritygroups",
+        ),
+    ] {
+        let wanted = named(azure_type);
+        let drawn: HashSet<String> = graph.nodes.iter().map(|node| node.label.clone()).collect();
+
+        assert!(!wanted.is_empty(), "the estate has none: {azure_type}");
+        assert!(wanted.is_subset(&drawn), "missing from {drawn:?}");
+        assert!(!graph.edges.is_empty(), "nothing joined: {azure_type}");
+    }
 }
 
 #[test]

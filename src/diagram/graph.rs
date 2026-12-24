@@ -1,6 +1,4 @@
-pub(crate) mod assessment;
-
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::error::StoreError;
 use crate::labels::{DiagramLabels, fill};
@@ -20,6 +18,9 @@ pub struct EstateGraph {
     /// How the boxes are arranged. Almost every graph here is a containment
     /// tree; the peering graph is the exception and says so.
     pub layout: LayoutMode,
+    /// A node's page in the Azure portal. Only draw.io uses them: the other
+    /// formats are read, not clicked through.
+    pub links: BTreeMap<usize, String>,
 }
 
 /// The shape of a graph, which decides how it is laid out.
@@ -34,6 +35,9 @@ pub enum LayoutMode {
     /// graph in a single row makes every connector cross the boxes between its
     /// endpoints, which no amount of routing can fix.
     Relational,
+    /// Rows joined to what they use: every root but the last stacks on the
+    /// left, the last stands beside them, and each line runs straight across.
+    Columns,
 }
 
 #[derive(Debug)]
@@ -131,15 +135,20 @@ pub struct NamedGraph {
     pub graph: EstateGraph,
 }
 
-/// Filesystem-safe slug: ascii-lowercased alphanumerics, everything else
-/// collapsed to single dashes.
 /// The container kinds a graph actually draws, in legend order. Every
 /// emitter keys its legend off this so SVG, Mermaid and draw.io explain the
 /// same boundaries and a simple diagram is not captioned with ones it lacks.
+///
+/// A zone counts only inside a group, where it holds what is in no network. On
+/// its own it holds something else each time, and its label says what.
 pub fn legend_kinds(graph: &EstateGraph) -> Vec<NodeKind> {
     [NodeKind::Vnet, NodeKind::Subnet, NodeKind::Zone]
         .into_iter()
-        .filter(|kind| graph.nodes.iter().any(|node| &node.kind == kind))
+        .filter(|kind| {
+            graph.nodes.iter().any(|node| {
+                &node.kind == kind && (*kind != NodeKind::Zone || node.parent.is_some())
+            })
+        })
         .collect()
 }
 
@@ -151,11 +160,33 @@ pub fn has_aggregates(graph: &EstateGraph) -> bool {
         .any(|node| node.sublabel.as_deref().is_some_and(|s| s.starts_with('×')))
 }
 
+/// Filesystem-safe slug: ascii-lowercased alphanumerics, everything else
+/// collapsed to single dashes.
 pub fn slugify(input: &str) -> String {
     crate::model::slugify(input)
 }
 
 const VNET_TYPE: &str = "microsoft.network/virtualnetworks";
+/// Not a resource of its own in Azure, but a row like any other here.
+const SUBNET_TYPE: &str = "microsoft.network/virtualnetworks/subnets";
+const ENDPOINT_TYPE: &str = "microsoft.network/privateendpoints";
+const SECURITY_GROUP_TYPE: &str = "microsoft.network/networksecuritygroups";
+
+/// One box of a [`LayoutMode::Columns`] graph, before it is placed.
+struct End {
+    id: String,
+    label: String,
+    sublabel: Option<String>,
+    kind: NodeKind,
+}
+
+/// One row of a [`LayoutMode::Columns`] graph: a box in its network, and what
+/// it is joined to.
+struct Row {
+    network: Option<String>,
+    end: End,
+    targets: Vec<End>,
+}
 
 /// Tiles beyond this collapse into a single "Other resources" entry. Past
 /// roughly a dozen the eye stops reading a grid and starts skimming it.
@@ -282,6 +313,18 @@ impl EstateGraph {
             parent,
         });
         self.nodes.len() - 1
+    }
+
+    /// Give each resource tile its page in the portal.
+    fn link<'a>(&mut self, tenant: &str, ids: impl IntoIterator<Item = (&'a str, usize)>) {
+        for (id, node) in ids {
+            if !self.nodes[node].kind.is_container()
+                && !id.contains("/subnets/")
+                && let Some(url) = crate::model::azure_portal_url(tenant, id)
+            {
+                self.links.insert(node, url);
+            }
+        }
     }
 
     /// Tenant → subscriptions → resource groups with resource-count badges.
@@ -416,7 +459,8 @@ impl EstateGraph {
                 }
             }
         }
-        graph.add_resource_edges(&edges, &by_resource_id, labels);
+        graph.add_resource_edges(&edges, &by_resource_id);
+        graph.link(&store.get_snapshot(snapshot_id)?.tenant_id, by_resource_id);
         Ok(graph)
     }
 
@@ -519,7 +563,7 @@ impl EstateGraph {
                     graph.edges.push(DiagEdge {
                         source: pe,
                         target: target_node,
-                        label: Some("private link".to_owned()),
+                        label: None,
                         style: EdgeStyle::Association,
                     });
                 }
@@ -547,6 +591,10 @@ impl EstateGraph {
                 graph.nodes[index].parent = Some(container);
             }
         }
+        graph.link(
+            &store.get_snapshot(snapshot_id)?.tenant_id,
+            node_ids.iter().map(|(id, &node)| (id.as_str(), node)),
+        );
         Ok(graph)
     }
 
@@ -625,6 +673,7 @@ impl EstateGraph {
             .filter(|r| r.azure_type == VNET_TYPE)
             .collect();
         vnets.sort_by_key(|a| a.name.to_lowercase());
+        let tenant = store.get_snapshot(snapshot_id)?.tenant_id;
 
         let mut named = Vec::new();
         for vnet in vnets {
@@ -660,6 +709,10 @@ impl EstateGraph {
                     style: EdgeStyle::Dashed,
                 });
             }
+            graph.link(
+                &tenant,
+                node_ids.iter().map(|(id, &node)| (id.as_str(), node)),
+            );
             named.push(NamedGraph {
                 slug: slugify(&vnet.name),
                 sheet_name,
@@ -710,6 +763,7 @@ impl EstateGraph {
             (a.name.to_lowercase(), &a.subscription_id)
                 .cmp(&(b.name.to_lowercase(), &b.subscription_id))
         });
+        let tenant = store.get_snapshot(snapshot_id)?.tenant_id;
 
         let mut named = Vec::new();
         for rg in groups {
@@ -773,7 +827,10 @@ impl EstateGraph {
                 })
                 .count();
             if !standalone.is_empty() || nested > 0 {
-                let mut label = fill(&labels.not_in_vnet, &[("count", &standalone.len())]);
+                let mut label = fill(
+                    labels.not_in_vnet.pick(standalone.len()),
+                    &[("count", &standalone.len())],
+                );
                 if nested > 0 {
                     label.push_str(&fill(&labels.nested_suffix, &[("count", &nested)]));
                 }
@@ -799,7 +856,8 @@ impl EstateGraph {
                 .iter()
                 .map(|(id, &node)| (id.as_str(), node))
                 .collect();
-            graph.add_resource_edges(&edges, &by_resource_id, labels);
+            graph.add_resource_edges(&edges, &by_resource_id);
+            graph.link(&tenant, by_resource_id);
             named.push(NamedGraph {
                 slug: slugify(&rg.name),
                 sheet_name,
@@ -813,6 +871,406 @@ impl EstateGraph {
         }
         finalize_named(&mut named);
         Ok(named)
+    }
+
+    /// The peered networks with what is in them: subnets, the resources homed in
+    /// each, and one line per peering. Networks that peer with nothing are left
+    /// out, so the picture is only as large as the topology it explains.
+    pub fn peered(
+        store: &Store,
+        snapshot_id: &str,
+        scope: &DiagramScope,
+        labels: &DiagramLabels,
+    ) -> Result<Self, StoreError> {
+        Self::topology(store, snapshot_id, scope, labels, false)
+    }
+
+    /// Every network with what is in it and how much of its address space its
+    /// subnets take. The peered ones come first; the rest are set apart below.
+    pub fn networks(
+        store: &Store,
+        snapshot_id: &str,
+        scope: &DiagramScope,
+        labels: &DiagramLabels,
+    ) -> Result<Self, StoreError> {
+        let mut graph = Self::topology(store, snapshot_id, scope, labels, true)?;
+        graph.title.clone_from(&labels.workbook.network);
+        let apart: Vec<usize> = (0..graph.nodes.len())
+            .filter(|&index| {
+                graph.nodes[index].kind == NodeKind::Vnet
+                    && !graph
+                        .edges
+                        .iter()
+                        .any(|e| e.source == index || e.target == index)
+            })
+            .collect();
+        if !apart.is_empty() {
+            let zone = graph.add_node(
+                fill(
+                    labels.not_peered.pick(apart.len()),
+                    &[("count", &apart.len())],
+                ),
+                None,
+                NodeKind::Zone,
+                None,
+            );
+            for network in apart {
+                graph.nodes[network].parent = Some(zone);
+            }
+        }
+        Ok(graph)
+    }
+
+    fn topology(
+        store: &Store,
+        snapshot_id: &str,
+        scope: &DiagramScope,
+        labels: &DiagramLabels,
+        everything: bool,
+    ) -> Result<Self, StoreError> {
+        let resources = scoped_resources(store, snapshot_id, scope)?;
+        let edges = store.edges(snapshot_id)?;
+        let by_id: HashMap<&str, &Resource> =
+            resources.iter().map(|r| (r.id.as_str(), r)).collect();
+        let peerings: Vec<&Edge> = edges
+            .iter()
+            .filter(|e| e.kind == EdgeKind::PeeredWith)
+            .collect();
+        let mut graph = Self {
+            title: labels.peerings_title.clone(),
+            ..Self::default()
+        };
+        let mut node_ids: HashMap<String, usize> = HashMap::new();
+        let mut vnets: Vec<&Resource> = resources
+            .iter()
+            .filter(|r| r.azure_type == VNET_TYPE)
+            .filter(|r| {
+                everything
+                    || peerings
+                        .iter()
+                        .any(|e| e.source_id == r.id || e.target_id == r.id)
+            })
+            .collect();
+        vnets.sort_by_key(|vnet| (vnet.name.to_lowercase(), vnet.id.clone()));
+        for vnet in vnets {
+            let node = graph.add_vnet_with_subnets(vnet, None, &mut node_ids);
+            if everything
+                && let Some(share) = network::vnet_address_use(vnet)
+                && let Some(ranges) = &mut graph.nodes[node].sublabel
+            {
+                *ranges = fill(
+                    &labels.workbook.address_use,
+                    &[
+                        ("ranges", ranges),
+                        ("share", &crate::model::share_text(share)),
+                    ],
+                );
+            }
+        }
+        graph.place_subnet_resources(&by_id, &edges, &mut node_ids);
+        let mut seen: std::collections::HashSet<(usize, usize)> = std::collections::HashSet::new();
+        for edge in peerings {
+            let Some(&source) = node_ids.get(&edge.source_id) else {
+                continue;
+            };
+            let target = match node_ids.get(&edge.target_id) {
+                Some(&target) => target,
+                None => {
+                    let stub = graph.add_node(
+                        remote_vnet_label(&edge.target_id, labels),
+                        None,
+                        NodeKind::Vnet,
+                        None,
+                    );
+                    node_ids.insert(edge.target_id.clone(), stub);
+                    stub
+                }
+            };
+            // Azure records a peering at both ends.
+            if seen.insert((source.min(target), source.max(target))) {
+                graph.edges.push(DiagEdge {
+                    source,
+                    target,
+                    label: Some(peering_state(edge, labels)),
+                    style: EdgeStyle::Dashed,
+                });
+            }
+        }
+        graph.link(
+            &store.get_snapshot(snapshot_id)?.tenant_id,
+            node_ids.iter().map(|(id, &node)| (id.as_str(), node)),
+        );
+        Ok(graph)
+    }
+
+    /// Every private endpoint, in its network, and the service it reaches.
+    pub fn private_links(
+        store: &Store,
+        snapshot_id: &str,
+        scope: &DiagramScope,
+        labels: &DiagramLabels,
+    ) -> Result<Self, StoreError> {
+        let resources = scoped_resources(store, snapshot_id, scope)?;
+        let edges = store.edges(snapshot_id)?;
+        let estate = Estate::new(&resources, &edges);
+        let rows = resources
+            .iter()
+            .filter(|r| r.azure_type == ENDPOINT_TYPE)
+            .map(|endpoint| {
+                let subnet = estate.homes.get(endpoint.id.as_str()).copied();
+                Row {
+                    network: subnet.and_then(network_of).map(str::to_owned),
+                    end: End {
+                        id: endpoint.id.clone(),
+                        label: endpoint.name.clone(),
+                        sublabel: Some(subnet.map_or_else(
+                            || azure_types::display_name(ENDPOINT_TYPE).to_owned(),
+                            |subnet| estate.subnet_name(subnet),
+                        )),
+                        kind: NodeKind::Resource {
+                            azure_type: endpoint.azure_type.clone(),
+                        },
+                    },
+                    targets: edges
+                        .iter()
+                        .filter(|e| {
+                            e.kind == EdgeKind::PrivateEndpointFor && e.source_id == endpoint.id
+                        })
+                        .map(|e| estate.reached(&e.target_id, labels))
+                        .collect(),
+                }
+            })
+            .collect();
+        let mut graph = Self::columns(
+            &labels.workbook.private_links,
+            rows,
+            Vec::new(),
+            &labels.workbook.reached,
+            &estate,
+            labels,
+        );
+        graph.link_columns(&store.get_snapshot(snapshot_id)?.tenant_id);
+        Ok(graph)
+    }
+
+    /// Every subnet, and every machine with a security group of its own, with
+    /// the group each one uses. A subnet with none has no line, and a group
+    /// used by nothing stands at the foot.
+    pub fn security_groups(
+        store: &Store,
+        snapshot_id: &str,
+        scope: &DiagramScope,
+        labels: &DiagramLabels,
+    ) -> Result<Self, StoreError> {
+        let resources = scoped_resources(store, snapshot_id, scope)?;
+        let edges = store.edges(snapshot_id)?;
+        let estate = Estate::new(&resources, &edges);
+        let words = &labels.workbook;
+        let mut groups: Vec<&Resource> = resources
+            .iter()
+            .filter(|r| r.azure_type == SECURITY_GROUP_TYPE)
+            .collect();
+        if groups.is_empty() {
+            return Ok(Self::default());
+        }
+        let group = |id: &str| {
+            let mut end = estate.reached(id, labels);
+            let rules = estate
+                .by_id
+                .get(id)
+                .map_or(0, |group| network::security_rules(group).len());
+            if rules > 0 {
+                end.sublabel = Some(fill(words.rules.pick(rules), &[("count", &rules)]));
+            }
+            end
+        };
+        let attached = |source: &str| -> Vec<End> {
+            edges
+                .iter()
+                .filter(|e| e.kind == EdgeKind::NsgAttached && e.source_id == source)
+                .map(|e| group(&e.target_id))
+                .collect()
+        };
+        let mut rows = Vec::new();
+        for vnet in resources.iter().filter(|r| r.azure_type == VNET_TYPE) {
+            for subnet in network::vnet_subnets(vnet) {
+                let targets = attached(&subnet.id);
+                let range = fill(
+                    &words.subnet,
+                    &[("range", &subnet.address_prefix.unwrap_or_default())],
+                );
+                rows.push(Row {
+                    network: Some(vnet.id.clone()),
+                    end: End {
+                        id: subnet.id,
+                        label: subnet.name,
+                        sublabel: Some(if targets.is_empty() {
+                            fill(&words.no_group, &[("range", &range)])
+                        } else {
+                            range
+                        }),
+                        kind: NodeKind::Resource {
+                            azure_type: SUBNET_TYPE.to_owned(),
+                        },
+                    },
+                    targets,
+                });
+            }
+        }
+        // An interface is drawn as the machine it belongs to, which can have
+        // several.
+        let mut machines: BTreeMap<&str, Row> = BTreeMap::new();
+        for interface in resources.iter().filter(|r| r.azure_type != VNET_TYPE) {
+            let targets = attached(&interface.id);
+            if targets.is_empty() {
+                continue;
+            }
+            let host = host_representative(interface, &edges, &estate.by_id);
+            let row = machines.entry(host.id.as_str()).or_insert_with(|| Row {
+                network: estate
+                    .homes
+                    .get(host.id.as_str())
+                    .copied()
+                    .and_then(network_of)
+                    .map(str::to_owned),
+                end: End {
+                    id: host.id.clone(),
+                    label: host.name.clone(),
+                    sublabel: Some(azure_types::display_name(&host.azure_type).to_owned()),
+                    kind: NodeKind::Resource {
+                        azure_type: host.azure_type.clone(),
+                    },
+                },
+                targets: Vec::new(),
+            });
+            for target in targets {
+                if !row.targets.iter().any(|known| known.id == target.id) {
+                    row.targets.push(target);
+                }
+            }
+        }
+        rows.extend(machines.into_values());
+        groups.retain(|group| {
+            !rows
+                .iter()
+                .flat_map(|row| &row.targets)
+                .any(|target| target.id == group.id)
+        });
+        groups.sort_by_key(|group| (group.name.to_lowercase(), group.id.clone()));
+        let spare = groups
+            .into_iter()
+            .map(|unused| End {
+                sublabel: Some(words.unused.clone()),
+                ..group(&unused.id)
+            })
+            .collect();
+        let mut graph = Self::columns(
+            &words.security_groups,
+            rows,
+            spare,
+            &words.groups,
+            &estate,
+            labels,
+        );
+        graph.link_columns(&store.get_snapshot(snapshot_id)?.tenant_id);
+        Ok(graph)
+    }
+
+    /// Rows in their networks on the left, and what they are joined to on the
+    /// right in the order it is first met, so that most lines run straight.
+    fn columns(
+        title: &str,
+        rows: Vec<Row>,
+        spare: Vec<End>,
+        reached: &str,
+        estate: &Estate<'_>,
+        labels: &DiagramLabels,
+    ) -> Self {
+        let mut graph = Self {
+            title: title.to_owned(),
+            layout: LayoutMode::Columns,
+            ..Self::default()
+        };
+        if rows.is_empty() && spare.is_empty() {
+            return graph;
+        }
+        let mut networks: BTreeMap<(bool, String, String), Vec<Row>> = BTreeMap::new();
+        for row in rows {
+            let id = row.network.clone().unwrap_or_default();
+            let name = crate::model::short_name(&id).to_lowercase();
+            networks
+                .entry((id.is_empty(), name, id))
+                .or_default()
+                .push(row);
+        }
+        let mut joined: Vec<(usize, Vec<End>)> = Vec::new();
+        for ((unknown, _, id), mut rows) in networks {
+            let vnet = estate.by_id.get(id.as_str());
+            let container = if unknown {
+                graph.add_node(&labels.workbook.no_network, None, NodeKind::Zone, None)
+            } else {
+                let ranges = vnet.map(|vnet| network::vnet_address_prefixes(vnet).join(", "));
+                graph.add_node(
+                    vnet.map_or_else(
+                        || crate::model::short_name(&id).to_owned(),
+                        |v| v.name.clone(),
+                    ),
+                    ranges.filter(|ranges| !ranges.is_empty()),
+                    NodeKind::Vnet,
+                    None,
+                )
+            };
+            rows.sort_by_cached_key(|row| {
+                let first = row.targets.iter().map(|t| t.label.to_lowercase()).min();
+                (
+                    first.is_none(),
+                    first,
+                    row.end.label.to_lowercase(),
+                    row.end.id.clone(),
+                )
+            });
+            for Row { end, targets, .. } in rows {
+                let node = graph.add_end(end, container);
+                joined.push((node, targets));
+            }
+        }
+        let container = graph.add_node(reached, None, NodeKind::Zone, None);
+        let mut placed: HashMap<String, usize> = HashMap::new();
+        for (source, targets) in joined {
+            for target in targets {
+                let target = match placed.get(&target.id) {
+                    Some(&node) => node,
+                    None => {
+                        let id = target.id.clone();
+                        let node = graph.add_end(target, container);
+                        placed.insert(id, node);
+                        node
+                    }
+                };
+                graph.edges.push(DiagEdge {
+                    source,
+                    target,
+                    label: None,
+                    style: EdgeStyle::Association,
+                });
+            }
+        }
+        for end in spare {
+            graph.add_end(end, container);
+        }
+        graph
+    }
+
+    /// Keeps the ARM id as the link until [`Self::link_columns`] has the tenant.
+    fn add_end(&mut self, end: End, parent: usize) -> usize {
+        let node = self.add_node(end.label, end.sublabel, end.kind, Some(parent));
+        self.links.insert(node, end.id);
+        node
+    }
+
+    fn link_columns(&mut self, tenant: &str) {
+        let ids = std::mem::take(&mut self.links);
+        self.link(tenant, ids.iter().map(|(&node, id)| (id.as_str(), node)));
     }
 
     /// Flat peering map: every VNet as a childless node, dashed edges
@@ -839,7 +1297,10 @@ impl EstateGraph {
             .collect();
         vnets.sort_by_key(|a| a.name.to_lowercase());
         for vnet in vnets {
-            let node = graph.add_node(&vnet.name, None, NodeKind::Vnet, None);
+            let range = crate::model::network::vnet_address_prefixes(vnet)
+                .into_iter()
+                .next();
+            let node = graph.add_node(&vnet.name, range, NodeKind::Vnet, None);
             node_ids.insert(vnet.id.clone(), node);
         }
 
@@ -880,7 +1341,10 @@ impl EstateGraph {
             .collect();
         if !unpeered.is_empty() {
             let zone = graph.add_node(
-                fill(&labels.not_peered, &[("count", &unpeered.len())]),
+                fill(
+                    labels.not_peered.pick(unpeered.len()),
+                    &[("count", &unpeered.len())],
+                ),
                 None,
                 NodeKind::Zone,
                 None,
@@ -902,7 +1366,6 @@ impl EstateGraph {
         resource: &Resource,
         by_id: &HashMap<&str, &Resource>,
         edges: &[Edge],
-        labels: &DiagramLabels,
     ) -> Self {
         // No title: this diagram always sits directly under the resource's own
         // heading in the report, so a title band would just repeat it.
@@ -968,16 +1431,11 @@ impl EstateGraph {
             .iter()
             .map(|(id, &node)| (id.as_str(), node))
             .collect();
-        graph.add_resource_edges(edges, &by_resource_id, labels);
+        graph.add_resource_edges(edges, &by_resource_id);
         graph
     }
 
-    fn add_resource_edges(
-        &mut self,
-        edges: &[Edge],
-        by_resource_id: &HashMap<&str, usize>,
-        labels: &DiagramLabels,
-    ) {
+    fn add_resource_edges(&mut self, edges: &[Edge], by_resource_id: &HashMap<&str, usize>) {
         for edge in edges {
             let (Some(&source), Some(&target)) = (
                 by_resource_id.get(edge.source_id.as_str()),
@@ -987,10 +1445,10 @@ impl EstateGraph {
             };
             let (label, style) = match edge.kind {
                 EdgeKind::AttachedTo => (None, EdgeStyle::Solid),
-                EdgeKind::PrivateEndpointFor => {
-                    (Some(labels.private_link.clone()), EdgeStyle::Association)
+                // The endpoint's own tile says what the line is.
+                EdgeKind::PrivateEndpointFor | EdgeKind::NsgAttached => {
+                    (None, EdgeStyle::Association)
                 }
-                EdgeKind::NsgAttached => (None, EdgeStyle::Association),
                 _ => continue,
             };
             self.edges.push(DiagEdge {
@@ -1001,6 +1459,69 @@ impl EstateGraph {
             });
         }
     }
+}
+
+/// What the two-column pictures look up.
+struct Estate<'a> {
+    by_id: HashMap<&'a str, &'a Resource>,
+    /// The subnet each machine or endpoint is in, by its own id.
+    homes: HashMap<&'a str, &'a str>,
+}
+
+impl<'a> Estate<'a> {
+    fn new(resources: &'a [Resource], edges: &'a [Edge]) -> Self {
+        let by_id: HashMap<&str, &Resource> =
+            resources.iter().map(|r| (r.id.as_str(), r)).collect();
+        let mut homes = HashMap::new();
+        for edge in edges.iter().filter(|e| e.kind == EdgeKind::NicInSubnet) {
+            if let Some(resource) = by_id.get(edge.source_id.as_str()) {
+                let host = host_representative(resource, edges, &by_id);
+                homes
+                    .entry(host.id.as_str())
+                    .or_insert(edge.target_id.as_str());
+            }
+        }
+        Self { by_id, homes }
+    }
+
+    fn subnet_name(&self, id: &str) -> String {
+        network_of(id)
+            .and_then(|vnet| self.by_id.get(vnet))
+            .and_then(|vnet| {
+                network::vnet_subnets(vnet)
+                    .into_iter()
+                    .find(|subnet| subnet.id == id)
+            })
+            .map_or_else(
+                || crate::model::short_name(id).to_owned(),
+                |subnet| subnet.name,
+            )
+    }
+
+    /// A resource at the far end of a link, which can be one this snapshot or
+    /// this scope leaves out.
+    fn reached(&self, id: &str, labels: &DiagramLabels) -> End {
+        let known = self.by_id.get(id);
+        End {
+            id: id.to_owned(),
+            label: known.map_or_else(
+                || crate::model::short_name(id).to_owned(),
+                |resource| resource.name.clone(),
+            ),
+            sublabel: Some(known.map_or_else(
+                || labels.workbook.elsewhere.clone(),
+                |resource| azure_types::display_name(&resource.azure_type).to_owned(),
+            )),
+            kind: NodeKind::Resource {
+                azure_type: known.map_or_else(String::new, |resource| resource.azure_type.clone()),
+            },
+        }
+    }
+}
+
+/// The network a subnet id belongs to.
+fn network_of(subnet: &str) -> Option<&str> {
+    subnet.rsplit_once("/subnets/").map(|(vnet, _)| vnet)
 }
 
 /// The host an attachment is drawn as part of — a NIC's VM, or a private
@@ -1199,13 +1720,8 @@ mod fold_tests {
 mod neighbourhood_tests {
     use super::*;
 
-    use crate::labels::DiagramLabels;
     use crate::model::{Edge, EdgeKind, Resource, normalize_arm_id};
     use std::collections::HashMap;
-
-    fn labels() -> DiagramLabels {
-        crate::labels::Labels::default().diagram
-    }
 
     fn resource(name: &str, azure_type: &str) -> Resource {
         let id = format!("/subscriptions/s1/resourceGroups/rg/providers/{azure_type}/{name}");
@@ -1245,7 +1761,7 @@ mod neighbourhood_tests {
         // pip hangs off the nic, so it is two hops from the VM.
         let edges = vec![attached(&nic, &vm), attached(&pip, &nic)];
 
-        let graph = EstateGraph::neighbourhood(&vm, &by_id, &edges, &labels());
+        let graph = EstateGraph::neighbourhood(&vm, &by_id, &edges);
 
         let labels: Vec<&str> = graph
             .nodes
@@ -1262,7 +1778,7 @@ mod neighbourhood_tests {
         let vm = resource("vm-01", "microsoft.compute/virtualmachines");
         let by_id: HashMap<&str, &Resource> = HashMap::from([(vm.id.as_str(), &vm)]);
 
-        let graph = EstateGraph::neighbourhood(&vm, &by_id, &[], &labels());
+        let graph = EstateGraph::neighbourhood(&vm, &by_id, &[]);
 
         assert!(graph.title.is_empty());
     }
@@ -1274,7 +1790,7 @@ mod neighbourhood_tests {
         let lonely = resource("st1", "microsoft.storage/storageaccounts");
         let by_id: HashMap<&str, &Resource> = HashMap::from([(lonely.id.as_str(), &lonely)]);
 
-        let graph = EstateGraph::neighbourhood(&lonely, &by_id, &[], &labels());
+        let graph = EstateGraph::neighbourhood(&lonely, &by_id, &[]);
 
         assert_eq!(
             graph
@@ -1293,7 +1809,7 @@ mod neighbourhood_tests {
         let vm = resource("vm-01", "microsoft.compute/virtualmachines");
         let by_id: HashMap<&str, &Resource> = HashMap::from([(vm.id.as_str(), &vm)]);
 
-        let graph = EstateGraph::neighbourhood(&vm, &by_id, &[], &labels());
+        let graph = EstateGraph::neighbourhood(&vm, &by_id, &[]);
 
         assert_eq!(graph.nodes[0].kind, NodeKind::ResourceGroup);
         assert_eq!(graph.nodes[0].label, "rg");

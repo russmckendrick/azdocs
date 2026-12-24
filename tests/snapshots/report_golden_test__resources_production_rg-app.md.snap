@@ -1,6 +1,5 @@
 ---
 source: tests/report_golden_test.rs
-assertion_line: 46
 expression: content
 ---
 # rg-app
@@ -17,7 +16,7 @@ expression: content
 **Container App** (`microsoft.app/containerapps`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -33,12 +32,12 @@ expression: content
 **Container Apps Environment** (`microsoft.app/managedenvironments`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
 
-**Related**: ca-api (runs on) · cae (nic in subnet)
+**Related**: ca-api (runs on) · cae (NIC in subnet)
 
 `/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.App/managedEnvironments/cae-prod`
 
@@ -47,7 +46,7 @@ expression: content
 **Availability Set** (`microsoft.compute/availabilitysets`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Sku | Aligned |
@@ -64,7 +63,7 @@ expression: content
 **Disk Encryption Set** (`microsoft.compute/diskencryptionsets`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Identity Type | SystemAssigned |
@@ -81,7 +80,7 @@ expression: content
 
 > ⚠️ **LOW** — vm-app-01-os is missing tags: env
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Disk Size GB | 64 |
@@ -97,7 +96,7 @@ expression: content
 
 > ⚠️ **HIGH** — vm-app-01: high severity Defender assessment is unhealthy
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -112,7 +111,7 @@ expression: content
 
 > ⚠️ **MEDIUM** — aks-prod allows local Kubernetes accounts
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Identity Type | SystemAssigned |
@@ -122,7 +121,7 @@ expression: content
 | Enable RBAC | true |
 | Disable Local Accounts | false |
 
-**Related**: aks (nic in subnet) · aks-nodepool1-12345678-vmss (attached to) · law-prod (logs to)
+**Related**: aks (NIC in subnet) · aks-nodepool1-12345678-vmss (attached to) · law-prod (logs to)
 
 `/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.ContainerService/managedClusters/aks-prod`
 
@@ -131,7 +130,7 @@ expression: content
 **PostgreSQL Flexible Server** (`microsoft.dbforpostgresql/flexibleservers`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Sku | Standard_B1ms |
@@ -139,7 +138,7 @@ expression: content
 | Version | 16 |
 | State | Ready |
 
-**Related**: db (nic in subnet)
+**Related**: db (NIC in subnet)
 
 `/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-prod`
 
@@ -148,7 +147,7 @@ expression: content
 **AVD Host Pool** (`microsoft.desktopvirtualization/hostpools`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -164,7 +163,7 @@ expression: content
 **Application Insights** (`microsoft.insights/components`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Kind | web |
@@ -182,7 +181,7 @@ expression: content
 **Data Collection Rule** (`microsoft.insights/datacollectionrules`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -196,7 +195,7 @@ expression: content
 **Metric Alert** (`microsoft.insights/metricalerts`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | Global |
 | Tags | env=prod |
@@ -214,7 +213,7 @@ expression: content
 **Key Vault** (`microsoft.keyvault/vaults`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -222,7 +221,7 @@ expression: content
 | Enable Purge Protection | true |
 | Public Network Access | Disabled |
 
-**Related**: app (in vnet) · des-prod (depends on)
+**Related**: app (in VNet) · des-prod (depends on)
 
 `/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.KeyVault/vaults/kv-prod`
 
@@ -231,14 +230,14 @@ expression: content
 **Application Gateway** (`microsoft.network/applicationgateways`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Sku | WAF_v2 |
 | Tags | env=prod |
 | Operational State | Running |
 
-**Related**: agw (nic in subnet) · pip-agw (attached to) · vm-app-01-nic (attached to) · wafpol-prod (depends on)
+**Related**: agw (NIC in subnet) · pip-agw (attached to) · vm-app-01-nic (attached to) · wafpol-prod (depends on)
 
 `/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Network/applicationGateways/agw-prod`
 
@@ -247,7 +246,7 @@ expression: content
 **Application Gateway WAF Policy** (`microsoft.network/applicationgatewaywebapplicationfirewallpolicies`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -262,11 +261,11 @@ expression: content
 
 > ⚠️ **LOW** — pe-sql.nic.4f2a is missing tags: env
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 
-**Related**: app (nic in subnet) · pe-sql (attached to)
+**Related**: app (NIC in subnet) · pe-sql (attached to)
 
 `/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Network/networkInterfaces/pe-sql.nic.4f2a`
 
@@ -276,11 +275,11 @@ expression: content
 
 > ⚠️ **LOW** — vm-app-01-nic is missing tags: env
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 
-**Related**: agw-prod (attached to) · app (nic in subnet) · asg-web (nsg attached) · vm-app-01 (attached to) · vm-app-01-pip (attached to)
+**Related**: agw-prod (attached to) · app (NIC in subnet) · asg-web (NSG attached) · vm-app-01 (attached to) · vm-app-01-pip (attached to)
 
 `/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Network/networkInterfaces/vm-app-01-nic`
 
@@ -290,11 +289,11 @@ expression: content
 
 > ⚠️ **LOW** — pe-sql is missing tags: env
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 
-**Related**: app (nic in subnet) · pe-sql.nic.4f2a (attached to) · sql-prod (private endpoint for)
+**Related**: app (NIC in subnet) · pe-sql.nic.4f2a (attached to) · sql-prod (private endpoint for)
 
 `/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Network/privateEndpoints/pe-sql`
 
@@ -304,7 +303,7 @@ expression: content
 
 > ⚠️ **LOW** — pip-agw is missing tags: env
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Sku | Standard |
@@ -322,7 +321,7 @@ expression: content
 > ⚠️ **MEDIUM** — vm-app-01-pip uses the retiring Basic SKU
 > ⚠️ **LOW** — vm-app-01-pip is missing tags: env
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Sku | Basic |
@@ -337,7 +336,7 @@ expression: content
 **Virtual Network** (`microsoft.network/virtualnetworks`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -351,7 +350,7 @@ expression: content
 **Log Analytics Workspace** (`microsoft.operationalinsights/workspaces`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -366,7 +365,7 @@ expression: content
 **Recovery Services Vault** (`microsoft.recoveryservices/vaults`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Sku | RS0 |
@@ -384,7 +383,7 @@ expression: content
 > ⚠️ **MEDIUM** — sql-prod accepts TLS 1.0
 > ⚠️ **LOW** — sql-prod does not require Entra-only authentication
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -400,7 +399,7 @@ expression: content
 **SQL Database** (`microsoft.sql/servers/databases`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -420,7 +419,7 @@ expression: content
 > ⚠️ **LOW** — stprodapp01 is missing tags: env
 > ⚠️ **LOW** — stprodapp01 allows shared key access
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Kind | Storage V2 |
@@ -429,6 +428,6 @@ expression: content
 | Minimum Tls Version | TLS1_2 |
 | Allow Shared Key Access | true |
 
-**Related**: app (in vnet)
+**Related**: app (in VNet)
 
 `/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Storage/storageAccounts/stprodapp01`

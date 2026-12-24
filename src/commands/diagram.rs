@@ -2,16 +2,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::anyhow;
 
-/// Width of the workbook's map sheet: wide enough that a label beside each
-/// marker still leaves the coastline readable.
-const MAP_SHEET_WIDTH: f64 = 1200.0;
-
 /// Default export root when no `--out` is given.
 const DEFAULT_ROOT: &str = "output";
 
 use crate::cli::{DiagramArgs, DiagramFormat, DiagramType};
 use crate::diagram::graph::NamedGraph;
 use crate::diagram::page::DiagramDetail;
+use crate::diagram::workbook::Workbook;
 use crate::diagram::{DiagramScope, EstateGraph, drawio, mermaid, png, svg};
 use crate::labels::{Labels, fill};
 use crate::report::theme::ThemeTokens;
@@ -276,108 +273,10 @@ fn workbook(
         single => vec![single],
     };
 
-    let network = EstateGraph::network(store, snapshot_id, scope, words)?;
-    let peerings = EstateGraph::peerings(store, snapshot_id, scope, words)?;
-    let vnets = EstateGraph::per_vnet(store, snapshot_id, scope, words)?;
-    let groups =
-        EstateGraph::per_resource_group(store, snapshot_id, scope, DiagramDetail::Full, words)?;
-    // (sheet name, file slug, graph): sheet names may repeat (same RG name in
-    // several subscriptions) but the fan-out slugs are already deduplicated,
-    // so rasters keep them — prefixed by kind — as their file stems.
-    let mut sheets: Vec<(&str, String, &EstateGraph)> = vec![(
-        words.workbook.network_topology.as_str(),
-        "network-topology".to_owned(),
-        &network,
-    )];
-    if !peerings.nodes.is_empty() {
-        sheets.push((
-            words.workbook.vnet_peerings.as_str(),
-            "vnet-peerings".to_owned(),
-            &peerings,
-        ));
+    let workbook = Workbook::build(store, snapshot_id, scope, labels, tokens)?;
+    for picture in workbook.pictures() {
+        warn_if_large(&picture.tab, &picture.graph, labels);
     }
-    for named in &vnets {
-        sheets.push((
-            named.sheet_name.as_str(),
-            format!("vnet-{}", named.slug),
-            &named.graph,
-        ));
-    }
-    for named in &groups {
-        sheets.push((
-            named.sheet_name.as_str(),
-            format!("resource-group-{}", named.slug),
-            &named.graph,
-        ));
-    }
-    for (name, _, graph) in &sheets {
-        warn_if_large(name, graph, labels);
-    }
-    // The resource-locations map, drawn by the report's renderer in the
-    // theme's colours: the whole globe rather than the print crop, with an
-    // editable label beside every marker. Absent when nothing can be placed.
-    let locations = crate::report::location_counts(&crate::diagram::graph::scoped_resources(
-        store,
-        snapshot_id,
-        scope,
-    )?);
-    let palette = &tokens.palette;
-    let map = crate::report::world_map::figure(
-        &locations,
-        palette,
-        crate::report::world_map::View::Globe,
-        MAP_SHEET_WIDTH,
-    );
-    let note = |location: &crate::report::NameCount| {
-        fill(
-            &words.workbook.region_note,
-            &[("region", &location.display), ("count", &location.count)],
-        )
-    };
-    let map_labels: Vec<drawio::ImageLabel> = map
-        .iter()
-        .flat_map(|figure| &figure.markers)
-        .map(|marker| drawio::ImageLabel {
-            text: note(&locations[marker.location]),
-            x: marker.x,
-            y: marker.y,
-            radius: marker.radius,
-        })
-        .collect();
-    let placed: std::collections::BTreeSet<usize> = map
-        .iter()
-        .flat_map(|figure| &figure.markers)
-        .map(|marker| marker.location)
-        .collect();
-    let unplaced: Vec<String> = locations
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| !placed.contains(index))
-        .map(|(_, location)| note(location))
-        .collect();
-    let caption = (!unplaced.is_empty()).then(|| {
-        fill(
-            &words.workbook.unplaced_note,
-            &[("locations", &unplaced.join(", "))],
-        )
-    });
-    let map_sheets: Vec<drawio::ImageSheet<'_>> = map
-        .iter()
-        .map(|figure| drawio::ImageSheet {
-            name: words.workbook.regions.as_str(),
-            svg: &figure.svg,
-            width: figure.width,
-            height: figure.height,
-            labels: &map_labels,
-            caption: caption.as_deref(),
-            colors: drawio::LabelColors {
-                fill: &palette.surface,
-                stroke: &palette.rule,
-                text: &palette.ink,
-                muted: &palette.muted,
-            },
-        })
-        .collect();
 
     let mut outputs = Vec::new();
     for format in formats {
@@ -395,28 +294,12 @@ fn workbook(
                             DiagramFormat::Drawio,
                         )
                     });
-                let named_sheets: Vec<(&str, &EstateGraph)> = sheets
-                    .iter()
-                    .map(|(name, _, graph)| (*name, *graph))
-                    .collect();
-                write_out(
-                    &out,
-                    drawio::render_workbook_with(
-                        &named_sheets,
-                        &map_sheets,
-                        DiagramDetail::Full,
-                        &labels.diagram,
-                    )
-                    .as_bytes(),
-                )?;
+                write_out(&out, workbook.render().as_bytes())?;
                 println!(
                     "{}",
                     fill(
                         &labels.cli.diagram.workbook_written,
-                        &[
-                            ("count", &(sheets.len() + map_sheets.len())),
-                            ("path", &out.display())
-                        ]
+                        &[("count", &workbook.sheets()), ("path", &out.display())]
                     )
                 );
                 outputs.push(out);
@@ -431,23 +314,23 @@ fn workbook(
                     .unwrap_or_else(|| {
                         default_output_path(Path::new(DEFAULT_ROOT), DiagramType::Workbook, format)
                     });
-                for (name, slug, graph) in &sheets {
-                    let (extension, content) = render_one(graph, format, labels)?;
-                    let out = dir.join(format!("{slug}.{extension}"));
+                for picture in workbook.pictures() {
+                    let (extension, content) = render_one(&picture.graph, format, labels)?;
+                    let out = dir.join(format!("{}.{extension}", picture.slug));
                     write_out(&out, &content)?;
                     println!(
                         "{}",
                         fill(
                             &labels.cli.diagram.sheet_written,
-                            &[("name", name), ("path", &out.display())]
+                            &[("name", &picture.tab), ("path", &out.display())]
                         )
                     );
                     outputs.push(out);
                 }
-                if let Some(svg) = map.as_ref().map(|figure| &figure.svg) {
+                if let Some(svg) = workbook.map_svg() {
                     let (extension, content) = match format {
                         DiagramFormat::Png => ("png", png::from_svg(svg, png::DEFAULT_SCALE)?),
-                        _ => ("svg", svg.clone().into_bytes()),
+                        _ => ("svg", svg.as_bytes().to_vec()),
                     };
                     let out = dir.join(format!("regions.{extension}"));
                     write_out(&out, &content)?;

@@ -1,0 +1,35 @@
+---
+source: tests/iac_golden_test.rs
+expression: main_tf
+---
+# Generated offline by azdocs from snapshot [snapshot-id]
+
+locals {
+  azdocs_snapshot_id = "[snapshot-id]"
+  azdocs_tenant_id   = "fixture-tenant"
+}
+
+# Subscription: Development (sub-dev)
+resource "azurerm_resource_group" "rg_dev" {
+  name     = "rg-dev"
+  location = "ukwest"
+}
+
+# Subscription: Production (sub-prod)
+resource "azurerm_resource_group" "rg_mc_rg_app_aks_prod_uksouth" {
+  name     = "MC_rg-app_aks-prod_uksouth"
+  location = "uksouth"
+}
+
+resource "azurerm_resource_group" "rg_app" {
+  name     = "rg-app"
+  location = "uksouth"
+  tags = {
+    "env" = "prod"
+  }
+}
+
+resource "azurerm_resource_group" "rg_network" {
+  name     = "rg-network"
+  location = "uksouth"
+}

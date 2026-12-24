@@ -8,7 +8,132 @@ are cut from the Unreleased section at tag time; see
 
 ## [Unreleased]
 
-Nothing yet.
+## [1.0.0] - 2026-12-24
+
+See [docs/releases/1.0.0.md](docs/releases/1.0.0.md).
+
+### Added
+
+- One program for everything. `azdocs` is now the desktop app (`azdocs app`), the
+  command and an MCP server (`azdocs mcp`) in a single executable.
+- `azdocs mcp` lets AI assistants search stored snapshots, follow connections,
+  list findings, compare snapshots and write exports. It cannot reach Azure or
+  read credentials.
+- **Settings › Appearance › Glass opacity** sets how much of the desktop shows
+  through the sidebar.
+- Infrastructure as Code: starter Bicep, Terraform and Azure CLI files from a
+  snapshot, with `azdocs iac` and in the desktop app.
+- A new sample estate, Contoso, modelled on Microsoft's own fictional company: about 340
+  resources in 14 subscriptions across seven regions, with an AI platform, containers,
+  data, desktops and six snapshots. The desktop app opens it when there is no database,
+  and exports reports and diagrams from it. `azdocs sample` writes it as a database. It is
+  described in two files, so new Azure services are easy to add.
+- A timeline in **Snapshots**. It draws resources and findings over time, and selecting a
+  date opens that snapshot, with cards naming what changed since the one before.
+- A gallery of website screenshots, with each one full size to step through. Contoso's
+  websites have pictures too.
+- **Show on map** wherever the desktop app names a resource. It opens the group,
+  selects the resource and brings it into view.
+- **Focus mode** gives the map the whole window and keeps only the connections of
+  what is selected bright.
+- The estate map and Regions can be saved as an SVG, still or animated.
+- Charts in **Review**, beside the list. Findings, Tags and Changes each show how
+  much, what and where, and selecting a bar or a cell filters the list.
+- Three printed reports in place of one. **Infrastructure** says what is deployed, where
+  it runs and how it connects. **Findings** says what to fix first and how. The **full**
+  report has both, with a summary in front and lists behind. Choose with
+  `azdocs report --report infrastructure|findings|full`. Each has its own cover, and
+  charts on nearly every page.
+- PowerPoint: `azdocs report --format pptx` writes a summary deck of the same report,
+  with real text, shapes and speaker notes to edit.
+- `azdocs report --everything` prints every resource, connection, finding and piece of
+  evidence, with nothing cut.
+- **Settings › About**, with the version, links, licences and updates. The app asks
+  GitHub for a new version when it opens and once a day, unless you turn that off. A
+  Mac app from the disk image can then replace itself, Homebrew copies show the
+  command, and Windows and Linux open the download page.
+
+### Changed
+
+- The PDF, Word, Excel, HTML and draw.io files have the desktop app's look: white pages,
+  grey panels, bold headings and colour kept for data.
+- The Excel workbook opens on a summary with native charts and links to every sheet, and
+  every table can be sorted and filtered.
+- The draw.io workbook opens on an index that links to every sheet. It has new sheets for
+  private links and security groups, a link to each resource group in the portal, and
+  clearer network and resource group drawings.
+- **Reports & IaC** in the desktop app shows the real covers of your reports, and pictures of
+  the workbook and diagrams, to choose from.
+- **Snapshots** in the desktop app is redrawn. **What was collected** replaces Collected
+  data: every query in one list, failures first, each leading to its rows. **Collect
+  snapshot** shows what will be read, then fills in as it is.
+- The Overview and Reports & IaC fill a large window. The Overview shows more of each
+  list, and the covers get bigger.
+- **Infrastructure as Code** in the desktop app shows the code on each cover, how many
+  resources need a general fallback, and a list of what to resolve before you deploy.
+- `azdocs report --format all` includes PowerPoint.
+- The PDF is set in Inter. Word and PowerPoint use Arial.
+- A new logo: three snapshots leaning into an A, with a warm dot for the finding
+  they share. It is in the app icons, reports and draw.io files.
+- The desktop app is now native, drawn with GPUI, and replaces the Tauri version.
+  Snapshots, configuration and stored secrets carry over.
+- The desktop app has five places, Overview, Estate, Review, Reports & IaC and Snapshots,
+  each with its views in one bar.
+- The desktop app has a new, native look: a see-through sidebar, one toolbar in
+  place of the title bar, view bar and status bar, the system typeface, and light
+  and dark modes that apply to the whole window. The sidebar is Liquid Glass on
+  macOS 26 and later.
+- The tenant menu is at the foot of the sidebar, with the open database under it.
+  The snapshot menu is under the title.
+- The Overview shows each figure once. It adds resources, findings and tag coverage
+  by subscription, the most connected resources, and the other failing checks. The
+  snapshot trend is only in Timeline now.
+- Connectors on the estate map go round cards and names and keep apart from each
+  other, and linked cards sit closer together.
+- Lists in **Review** fit more rows. Each finding and change shows its resource group
+  and subscription in a column, and the filters take two rows.
+- **Find anything** searches views and resources together and replaces the
+  workspace menu.
+- Collecting and website screenshots have moved from Settings to Snapshots.
+- Command or Control 1 to 5 now open the five places.
+- Homebrew has one cask, `azdocs`, in place of the formula and the
+  `azdocs-desktop` cask. Existing installs are moved on upgrade.
+- The Windows installer puts `azdocs` on `PATH`.
+- Installing from source is `cargo install --path cli`.
+
+### Removed
+
+- The Field Report theme. A configuration with `theme = "field-report"` stops
+  `azdocs report` with an error that names the themes there are; remove the line. The
+  desktop app uses the built-in theme.
+- Theme settings that only the old reports used: `cover = "editorial"`,
+  `table = "hairline"`, `pdf_use_docx_fonts`, `running_header`, `divider_pages`,
+  `reference_scale`, `reference_table_borders` and `reference_table_inset_pt`. A custom
+  theme that still has one of them does not load.
+- The assessment and the separate technical reference. `--include-reference` still works
+  and does what `--everything` does. In a custom wording file, `[report.assessment]` and
+  `[report.type_index]` have made way for the sections of the new reports.
+- `[report] max_figure_nodes` no longer does anything. It is still accepted.
+- The Windows setup `.exe`, and the Linux AppImage and RPM packages. Use the MSI,
+  the DEB or the new archive.
+- Editing some advanced branding overrides for a single tenant in the app. They
+  still work from the TOML file.
+
+### Fixed
+
+- The two high-severity checks for network rules open to the internet missed any rule
+  with a single address or port, because Azure sends an empty list beside it. Collect a
+  new snapshot to see what they find; saved ones keep their findings.
+- Writing a report could end the program on Windows, which gave it a smaller stack
+  than macOS and Linux do.
+- Website screenshots could fail on Linux before the page had begun to load.
+- On Windows, a site that answers with an error page is now photographed, as on
+  macOS, instead of being recorded as a failure.
+
+### Security
+
+- Libraries with published security notices are updated, among them the ones for
+  TLS, SQLite and website screenshots.
 
 ## [0.4.1] - 2026-09-23
 
@@ -150,7 +275,8 @@ Softer Azure desktop theme and clearer Settings surfaces. See
 First public release: CLI, TUI and desktop explorer. See
 [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
-[Unreleased]: https://github.com/russmckendrick/azdocs/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/russmckendrick/azdocs/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/russmckendrick/azdocs/compare/v0.4.1...v1.0.0
 [0.4.1]: https://github.com/russmckendrick/azdocs/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/russmckendrick/azdocs/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/russmckendrick/azdocs/compare/v0.2.0...v0.3.0

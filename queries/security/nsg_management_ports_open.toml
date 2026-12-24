@@ -5,14 +5,16 @@ severity = "high"
 title_field = "summary"
 description = "NSG rules exposing RDP (3389) or SSH (22) to the Internet"
 kql = '''
+// Azure sends the plural fields of a one-value rule as [], which isnotempty()
+// calls not empty, so the lists are counted.
 resources
 | where type == "microsoft.network/networksecuritygroups"
 | mv-expand rule = properties.securityRules
 | where rule.properties.direction =~ "Inbound" and rule.properties.access =~ "Allow"
-| extend sources = iff(isnotempty(rule.properties.sourceAddressPrefixes), rule.properties.sourceAddressPrefixes, pack_array(rule.properties.sourceAddressPrefix))
+| extend sources = iff(array_length(rule.properties.sourceAddressPrefixes) > 0, rule.properties.sourceAddressPrefixes, pack_array(rule.properties.sourceAddressPrefix))
 | mv-expand source = sources
 | where tostring(source) in ("*", "0.0.0.0/0", "0.0.0.0", "::/0", "Internet")
-| extend ports = iff(isnotempty(rule.properties.destinationPortRanges), rule.properties.destinationPortRanges, pack_array(rule.properties.destinationPortRange))
+| extend ports = iff(array_length(rule.properties.destinationPortRanges) > 0, rule.properties.destinationPortRanges, pack_array(rule.properties.destinationPortRange))
 | mv-expand port = ports
 | extend port = tostring(port),
          rangeStart = toint(split(port, "-")[0]),

@@ -4,6 +4,27 @@ Every `azdocs` subcommand shares the global flags below. Subcommand-specific
 options are covered on their own pages; this page collects the flags and
 environment variables that are easy to miss.
 
+## At a glance
+
+| Command | Does | Contacts Azure |
+|---|---|---|
+| [`init`](#init) | Writes a configuration file | No |
+| `check` | Tests sign-in, visible subscriptions and permissions | Yes |
+| [`config`](../reference/configuration-file.md#save-validate-and-diagnose) | Shows, validates and changes settings | No |
+| [`collect`](#collect) | Saves a new snapshot | Yes |
+| [`snapshots`](#snapshots) | Lists, compares and removes snapshots | No |
+| [`report`](reports.md) | Writes reports | No |
+| [`diagram`](diagrams.md) | Writes diagrams | No |
+| [`iac`](iac.md) | Writes Bicep, Terraform or Azure CLI | No |
+| [`query`](#query) | Lists, shows and runs queries | `run` only |
+| [`browse`](#browse) | Browses a snapshot in the terminal | No |
+| [`app`](#app) | Opens the desktop app | When you collect, test or capture |
+| [`mcp`](#mcp) | Serves snapshots to an AI assistant | No |
+| [`sample`](#sample) | Writes a made-up estate | No |
+| [`completions`](installation.md#shell-completions) | Prints shell completions | No |
+
+`azdocs <command> --help` lists every option.
+
 ## Global flags
 
 | Flag | Effect |
@@ -47,6 +68,34 @@ azdocs snapshots show latest --format json | jq '.query_runs[] | select(.error !
 every query failed or collection was cancelled. `--fail-on partial` also fails
 for audit warnings and incomplete inventory, including dropped inventory rows.
 The snapshot line is always printed first, so a pipeline still learns the id.
+
+## `app`
+
+```sh
+azdocs app                      # open the desktop app
+azdocs app path/to/azdocs.db    # with another database
+```
+
+Only in builds that include the [desktop app](desktop.md): the macOS app, the
+Windows installer and the Linux desktop packages.
+
+## `mcp`
+
+Serves stored snapshots to an AI assistant on standard input and output. The
+assistant starts it; see [AI assistants](mcp.md).
+
+## `sample`
+
+```sh
+azdocs sample contoso.db                      # six snapshots of a made-up estate
+azdocs sample contoso.db --date 2026-12-01    # the newest dated then
+azdocs sample contoso.db --estate mine.toml   # an estate you describe
+```
+
+Writes a database to try azdocs with, without an Azure subscription. Nothing is
+contacted. It prints the command to use next, with the tenant to select. The file
+must not exist yet, so it cannot replace a real one. See
+[the sample estate](../development/sample-estate.md) for the file `--estate` reads.
 
 ## `init`
 

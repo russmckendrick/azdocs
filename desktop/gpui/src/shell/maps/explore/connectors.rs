@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) struct Connector {
-    pub points: [Point<Pixels>; 4],
+    pub points: Vec<Point<Pixels>>,
     pub color: Hsla,
     pub hot: bool,
 }
@@ -10,9 +10,13 @@ impl Connector {
     // Keep the shared router's ports and hit targets. Round only the turns,
     // bounded by both adjacent runs so short approaches never double back.
     pub fn paint(&self, origin: Point<Pixels>, win: &mut Window) {
-        let path = self.points.map(|p| p + origin);
-        let [start, _, _, end] = path;
-        let Some(&tail) = path[..3].iter().rev().find(|&&p| p != end) else {
+        if self.points.len() < 2 {
+            return;
+        }
+        let path: Vec<Point<Pixels>> = self.points.iter().map(|&p| p + origin).collect();
+        let start = path[0];
+        let end = *path.last().expect("path has >= 2 points");
+        let Some(&tail) = path[..path.len() - 1].iter().rev().find(|&&p| p != end) else {
             return;
         };
         let mut stroke = PathBuilder::stroke(px(if self.hot { 2.5 } else { 1.5 }));

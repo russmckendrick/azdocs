@@ -2,6 +2,7 @@
 
 | Version | Notes |
 |---|---|
+| [v1.0.0](1.0.0.md) | One program for desktop, command and AI assistants; native app, new reports and a sample estate |
 | [v0.4.1](0.4.1.md) | Signed Windows installers, desktop app and CLI |
 | [v0.4.0](0.4.0.md) | Azure document theme, world maps in print and draw.io, Estate and Inventory merged |
 | [v0.3.0](0.3.0.md) | Desktop dashboard and Regions explorer, clearer collection outcomes and inline capture previews |

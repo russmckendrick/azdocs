@@ -1,10 +1,13 @@
 use super::*;
+use crate::record::{self, Jump};
 
 // Sizing the columns from the space above their minima keeps the same
 // proportions when a side pane opens. Compact mode folds Location into Type.
 const MINIMUMS: [f32; 4] = [6., 4., 5., 6.5];
 const DEFAULTS: [[f32; 4]; 2] = [[0.47, 0.34, 0.19, 0.], [0.60, 0.40, 0., 0.]];
 const DIVIDER: f32 = 0.75;
+/// The way to the map, after the last column.
+const PLACE: f32 = 1.75;
 
 pub(super) struct ColumnWidths {
     weights: [[f32; 4]; 2],
@@ -56,12 +59,12 @@ impl Explorer {
             .test_support()
             .aria_label(label)
             .w(rems(DIVIDER))
-            .h_7()
+            .h_6()
             .flex_none()
             .justify_center()
             .cursor_col_resize()
             .hover(|s| s.bg(p.hover))
-            .child(div().w_px().h_4().bg(p.border))
+            .child(div().w(HAIR).h_3p5().bg(p.border))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |s, e: &MouseDownEvent, _, cx| {
@@ -87,7 +90,7 @@ impl Explorer {
                         return;
                     };
                     let width = s.scroll.0.borrow().base_handle.bounds().size.width;
-                    let fixed = MINIMUMS.iter().sum::<f32>() + 2. + 3. * DIVIDER
+                    let fixed = MINIMUMS.iter().sum::<f32>() + 2. + PLACE + 4. * DIVIDER
                         - if compact { MINIMUMS[2] + DIVIDER } else { 0. };
                     let available = width - window.rem_size() * fixed;
                     if available <= px(0.) {
@@ -122,22 +125,16 @@ impl Explorer {
         let p = palette(cx);
         let w = words(cx);
         let m = &self.model;
-        let mut table = v_flex()
-            .flex_1()
-            .min_h_0()
-            .bg(p.panel)
-            .border_t_1()
-            .border_color(p.border)
-            .child(
-                h_flex()
-                    .px_4()
-                    .h_9()
-                    .flex_none()
-                    .bg(p.canvas)
-                    .border_b_1()
-                    .border_color(p.border)
-                    .child(self.columns(None, compact, cx)),
-            );
+        // The rows are inset, so the heading adds that inset to their padding.
+        let table = v_flex().flex_1().min_h_0().child(
+            h_flex()
+                .px(px(28.))
+                .h_7()
+                .flex_none()
+                .border_b(HAIR)
+                .border_color(p.line)
+                .child(self.columns(None, compact, cx)),
+        );
         if m.results.visible.is_empty() {
             return table.child(empty(
                 if m.estate.rows.is_empty() {
@@ -184,11 +181,10 @@ impl Explorer {
                             .role(Role::ListBoxOption)
                             .aria_label(label)
                             .aria_selected(selected)
-                            .h(rems(3.125))
-                            .px_4()
-                            .border_b_1()
-                            .border_color(p.line)
-                            .bg(if selected { p.selected } else { p.panel })
+                            .h(px(44.))
+                            .px(px(14.))
+                            .rounded(px(9.))
+                            .when(selected, |r| r.bg(p.selection).text_color(p.on_fill))
                             .when(!selected, |r| r.hover(|r| r.bg(p.hover)))
                             .on_click(cx.listener(move |s, e: &ClickEvent, win, cx| {
                                 let modifiers = e.modifiers();
@@ -201,57 +197,65 @@ impl Explorer {
         )
         .track_scroll(&self.scroll)
         .size_full();
-        table = table.child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .relative()
-                .id("inventory")
-                .test_support()
-                .role(Role::ListBox)
-                .aria_label(w.desktop.estate.list_aria.clone())
-                .track_focus(&self.table_focus)
-                .focus_visible(|s| s.border_y_1().border_color(p.accent))
-                .on_key_down(cx.listener(|s, e: &KeyDownEvent, window, cx| {
-                    let modifiers = e.keystroke.modifiers;
-                    if modifiers.secondary(cx) {
-                        match e.keystroke.key.as_str() {
-                            "a" => {
-                                s.model.selection.all(&s.model.results.visible);
-                                cx.notify();
+        table.child(
+            div().flex_1().min_h_0().px(px(14.)).py_1p5().child(
+                div()
+                    .size_full()
+                    .relative()
+                    .rounded(px(9.))
+                    .id("inventory")
+                    .test_support()
+                    .role(Role::ListBox)
+                    .aria_label(w.desktop.estate.list_aria.clone())
+                    .track_focus(&self.table_focus)
+                    .focus_visible(|s| s.border_1().border_color(p.accent))
+                    .on_key_down(cx.listener(|s, e: &KeyDownEvent, window, cx| {
+                        let modifiers = e.keystroke.modifiers;
+                        if modifiers.secondary(cx) {
+                            match e.keystroke.key.as_str() {
+                                "a" => {
+                                    s.model.selection.all(&s.model.results.visible);
+                                    cx.notify();
+                                }
+                                "c" => s.copy_selection(cx),
+                                _ => return,
                             }
-                            "c" => s.copy_selection(cx),
-                            _ => return,
+                            cx.stop_propagation();
+                            return;
                         }
-                        cx.stop_propagation();
-                        return;
-                    }
-                    let rows = &s.model.results.visible;
-                    let at = s
-                        .model
-                        .selection
-                        .active
-                        .and_then(|i| rows.iter().position(|&v| v == i));
-                    let last = rows.len().saturating_sub(1);
-                    let pos = match e.keystroke.key.as_str() {
-                        "down" => at.map_or(0, |i| (i + 1).min(last)),
-                        "up" => at.map_or(last, |i| i.saturating_sub(1)),
-                        "home" => 0,
-                        "end" => last,
-                        "pageup" => at.unwrap_or(0).saturating_sub(10),
-                        "pagedown" => (at.unwrap_or(0) + 10).min(last),
-                        "enter" => at.unwrap_or(0),
-                        _ => return,
-                    };
-                    if pos < rows.len() {
-                        s.choose_row(pos, modifiers.shift, false, window, cx);
-                        cx.stop_propagation();
-                    }
-                }))
-                .child(list)
-                .vertical_scrollbar(&self.scroll),
-        );
-        table
+                        if e.keystroke.key == "m" {
+                            if let Some(ix) = s.model.selection.active {
+                                cx.emit(Jump::Map(ix));
+                                cx.stop_propagation();
+                            }
+                            return;
+                        }
+                        let rows = &s.model.results.visible;
+                        let at = s
+                            .model
+                            .selection
+                            .active
+                            .and_then(|i| rows.iter().position(|&v| v == i));
+                        let last = rows.len().saturating_sub(1);
+                        let pos = match e.keystroke.key.as_str() {
+                            "down" => at.map_or(0, |i| (i + 1).min(last)),
+                            "up" => at.map_or(last, |i| i.saturating_sub(1)),
+                            "home" => 0,
+                            "end" => last,
+                            "pageup" => at.unwrap_or(0).saturating_sub(10),
+                            "pagedown" => (at.unwrap_or(0) + 10).min(last),
+                            "enter" => at.unwrap_or(0),
+                            _ => return,
+                        };
+                        if pos < rows.len() {
+                            s.choose_row(pos, modifiers.shift, false, window, cx);
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .child(list)
+                    .vertical_scrollbar(&self.scroll),
+            ),
+        )
     }
 }
 
@@ -292,7 +296,7 @@ impl Explorer {
                         .when(sort == Sort::Issues, |v| v.justify_end())
                         .child(caption(name, cx).when(current, |v| v.text_color(p.accent)))
                         .when(current, |v| {
-                            v.child(Icon::new(direction).small().text_color(p.accent))
+                            v.child(Icon::new(direction).size(px(11.)).text_color(p.accent))
                         }),
                 )
                 .on_click(cx.listener(move |s, _, _, cx| {
@@ -301,7 +305,7 @@ impl Explorer {
         )
     }
 
-    fn signals(&self, ix: usize, cx: &App) -> Div {
+    fn signals(&self, ix: usize, selected: bool, cx: &App) -> Div {
         let row = &self.model.estate.rows[ix];
         let p = palette(cx);
         let slot = |n: usize, icon, color: Hsla| {
@@ -309,14 +313,16 @@ impl Explorer {
                 v.child(
                     h_flex()
                         .gap_1()
-                        .rounded_md()
-                        .px_1p5()
-                        .py_0p5()
-                        .text_xs()
-                        .bg(color.opacity(0.12))
-                        .text_color(color)
-                        .child(Icon::new(icon).small())
-                        .child(n.to_string()),
+                        .child(
+                            Icon::new(icon)
+                                .size(px(13.))
+                                .text_color(on_row(selected, color, cx)),
+                        )
+                        .child(
+                            div()
+                                .text_color(on_row(selected, p.secondary, cx))
+                                .child(n.to_string()),
+                        ),
                 )
             })
         };
@@ -325,12 +331,19 @@ impl Explorer {
         if issues + links == 0 {
             return h_flex()
                 .justify_end()
-                .text_color(p.secondary)
+                .text_color(on_row(selected, p.secondary, cx))
                 .child(words(cx).common.verdict.none.clone());
         }
+        let max_severity = row
+            .issues
+            .iter()
+            .map(|&i| self.model.estate.findings[i].severity)
+            .min()
+            .map(|s| severity_ink(s.as_str(), cx))
+            .unwrap_or(p.warning_text);
         h_flex()
             .gap_1()
-            .child(slot(issues, IconName::TriangleAlert, p.danger))
+            .child(slot(issues, IconName::TriangleAlert, max_severity))
             .child(slot(links, IconName::GitBranch, p.secondary))
     }
 
@@ -344,18 +357,20 @@ impl Explorer {
             let e = &self.model.estate;
             let row = &e.rows[ix];
             let group = &e.groups[row.group];
+            let selected = self.model.selection.rows.contains(&ix);
+            let quiet = on_row(selected, p.secondary, cx);
             let secondary = |text: &str| {
                 div()
                     .truncate()
                     .text_xs()
-                    .text_color(p.secondary)
+                    .text_color(quiet)
                     .child(text.to_owned())
             };
             let resource = h_flex()
                 .gap_3()
                 .child(
                     img(self.icons[&row.resource.azure_type].clone())
-                        .size_6()
+                        .size(px(26.))
                         .flex_none()
                         .object_fit(ObjectFit::Contain),
                 )
@@ -366,29 +381,36 @@ impl Explorer {
                         .child(
                             div()
                                 .truncate()
-                                .font_weight(FontWeight::SEMIBOLD)
+                                .font_weight(FontWeight::MEDIUM)
                                 .child(row.resource.name.clone()),
                         )
                         .when(!matches!(self.model.filters.scope, Scope::Group(_)), |v| {
-                            v.child(secondary(&group.name))
+                            let label = if matches!(self.model.filters.scope, Scope::All)
+                                && e.subscriptions.len() > 1
+                            {
+                                let sub = e
+                                    .subscriptions
+                                    .iter()
+                                    .find(|s| s.id == group.subscription)
+                                    .map_or(&group.subscription, |s| &s.name);
+                                format!("{sub} · {}", group.name)
+                            } else {
+                                group.name.clone()
+                            };
+                            v.child(secondary(&label))
                         }),
                 );
             let kind = v_flex()
-                .child(
-                    div()
-                        .truncate()
-                        .text_color(p.secondary)
-                        .child(row.kind.clone()),
-                )
+                .child(div().truncate().text_color(quiet).child(row.kind.clone()))
                 .when(compact, |v| v.child(secondary(&row.location)));
             (
                 resource,
                 kind,
                 div()
                     .truncate()
-                    .text_color(p.secondary)
+                    .text_color(quiet)
                     .child(row.location.clone()),
-                self.signals(ix, cx),
+                self.signals(ix, selected, cx),
             )
         } else {
             (
@@ -423,5 +445,30 @@ impl Explorer {
                 })
             })
             .child(cell(3, signals))
+            .child(
+                h_flex()
+                    .flex_none()
+                    .w(rems(PLACE))
+                    .when(ix.is_none(), |v| v.ml(rems(DIVIDER)))
+                    .justify_end()
+                    .when_some(ix, |v, ix| {
+                        let row = &self.model.estate.rows[ix];
+                        let selected = self.model.selection.rows.contains(&ix);
+                        v.child(
+                            record::map_button(
+                                ("row-map", ix),
+                                &row.resource.name,
+                                on_row(selected, p.secondary, cx),
+                                cx,
+                            )
+                            .on_click(cx.listener(
+                                move |_, _, _, cx| {
+                                    cx.stop_propagation();
+                                    cx.emit(Jump::Map(ix));
+                                },
+                            )),
+                        )
+                    }),
+            )
     }
 }

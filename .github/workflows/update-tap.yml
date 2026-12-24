@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   update-tap:
-    name: "🍻 Update formula and cask"
+    name: "🍻 Update the cask"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -49,9 +49,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          for FILE in azdocs-darwin-amd64.tar.gz.sha256 azdocs-darwin-arm64.tar.gz.sha256 azdocs-linux-amd64.tar.gz.sha256 azdocs-linux-arm64.tar.gz.sha256 azdocs-desktop-macos-arm64.dmg.sha256; do
+          for FILE in azdocs-darwin-amd64.tar.gz.sha256 azdocs-linux-amd64.tar.gz.sha256 azdocs-linux-arm64.tar.gz.sha256 azdocs-desktop-macos-arm64.dmg.sha256; do
             gh release download "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --pattern "${FILE}" --dir build
           done
+
+      - name: "📥 Check out source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: source
 
       - name: "📥 Check out Homebrew tap"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -60,81 +65,27 @@ jobs:
           ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           path: homebrew-tap
 
-      - name: "🧪 Brew formula and cask"
+      # One cask for everyone. Apple silicon Macs get the app with the command
+      # inside it; Intel Macs and Linux get the command alone.
+      - name: "🍻 Write the cask"
         env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
-          DARWIN_AMD64_SHA=$(cut -d' ' -f1 build/azdocs-darwin-amd64.tar.gz.sha256)
-          DARWIN_ARM64_SHA=$(cut -d' ' -f1 build/azdocs-darwin-arm64.tar.gz.sha256)
-          LINUX_AMD64_SHA=$(cut -d' ' -f1 build/azdocs-linux-amd64.tar.gz.sha256)
-          LINUX_ARM64_SHA=$(cut -d' ' -f1 build/azdocs-linux-arm64.tar.gz.sha256)
-          DESKTOP_DMG_SHA=$(cut -d' ' -f1 build/azdocs-desktop-macos-arm64.dmg.sha256)
+          mkdir -p homebrew-tap/Casks
+          source/.github/scripts/cask.sh "${RELEASE_VERSION}" build > homebrew-tap/Casks/azdocs.rb
 
+          # Up to 0.4 there was a formula for the command and a second cask for
+          # the app. Homebrew moves people across on their next update when
+          # those are gone and these files name the cask.
           cd homebrew-tap
-          mkdir -p Formula Casks
-
-          cat > Formula/azdocs.rb << EOF
-          class Azdocs < Formula
-            desc "Audit, explore and document Azure estates from local snapshots"
-            homepage "https://github.com/${GITHUB_REPOSITORY}"
-            version "${RELEASE_VERSION}"
-            license "MIT"
-
-            on_macos do
-              if Hardware::CPU.arm?
-                url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/azdocs-darwin-arm64.tar.gz"
-                sha256 "${DARWIN_ARM64_SHA}"
-              else
-                url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/azdocs-darwin-amd64.tar.gz"
-                sha256 "${DARWIN_AMD64_SHA}"
-              end
-            end
-
-            on_linux do
-              if Hardware::CPU.arm?
-                url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/azdocs-linux-arm64.tar.gz"
-                sha256 "${LINUX_ARM64_SHA}"
-              else
-                url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/azdocs-linux-amd64.tar.gz"
-                sha256 "${LINUX_AMD64_SHA}"
-              end
-            end
-
-            def install
-              bin.install "azdocs"
-              prefix.install "LICENSE", "THIRD_PARTY_NOTICES.md"
-              prefix.install "data", "docs"
-            end
-
-            test do
-              assert_match version.to_s, shell_output("#{bin}/azdocs --version")
-            end
-          end
-          EOF
-
-          cat > Casks/azdocs-desktop.rb << EOF
-          cask "azdocs-desktop" do
-            version "${RELEASE_VERSION}"
-            sha256 "${DESKTOP_DMG_SHA}"
-
-            url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v#{version}/azdocs-desktop-macos-arm64.dmg"
-            name "azdocs"
-            desc "Desktop explorer for offline Azure estate snapshots"
-            homepage "https://github.com/${GITHUB_REPOSITORY}"
-
-            depends_on arch: :arm64
-
-            livecheck do
-              url :url
-              strategy :github_latest
-            end
-
-            app "azdocs.app"
-          end
-          EOF
+          rm -f Formula/azdocs.rb Casks/azdocs-desktop.rb
+          for FILE in tap_migrations.json cask_renames.json; do
+            [ -f "${FILE}" ] || echo '{}' > "${FILE}"
+          done
+          jq '. + {"azdocs": "azdocs"}' tap_migrations.json > new.json && mv new.json tap_migrations.json
+          jq '. + {"azdocs-desktop": "azdocs"}' cask_renames.json > new.json && mv new.json cask_renames.json
 
       - name: "🚚 Validate and publish tap changes"
         working-directory: homebrew-tap
@@ -143,12 +94,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ruby -c Formula/azdocs.rb
-          ruby -c Casks/azdocs-desktop.rb
+          ruby -c Casks/azdocs.rb
 
           git config user.name "GitHub Actions"
           git config user.email "actions@github.com"
-          git add -- Formula/azdocs.rb Casks/azdocs-desktop.rb
+          git add -A -- Casks Formula tap_migrations.json cask_renames.json
           if git diff --cached --quiet; then
             echo "Homebrew tap is already current."
             exit 0

@@ -66,6 +66,8 @@ pub struct Palette {
     pub surface: String,
     /// Alternating table row fill; only used when `layout.zebra_rows`.
     pub zebra: String,
+    /// The rounded panels that charts, short lists and tables sit on.
+    pub card: String,
     /// Bars in single-series charts, and the track behind every bar.
     pub bar: String,
     pub bar_track: String,
@@ -74,6 +76,10 @@ pub struct Palette {
     /// The resource-locations world map.
     pub map: MapPalette,
     pub severity: Severity,
+    /// Outcomes: a policy that passed, a control that failed.
+    pub status: StatusPalette,
+    /// Cover artwork colours, one set per report and one for the appendix.
+    pub covers: CoverPalettes,
     /// The HTML surfaces' `prefers-color-scheme: dark` remap. Expressions
     /// may name any light field (`$surface`, `$ink`, ...); the defaults derive
     /// everything from the light palette so a theme need not spell it out.
@@ -171,6 +177,100 @@ impl Default for MapPalette {
     }
 }
 
+/// Colours for outcomes. They always sit beside a word that says the same.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StatusPalette {
+    pub pass: String,
+    pub fail: String,
+    pub unknown: String,
+}
+
+impl Default for StatusPalette {
+    fn default() -> Self {
+        Self {
+            pass: "$primary".to_owned(),
+            fail: "$accent".to_owned(),
+            unknown: "$rule".to_owned(),
+        }
+    }
+}
+
+/// Which cover a sheet wears. Each report has its own, and the full report
+/// opens its three parts with the colours of the part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Tone {
+    Infrastructure,
+    Findings,
+    Full,
+    Appendix,
+}
+
+impl Tone {
+    pub const ALL: [Self; 4] = [
+        Self::Infrastructure,
+        Self::Findings,
+        Self::Full,
+        Self::Appendix,
+    ];
+
+    /// Stable name, as the theme file and the virtual file names spell it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Infrastructure => "infrastructure",
+            Self::Findings => "findings",
+            Self::Full => "full",
+            Self::Appendix => "appendix",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CoverPalettes {
+    pub infrastructure: CoverColors,
+    pub findings: CoverColors,
+    pub full: CoverColors,
+    pub appendix: CoverColors,
+}
+
+impl CoverPalettes {
+    pub fn tone(&self, tone: Tone) -> &CoverColors {
+        match tone {
+            Tone::Infrastructure => &self.infrastructure,
+            Tone::Findings => &self.findings,
+            Tone::Full => &self.full,
+            Tone::Appendix => &self.appendix,
+        }
+    }
+}
+
+/// What cover artwork may name as `{{cover_top}}` and so on: a background that
+/// runs from top to bottom, and up to three sheets laid over it. The defaults
+/// come from the band, so a theme that names none has one cover colour.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CoverColors {
+    pub top: String,
+    pub bottom: String,
+    pub sheet_1: String,
+    pub sheet_2: String,
+    pub sheet_3: String,
+}
+
+impl Default for CoverColors {
+    fn default() -> Self {
+        Self {
+            top: "$band".to_owned(),
+            bottom: "darken($band, 0.4)".to_owned(),
+            sheet_1: "lighten($band, 0.12)".to_owned(),
+            sheet_2: "lighten($band, 0.26)".to_owned(),
+            sheet_3: "lighten($band, 0.42)".to_owned(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Severity {
@@ -185,13 +285,13 @@ pub struct Severity {
 pub struct SeverityColors {
     pub text: String,
     pub fill: String,
+    /// The strong colour of a bar, dot or cell. Empty takes `text`.
+    pub mark: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Typography {
-    /// Prefer the Word families in PDF when those faces are installed.
-    pub pdf_use_docx_fonts: bool,
     /// Display family used by covers, headings and prominent figures.
     pub serif: String,
     /// Working families used by the PDF and HTML; they must be loadable by the
@@ -215,22 +315,21 @@ pub struct Typography {
     pub stat_value_pt: f32,
     pub stat_label_pt: f32,
     pub line_height: f32,
-    /// Working text scale for the optional technical reference.
-    pub reference_scale: f32,
+    /// Weight of headings and key figures, and of a cover title. Faces are
+    /// chosen by weight, so a family without one takes its nearest.
+    pub heading_weight: u16,
+    pub title_weight: u16,
+    /// Letter spacing of a cover title in ems; large type sets tighter.
+    pub title_tracking_em: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Layout {
-    pub reference_table_borders: bool,
-    pub reference_table_inset_pt: f32,
     pub cover: CoverStyle,
     pub table: TableStyle,
     pub stat: StatStyle,
     pub heading_numbering: bool,
-    /// Full-page divider before each top-level chapter.
-    pub divider_pages: bool,
-    pub running_header: bool,
     pub zebra_rows: bool,
     pub rule_pt: f32,
     pub radius_pt: f32,
@@ -239,22 +338,26 @@ pub struct Layout {
     pub cover_band_pt: f32,
     /// File name of an A4 portrait SVG drawn full-bleed behind the cover, from
     /// `data/themes/backgrounds/` or `<config dir>/azdocs/themes/backgrounds/`.
-    /// Empty keeps the strategy's own fills. It replaces the `band` fill of the
-    /// `block` and `band` covers, so there it must carry `on_band` text; behind
-    /// an `editorial` cover it carries `ink`.
+    /// Empty keeps the strategy's own fills. It replaces the `band` fill, so it
+    /// must carry `on_band` text.
     pub cover_background: String,
+    /// File name of a 16:9 SVG from the same places, behind the covers and
+    /// headline figures of a presentation. It must carry `on_band` text at its
+    /// lower left. Empty fills those with `band`.
+    pub slide_background: String,
 }
 
-/// Cover strategies. Every emitter implements all three; a theme picks one.
+/// Cover strategies. Every emitter implements all of them; a theme picks one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CoverStyle {
     /// Colour band across the top, content left-aligned below it.
     Band,
-    /// Centred type with a hairline rule, no fills.
-    Editorial,
     /// Full-bleed colour block with reversed-out title.
     Block,
+    /// Full-bleed artwork with a large title in its lower half, and a sheet
+    /// of the same artwork opening each part of the full report.
+    Poster,
 }
 
 /// Table header/body strategies.
@@ -263,10 +366,10 @@ pub enum CoverStyle {
 pub enum TableStyle {
     /// Filled `primary` header with `on_primary` text, full grid.
     SolidHeader,
-    /// Horizontal hairlines only, no vertical rules, no header fill.
-    Hairline,
     /// Tinted header, horizontal rules only.
     Banded,
+    /// On a rounded panel: a quiet header and a hairline above each row.
+    Card,
 }
 
 /// Summary-statistic strategies.
@@ -286,24 +389,27 @@ pub enum StatStyle {
 impl Default for Palette {
     fn default() -> Self {
         Self {
-            primary: "#1c2430".to_owned(),
-            primary_dark: "#14181d".to_owned(),
-            primary_tint: "#f3efe7".to_owned(),
+            primary: "#1d1d1f".to_owned(),
+            primary_dark: "#1d1d1f".to_owned(),
+            primary_tint: "#f5f5f7".to_owned(),
             accent: "$primary".to_owned(),
             accent_tint: "lighten($primary, 0.9)".to_owned(),
-            on_primary: "#faf8f4".to_owned(),
-            band: "#1c2430".to_owned(),
-            on_band: "#faf8f4".to_owned(),
-            ink: "#1c2430".to_owned(),
-            muted: "#5a6470".to_owned(),
-            rule: "#d8d2c6".to_owned(),
-            surface: "#faf8f4".to_owned(),
-            zebra: "#f3efe7".to_owned(),
+            on_primary: "#ffffff".to_owned(),
+            band: "#0b56dc".to_owned(),
+            on_band: "#ffffff".to_owned(),
+            ink: "#1d1d1f".to_owned(),
+            muted: "#606065".to_owned(),
+            rule: "#dcdce0".to_owned(),
+            surface: "#ffffff".to_owned(),
+            zebra: "#f5f5f7".to_owned(),
+            card: "$zebra".to_owned(),
             bar: "$muted".to_owned(),
             bar_track: "$zebra".to_owned(),
             series: SeriesPalette::default(),
             map: MapPalette::default(),
             severity: Severity::default(),
+            status: StatusPalette::default(),
+            covers: CoverPalettes::default(),
             dark: DarkPalette::default(),
         }
     }
@@ -312,17 +418,17 @@ impl Default for Palette {
 impl Default for Severity {
     fn default() -> Self {
         Self {
-            high: SeverityColors::new("#a83a22", "#f5e4df"),
-            medium: SeverityColors::new("#8a6d00", "#f3edd1"),
-            low: SeverityColors::new("#5a6470", "#f3efe7"),
-            info: SeverityColors::new("$primary", "lighten($primary, 0.9)"),
+            high: SeverityColors::new("#c0000e", "#ffe6e5"),
+            medium: SeverityColors::new("#9c4100", "#ffeed6"),
+            low: SeverityColors::new("#0060bf", "#e2effd"),
+            info: SeverityColors::new("#606065", "#ececef"),
         }
     }
 }
 
 impl Default for SeverityColors {
     fn default() -> Self {
-        Self::new("#1a1a2e", "#eeeef2")
+        Self::new("#606065", "#ececef")
     }
 }
 
@@ -331,6 +437,7 @@ impl SeverityColors {
         Self {
             text: text.to_owned(),
             fill: fill.to_owned(),
+            mark: String::new(),
         }
     }
 }
@@ -351,13 +458,12 @@ impl Severity {
 impl Default for Typography {
     fn default() -> Self {
         Self {
-            serif: "IBM Plex Serif".to_owned(),
-            sans: "IBM Plex Sans".to_owned(),
+            serif: "Inter".to_owned(),
+            sans: "Inter".to_owned(),
             mono: "IBM Plex Mono".to_owned(),
-            pdf_use_docx_fonts: false,
-            docx_serif: "Georgia".to_owned(),
-            docx_sans: "Aptos".to_owned(),
-            docx_mono: "Aptos Mono".to_owned(),
+            docx_serif: "Arial".to_owned(),
+            docx_sans: "Arial".to_owned(),
+            docx_mono: "Courier New".to_owned(),
             base_pt: 11.0,
             small_pt: 9.0,
             table_pt: 9.0,
@@ -370,7 +476,9 @@ impl Default for Typography {
             stat_value_pt: 22.0,
             stat_label_pt: 9.0,
             line_height: 1.45,
-            reference_scale: 0.9,
+            heading_weight: 400,
+            title_weight: 400,
+            title_tracking_em: 0.0,
         }
     }
 }
@@ -378,20 +486,17 @@ impl Default for Typography {
 impl Default for Layout {
     fn default() -> Self {
         Self {
-            reference_table_borders: true,
-            reference_table_inset_pt: 3.0,
-            cover: CoverStyle::Editorial,
-            table: TableStyle::Hairline,
+            cover: CoverStyle::Poster,
+            table: TableStyle::Card,
             stat: StatStyle::Bare,
             heading_numbering: false,
-            divider_pages: false,
-            running_header: true,
             zebra_rows: false,
             rule_pt: 0.5,
             radius_pt: 3.0,
             table_inset_pt: 6.0,
             cover_band_pt: 0.0,
             cover_background: String::new(),
+            slide_background: String::new(),
         }
     }
 }
@@ -409,10 +514,20 @@ pub struct ThemeTokens {
     pub typography: Typography,
     pub layout: Layout,
     /// `layout.cover_background` with its `{{field}}` placeholders filled from
-    /// the resolved palette. Emitters read the file from here; the name alone
-    /// travels to the Typst template.
+    /// the resolved palette, once per tone. Empty when the theme names no
+    /// artwork. The name alone travels to the Typst template.
     #[serde(skip)]
-    pub cover_background_svg: Option<String>,
+    pub cover_art: BTreeMap<Tone, String>,
+    /// `layout.slide_background`, likewise.
+    #[serde(skip)]
+    pub slide_art: BTreeMap<Tone, String>,
+}
+
+impl ThemeTokens {
+    /// The artwork behind a cover or part opener of this tone.
+    pub fn art(&self, tone: Tone) -> Option<&str> {
+        self.cover_art.get(&tone).map(String::as_str)
+    }
 }
 
 impl ThemeSpec {
@@ -457,6 +572,7 @@ impl ThemeSpec {
             ("rule", &p.rule),
             ("surface", &p.surface),
             ("zebra", &p.zebra),
+            ("card", &p.card),
         ];
         let mut resolved: std::collections::BTreeMap<&str, String> = Default::default();
         for (field, expr) in light {
@@ -484,9 +600,26 @@ impl ThemeSpec {
         }
         let at = |field: &str, expr: &str| color::resolve(&format!("{name}: {field}"), expr, &vars);
         let severity = |field: &str, s: &SeverityColors| -> Result<SeverityColors, ThemeError> {
+            let text = at(&format!("palette.severity.{field}.text"), &s.text)?;
+            let mark = if s.mark.trim().is_empty() {
+                text.clone()
+            } else {
+                at(&format!("palette.severity.{field}.mark"), &s.mark)?
+            };
             Ok(SeverityColors {
-                text: at(&format!("palette.severity.{field}.text"), &s.text)?,
+                text,
                 fill: at(&format!("palette.severity.{field}.fill"), &s.fill)?,
+                mark,
+            })
+        };
+        let cover = |field: &str, c: &CoverColors| -> Result<CoverColors, ThemeError> {
+            let of = |part: &str, expr: &str| at(&format!("palette.covers.{field}.{part}"), expr);
+            Ok(CoverColors {
+                top: of("top", &c.top)?,
+                bottom: of("bottom", &c.bottom)?,
+                sheet_1: of("sheet_1", &c.sheet_1)?,
+                sheet_2: of("sheet_2", &c.sheet_2)?,
+                sheet_3: of("sheet_3", &c.sheet_3)?,
             })
         };
         // Empty stays empty: it is how an optional colour says "none".
@@ -538,6 +671,7 @@ impl ThemeSpec {
                 rule: take(&mut resolved, "rule"),
                 surface: take(&mut resolved, "surface"),
                 zebra: take(&mut resolved, "zebra"),
+                card: take(&mut resolved, "card"),
                 bar: at("palette.bar", &p.bar)?,
                 bar_track: at("palette.bar_track", &p.bar_track)?,
                 series,
@@ -547,6 +681,17 @@ impl ThemeSpec {
                     medium: severity("medium", &p.severity.medium)?,
                     low: severity("low", &p.severity.low)?,
                     info: severity("info", &p.severity.info)?,
+                },
+                status: StatusPalette {
+                    pass: at("palette.status.pass", &p.status.pass)?,
+                    fail: at("palette.status.fail", &p.status.fail)?,
+                    unknown: at("palette.status.unknown", &p.status.unknown)?,
+                },
+                covers: CoverPalettes {
+                    infrastructure: cover("infrastructure", &p.covers.infrastructure)?,
+                    findings: cover("findings", &p.covers.findings)?,
+                    full: cover("full", &p.covers.full)?,
+                    appendix: cover("appendix", &p.covers.appendix)?,
                 },
                 dark: DarkPalette {
                     surface: take(&mut dark_resolved, "surface"),
@@ -560,7 +705,8 @@ impl ThemeSpec {
             },
             typography: self.typography.clone(),
             layout: self.layout.clone(),
-            cover_background_svg: None,
+            cover_art: BTreeMap::new(),
+            slide_art: BTreeMap::new(),
         })
     }
 }
@@ -675,25 +821,38 @@ impl ThemePack {
         accent: &str,
     ) -> Result<ThemeTokens, ThemeError> {
         let mut tokens = self.get(name)?.resolve(name, primary, accent)?;
-        let file = &tokens.layout.cover_background;
-        if !file.is_empty() {
-            let source =
-                self.backgrounds
-                    .get(file)
-                    .ok_or_else(|| ThemeError::UnknownBackground {
-                        theme: name.to_owned(),
-                        file: file.clone(),
-                        available: self
-                            .backgrounds
-                            .keys()
-                            .cloned()
-                            .collect::<Vec<_>>()
-                            .join(", "),
-                    })?;
-            tokens.cover_background_svg =
-                Some(fill_background(name, file, source, &tokens.palette)?);
-        }
+        tokens.cover_art = self.artwork(name, &tokens.layout.cover_background, &tokens.palette)?;
+        tokens.slide_art = self.artwork(name, &tokens.layout.slide_background, &tokens.palette)?;
         Ok(tokens)
+    }
+
+    /// One background file in the colours of every tone.
+    fn artwork(
+        &self,
+        theme: &str,
+        file: &str,
+        palette: &Palette,
+    ) -> Result<BTreeMap<Tone, String>, ThemeError> {
+        if file.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let source = self
+            .backgrounds
+            .get(file)
+            .ok_or_else(|| ThemeError::UnknownBackground {
+                theme: theme.to_owned(),
+                file: file.to_owned(),
+                available: self
+                    .backgrounds
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            })?;
+        Tone::ALL
+            .into_iter()
+            .map(|tone| Ok((tone, fill_background(theme, file, source, palette, tone)?)))
+            .collect()
     }
 }
 
@@ -701,15 +860,16 @@ impl ThemePack {
 const BACKGROUNDS_DIR: &str = "backgrounds";
 
 /// Replace every `{{field}}` in cover artwork with that palette colour, so one
-/// SVG follows the theme and the branding colours. An unknown field is an
+/// SVG follows the theme, the branding colours and the report it opens. An unknown field is an
 /// error rather than a literal `{{...}}` left in the file.
 fn fill_background(
     theme: &str,
     file: &str,
     source: &str,
     palette: &Palette,
+    tone: Tone,
 ) -> Result<String, ThemeError> {
-    let colors = palette_fields(palette);
+    let colors = palette_fields(palette, tone);
     let mut out = String::with_capacity(source.len());
     let mut rest = source;
     while let Some(start) = rest.find("{{") {
@@ -738,8 +898,21 @@ fn fill_background(
 }
 
 /// The resolved light palette by field name, as cover artwork may name it.
-fn palette_fields(p: &Palette) -> BTreeMap<&'static str, &str> {
-    BTreeMap::from([
+///
+/// `cover_foot_N` is where sheet N fades to: a solid blend with the cover's
+/// base, so artwork needs no transparent gradient.
+fn palette_fields(p: &Palette, tone: Tone) -> BTreeMap<&'static str, String> {
+    let cover = p.covers.tone(tone);
+    let foot = |sheet: &str| match (Rgb::parse(sheet), Rgb::parse(&cover.bottom)) {
+        (Some(sheet), Some(base)) => sheet.mix(base, 0.3).to_hex(),
+        _ => sheet.to_owned(),
+    };
+    let named = BTreeMap::from([
+        ("cover_top", cover.top.as_str()),
+        ("cover_bottom", cover.bottom.as_str()),
+        ("cover_sheet_1", cover.sheet_1.as_str()),
+        ("cover_sheet_2", cover.sheet_2.as_str()),
+        ("cover_sheet_3", cover.sheet_3.as_str()),
         ("primary", p.primary.as_str()),
         ("primary_dark", p.primary_dark.as_str()),
         ("primary_tint", p.primary_tint.as_str()),
@@ -753,7 +926,16 @@ fn palette_fields(p: &Palette) -> BTreeMap<&'static str, &str> {
         ("rule", p.rule.as_str()),
         ("surface", p.surface.as_str()),
         ("zebra", p.zebra.as_str()),
-    ])
+        ("card", p.card.as_str()),
+    ]);
+    let mut fields: BTreeMap<_, _> = named
+        .into_iter()
+        .map(|(key, value)| (key, value.to_owned()))
+        .collect();
+    fields.insert("cover_foot_1", foot(&cover.sheet_1));
+    fields.insert("cover_foot_2", foot(&cover.sheet_2));
+    fields.insert("cover_foot_3", foot(&cover.sheet_3));
+    fields
 }
 
 /// Files in `dir` with one extension, sorted so two files claiming one name
@@ -839,10 +1021,10 @@ mod tests {
     }
 
     #[test]
-    fn unit_builtin_pack_ships_azure_and_the_field_report() {
+    fn unit_builtin_pack_ships_azure() {
         let pack = ThemePack::builtin().unwrap();
 
-        assert_eq!(pack.names(), vec!["azure", "field-report"]);
+        assert_eq!(pack.names(), vec![DEFAULT_THEME]);
     }
 
     #[test]
@@ -851,24 +1033,45 @@ mod tests {
 
         for name in pack.names() {
             let tokens = pack.resolve(name, "#0078d4", "#4da3e8").unwrap();
-            if let Some(svg) = &tokens.cover_background_svg {
+            assert_eq!(tokens.cover_art.len(), Tone::ALL.len(), "theme {name}");
+            for svg in tokens.cover_art.values() {
                 assert!(!svg.contains("{{"), "theme {name} left a placeholder");
-                assert!(
-                    svg.contains(&tokens.palette.band),
-                    "theme {name} art ignores band"
-                );
             }
         }
     }
 
     #[test]
-    fn unit_resolve_fills_cover_background_from_branding_colors() {
-        let pack = ThemePack::builtin().unwrap();
+    fn unit_default_theme_gives_every_tone_its_own_cover() {
+        let tokens = ThemeTokens::default();
 
-        let tokens = pack.resolve("azure", "#123456", "#4da3e8").unwrap();
+        let distinct: std::collections::BTreeSet<_> = tokens.cover_art.values().collect();
 
-        let svg = tokens.cover_background_svg.unwrap();
-        assert!(svg.contains("#123456"), "the accent stop follows branding");
+        assert_eq!(distinct.len(), Tone::ALL.len());
+        for tone in Tone::ALL {
+            let art = tokens.art(tone).unwrap();
+            assert!(art.contains(&tokens.palette.covers.tone(tone).top));
+        }
+    }
+
+    #[test]
+    fn unit_covers_take_the_band_when_a_theme_names_no_cover_colors() {
+        let mut spec = ThemeSpec::default();
+        spec.palette.band = "$primary".to_owned();
+
+        let tokens = spec.resolve("t", "#123456", "#4da3e8").unwrap();
+
+        assert_eq!(tokens.palette.covers.findings.top, "#123456");
+        assert_eq!(tokens.palette.covers.full.top, "#123456");
+    }
+
+    #[test]
+    fn unit_severity_mark_takes_the_text_color_when_a_theme_omits_it() {
+        let tokens = ThemeSpec::default()
+            .resolve("t", "#0078d4", "#4da3e8")
+            .unwrap();
+
+        let high = &tokens.palette.severity.high;
+        assert_eq!(high.mark, high.text);
     }
 
     #[test]
@@ -885,7 +1088,7 @@ mod tests {
         let err = pack.resolve("art", "#0078d4", "#4da3e8").unwrap_err();
 
         assert!(matches!(err, ThemeError::UnknownBackground { .. }), "{err}");
-        assert!(err.to_string().contains("azure-gradient.svg"), "{err}");
+        assert!(err.to_string().contains("azdocs-sheets.svg"), "{err}");
     }
 
     #[test]
@@ -929,10 +1132,7 @@ mod tests {
 
         let tokens = pack.resolve("art", "#0078d4", "#4da3e8").unwrap();
 
-        assert_eq!(
-            tokens.cover_background_svg.as_deref(),
-            Some("<svg fill=\"#abcdef\"/>")
-        );
+        assert_eq!(tokens.art(Tone::Findings), Some("<svg fill=\"#abcdef\"/>"));
     }
 
     #[test]
@@ -965,9 +1165,9 @@ mod tests {
 
         let tokens = spec.resolve(DEFAULT_THEME, "#204060", "#80a0c0").unwrap();
 
-        assert_eq!(tokens.palette.primary, "#1c2430");
+        assert_eq!(tokens.palette.primary, "#1d1d1f");
         assert_eq!(tokens.palette.accent, "#204060");
-        assert_eq!(tokens.palette.on_primary, "#faf8f4");
+        assert_eq!(tokens.palette.on_primary, "#ffffff");
     }
 
     #[test]
@@ -976,7 +1176,7 @@ mod tests {
             .resolve(DEFAULT_THEME, "#ffe066", "#4da3e8")
             .unwrap();
 
-        assert_eq!(tokens.palette.primary, "#1c2430");
+        assert_eq!(tokens.palette.primary, "#1d1d1f");
         assert_eq!(tokens.palette.accent, "#ffe066");
     }
 
@@ -1006,17 +1206,17 @@ mod tests {
     fn unit_merge_dir_replaces_builtin_theme_by_file_stem() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
-            dir.path().join("field-report.toml"),
-            "description = \"local override\"\n[layout]\ncover = \"editorial\"\n",
+            dir.path().join("azure.toml"),
+            "description = \"local override\"\n[layout]\ncover = \"band\"\n",
         )
         .unwrap();
         let mut pack = ThemePack::builtin().unwrap();
 
         pack.merge_dir(dir.path()).unwrap();
 
-        let spec = pack.get("field-report").unwrap();
+        let spec = pack.get("azure").unwrap();
         assert_eq!(spec.description, "local override");
-        assert_eq!(spec.layout.cover, CoverStyle::Editorial);
+        assert_eq!(spec.layout.cover, CoverStyle::Band);
     }
 
     #[test]

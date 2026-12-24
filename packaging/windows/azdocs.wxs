@@ -1,0 +1,40 @@
+<!-- The Windows installer. Built by scripts/package-windows.ps1 with WiX 5. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Never change UpgradeCode: it is how a new version finds the old one. This is the
+       code Tauri derived for the installers up to 0.4, so those are replaced too. -->
+  <Package Name="azdocs" Manufacturer="Russ McKendrick" Version="$(Version)"
+           UpgradeCode="a6a358a5-1ed9-5b66-bd8b-fe20f1502897" Scope="perMachine" Compressed="yes">
+    <SummaryInformation Description="Audit, explore and document Azure estates" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of azdocs is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon.exe" SourceFile="$(Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.exe" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/russmckendrick/azdocs" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLDIR" Name="azdocs">
+        <Directory Id="NOTICES" Name="notices" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main">
+      <Component Directory="INSTALLDIR">
+        <File Id="Program" Source="$(Exe)" Name="azdocs.exe" KeyPath="yes" />
+        <!-- So that `azdocs` works in a new terminal, and assistants can start it. -->
+        <Environment Id="Path" Name="PATH" Value="[INSTALLDIR]" Part="last" Action="set" System="yes" />
+      </Component>
+      <!-- azdocs.exe is a console program. The Start menu opens this instead, which starts
+           the app without a console window behind it. -->
+      <Component Directory="INSTALLDIR">
+        <File Id="Launcher" Source="$(Launcher)" Name="azdocs-launcher.exe" KeyPath="yes">
+          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="azdocs"
+                    WorkingDirectory="INSTALLDIR" Icon="AppIcon.exe" Advertise="yes" />
+        </File>
+      </Component>
+      <Files Directory="NOTICES" Include="$(Notices)\**" />
+    </Feature>
+  </Package>
+</Wix>

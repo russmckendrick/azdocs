@@ -1,0 +1,33 @@
+---
+source: tests/iac_golden_test.rs
+expression: deploy
+---
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Generated offline by azdocs from snapshot [snapshot-id]
+# Tenant: fixture-tenant | Collected: [timestamp]
+# Review all commands and supply required write-only credentials before running.
+
+# TODO: export VM_ADMIN_PASSWORD before running (or update VM commands to use --generate-ssh-keys).
+: "${VM_ADMIN_PASSWORD:?Set VM_ADMIN_PASSWORD before running deploy.sh}"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Subscription: Development (sub-dev)
+az account set --subscription 'sub-dev'
+
+az group create --name 'rg-dev' --location 'ukwest'
+source "${SCRIPT_DIR}/rg_dev.sh"
+
+# Subscription: Production (sub-prod)
+az account set --subscription 'sub-prod'
+
+az group create --name 'MC_rg-app_aks-prod_uksouth' --location 'uksouth'
+source "${SCRIPT_DIR}/rg_mc_rg_app_aks_prod_uksouth.sh"
+
+az group create --name 'rg-app' --location 'uksouth' --tags 'env=prod'
+source "${SCRIPT_DIR}/rg_app.sh"
+
+az group create --name 'rg-network' --location 'uksouth'
+source "${SCRIPT_DIR}/rg_network.sh"

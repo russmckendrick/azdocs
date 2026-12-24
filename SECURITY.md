@@ -21,8 +21,7 @@ Fixes are developed on `main` and shipped in the next release.
 | `main` between releases | Best effort; it carries fixes before they are tagged |
 
 Dependencies are checked on every push by `cargo deny` (advisories, licences,
-duplicate versions and registries) and `pnpm audit`, and CLI archives carry a
-signed build-provenance attestation and an SPDX SBOM; see
+duplicate versions and registries), and release archives carry a signed build-provenance attestation and an SPDX SBOM; see
 [releasing](docs/development/releasing.md#supply-chain).
 
 ## Security boundaries
@@ -32,12 +31,18 @@ signed build-provenance attestation and an SPDX SBOM; see
   diagnostics cannot certify all effective access held by a credential.
 - Named profiles store secrets in the OS credential store or reference a
   process environment variable. Existing secrets and OAuth tokens are not
-  returned to the desktop frontend. Legacy configuration files and migration
+  shown in the desktop app or given to AI assistants. Legacy configuration files and migration
   backups can contain plaintext credentials.
+- `azdocs mcp` reads stored snapshots and writes exports. It cannot reach Azure
+  or the credential store. What an assistant reads goes to its provider.
 - SQLite snapshots contain estate configuration, identifiers, findings and
   potentially sensitive website images. They are not encrypted by azdocs.
   Protect the database, its WAL/SHM files, backups and exported reports using
   operating-system permissions and your organisation's storage controls.
+- The desktop app asks GitHub for new versions, unless that is turned off. The
+  request carries no version, tenant or estate details. A Mac app replaces itself
+  only when asked, with a download that matches its published checksum, is signed by
+  the same developer and is accepted by macOS.
 - Desktop website capture visits discovered URLs using the machine's network
   access, including VPN access. Capture uses a separate session without your
   browser cookies or Azure credentials. Saved images may contain login or

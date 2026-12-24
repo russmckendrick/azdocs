@@ -256,17 +256,22 @@ impl Explorer {
         let w = &words(cx).desktop.estate;
         let m = &self.model;
         let e = &m.estate;
-        let (name, icon) = match m.filters.scope {
-            Scope::All => (&w.entire_estate, &self.all_icon),
-            Scope::Subscription(ix) => (&e.subscriptions[ix].name, &self.subscription_icon),
-            Scope::Group(ix) => (&e.groups[ix].name, &self.group_icon),
+        let (name, icon, scope_total) = match m.filters.scope {
+            Scope::All => (&w.entire_estate, &self.all_icon, e.rows.len()),
+            Scope::Subscription(ix) => (
+                &e.subscriptions[ix].name,
+                &self.subscription_icon,
+                e.subscriptions[ix].count,
+            ),
+            Scope::Group(ix) => (
+                &e.groups[ix].name,
+                &self.group_icon,
+                e.groups[ix].members.len(),
+            ),
         };
         let summary = fill(
             &w.of_total,
-            &[
-                ("count", &m.results.visible.len()),
-                ("total", &e.rows.len()),
-            ],
+            &[("count", &m.results.visible.len()), ("total", &scope_total)],
         );
         let filters = &m.filters;
         let active = [
@@ -278,17 +283,16 @@ impl Explorer {
         .filter(|v| *v)
         .count();
         let buttons = [
-            (Signal::All, &w.all, p.accent),
+            (Signal::All, &w.all, p.resources),
             (Signal::Issues, &w.with_findings, p.warning),
-            (Signal::Linked, &w.linked, p.governance),
-            (Signal::Untagged, &w.untagged, p.secondary),
+            (Signal::Linked, &w.linked, p.findings),
+            (Signal::Untagged, &w.untagged, p.neutral),
         ];
         v_flex()
             .flex_none()
-            .gap_2()
+            .gap_2p5()
             .px_4()
             .py_3()
-            .bg(p.panel)
             .child(
                 h_flex()
                     .gap_3()
@@ -358,6 +362,7 @@ impl Explorer {
                                 "local-search",
                                 &self.local,
                                 &words(cx).gpui.filter_rows,
+                                cx,
                             )),
                     )
                     .when(!m.selection.rows.is_empty(), |row| {
@@ -432,7 +437,6 @@ impl Explorer {
                     }))
                     .child(
                         choice("filters", self.filters_open || active > 0, cx)
-                            .small()
                             .icon(Icon::new(IconName::Funnel))
                             .toggled(self.filters_open)
                             .tooltip(words(cx).gpui.filters.clone())
@@ -445,7 +449,7 @@ impl Explorer {
                                 } else {
                                     IconName::ChevronDown
                                 })
-                                .small(),
+                                .size(px(12.)),
                             )
                             .on_click(cx.listener(|s, _, _, cx| {
                                 s.filters_open = !s.filters_open;
@@ -477,44 +481,37 @@ impl Explorer {
             .missing_key
             .as_ref()
             .map(|key| fill(&words(cx).gpui.missing_tag_key, &[("name", key)]));
-        let mut tags = vec![(
-            w.all_tags.clone(),
-            None,
-            f.tag.is_none() && missing.is_none(),
-        )];
-        for key in m.tags.keys() {
-            tags.push((
-                key.clone(),
-                Some((key.clone(), true)),
-                f.tag.as_ref().is_some_and(|(k, _)| k == key),
-            ));
-        }
-        for key in m.tags.keys() {
-            tags.push((
-                fill(&words(cx).gpui.missing_tag_key, &[("name", key)]),
-                Some((key.clone(), false)),
-                f.missing_key.as_ref() == Some(key),
-            ));
+        let mut tags = vec![MenuEntry::Item {
+            label: w.all_tags.clone(),
+            value: None,
+            selected: f.tag.is_none() && missing.is_none(),
+        }];
+        if !m.tags.is_empty() {
+            tags.push(MenuEntry::Separator);
+            tags.push(MenuEntry::Section(words(cx).common.columns.tags.clone()));
+            for key in m.tags.keys() {
+                tags.push(MenuEntry::Item {
+                    label: key.clone(),
+                    value: Some((key.clone(), true)),
+                    selected: f.tag.as_ref().is_some_and(|(k, _)| k == key),
+                });
+            }
+            tags.push(MenuEntry::Separator);
+            for key in m.tags.keys() {
+                tags.push(MenuEntry::Item {
+                    label: fill(&words(cx).gpui.missing_tag_key, &[("name", key)]),
+                    value: Some((key.clone(), false)),
+                    selected: f.missing_key.as_ref() == Some(key),
+                });
+            }
         }
         let button = |id: &'static str, label: &String, icon: IconName, help: &String| {
-            Button::new(id)
-                .small()
-                .h_8()
-                .icon(Icon::new(icon))
+            plain(id)
+                .icon(Icon::new(icon).small())
                 .label(label.clone())
                 .tooltip(help.clone())
                 .accessibility_label(format!("{help} · {label}"))
         };
-        let sorts = [
-            (Sort::Name, &w.sort_name),
-            (Sort::Type, &w.sort_type),
-            (Sort::Location, &w.sort_location),
-            (Sort::Issues, &w.sort_findings),
-        ];
-        let selected = sorts
-            .iter()
-            .find(|(key, _)| *key == f.sort)
-            .map_or(&w.sort_name, |(_, label)| *label);
         h_flex()
             .flex_wrap()
             .gap_2()
@@ -544,7 +541,7 @@ impl Explorer {
                     s.refresh(cx)
                 }),
             ))
-            .child(picker(
+            .child(grouped_picker(
                 button(
                     "tag",
                     f.tag
@@ -582,23 +579,6 @@ impl Explorer {
                     }),
                 ))
             })
-            .child(picker(
-                button(
-                    "sort",
-                    selected,
-                    if f.descending {
-                        IconName::ArrowDown
-                    } else {
-                        IconName::ArrowUp
-                    },
-                    &w.sort_aria,
-                ),
-                sorts
-                    .into_iter()
-                    .map(|(key, name)| (name.clone(), key, key == f.sort))
-                    .collect(),
-                cx.processor(|s, key, _, cx| s.sort_by(key, cx)),
-            ))
     }
     fn sort_by(&mut self, sort: Sort, cx: &mut Context<Self>) {
         let f = &mut self.model.filters;
@@ -638,7 +618,7 @@ impl Render for Explorer {
                     self.inspector(narrow, cx),
                 ))
             })
-            .bg(p.canvas)
+            .bg(p.sheet)
     }
 }
 

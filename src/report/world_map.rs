@@ -1,4 +1,4 @@
-//! The resource-locations world map for the printed assessment and the
+//! The resource-locations world map for the printed reports and the
 //! draw.io workbook: the desktop Overview's map (same land outline,
 //! projection and, in print, crop) redrawn in the theme's palette. Print has
 //! no hover, so marker area carries the resource count instead; the regions
@@ -10,16 +10,13 @@ use super::NameCount;
 use super::theme::Palette;
 use crate::model::azure_values::region_catalogue;
 
-/// Written by `desktop/scripts/build-land-outline.mjs` alongside the
-/// desktop's copy; `world-map.test.ts` checks the two agree.
+/// Natural Earth's 1:110m land, simplified to about a third of its points and
+/// rounded to 0.01°; Antarctica is left out. The desktop draws the same file.
 const LAND_OUTLINE: &str = include_str!("../../data/land_outline.json");
 
 const RADIANS: f64 = std::f64::consts::PI / 180.0;
 /// Map units, as in the desktop: one unit is about one pixel in a panel.
 const MAP_WIDTH: f64 = 400.0;
-/// Rendered width; the PDF and DOCX scale it to the text column either way,
-/// this only sets the DOCX raster's resolution.
-const PIXEL_WIDTH: f64 = 680.0;
 
 /// Which latitudes a map shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +50,7 @@ const MAX_RADIUS: f64 = 9.0;
 /// Clear space kept between neighbouring markers after spreading.
 const MARKER_GAP: f64 = 1.5;
 
-/// Natural Earth I, the projection `desktop/src/components/world-map.ts`
+/// Natural Earth I, the projection the desktop's regions view
 /// uses, so a region lands on the same coastline in both surfaces.
 fn natural_earth(longitude: f64, latitude: f64) -> (f64, f64) {
     let lambda = longitude * RADIANS;
@@ -294,12 +291,6 @@ pub(crate) struct MapFigure {
 /// How far a marker's halo extends past the marker, in map units.
 const RING_WIDTH: f64 = 2.2;
 
-/// The map as a standalone SVG, or `None` when no location has coordinates
-/// (e.g. an estate of global resources only), so there is nothing to place.
-pub(crate) fn render(locations: &[NameCount], palette: &Palette) -> Option<String> {
-    figure(locations, palette, View::Print, PIXEL_WIDTH).map(|figure| figure.svg)
-}
-
 /// The map at `view`'s latitudes, `pixel_width` wide, with its markers.
 pub(crate) fn figure(
     locations: &[NameCount],
@@ -390,6 +381,10 @@ pub(crate) fn figure(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn render(locations: &[NameCount], palette: &Palette) -> Option<String> {
+        figure(locations, palette, View::Print, 680.0).map(|figure| figure.svg)
+    }
 
     fn location(name: &str, count: usize) -> NameCount {
         NameCount {

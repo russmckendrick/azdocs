@@ -143,7 +143,7 @@
 {%- if changes.edges.added or changes.edges.removed %}
 ### {{ ch.relationships }}
 
-| {{ col.change }} | {{ labels.report.assessment.source }} | {{ labels.report.assessment.relationship }} | {{ labels.report.assessment.target }} |
+| {{ col.change }} | {{ labels.report.links.source }} | {{ labels.report.links.relationship }} | {{ labels.report.links.target }} |
 |---|---|---|---|
 {%- for e in changes.edges.added %}
 | {{ ch.added_marker }} | `{{ e.source_id }}` | {{ labels.desktop.topology.edge_kinds[e.kind] | default(e.kind) }} | `{{ e.target_id }}` |

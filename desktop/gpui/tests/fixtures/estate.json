@@ -1,0 +1,1077 @@
+{
+  "id": "a7f21f53-2026",
+  "status": "complete",
+  "createdAt": "23 Aug 2026",
+  "tenant": "Contoso",
+  "subscriptions": [
+    {
+      "subscriptionId": "sub-prod",
+      "name": "Production"
+    },
+    {
+      "subscriptionId": "sub-dev",
+      "name": "Development"
+    }
+  ],
+  "resourceGroups": [
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-network",
+      "name": "rg-network",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth"
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-app",
+      "name": "rg-app",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth"
+    },
+    {
+      "id": "/subscriptions/sub-dev/resourcegroups/rg-dev",
+      "name": "rg-dev",
+      "subscriptionId": "sub-dev",
+      "location": "ukwest"
+    }
+  ],
+  "resources": [
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/virtualnetworks/vnet-hub",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.0.0.0/16"
+          ]
+        },
+        "subnetCount": 2,
+        "peeringState": "Connected",
+        "subnets": [
+          {
+            "id": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/virtualnetworks/vnet-hub/subnets/azurefirewallsubnet",
+            "name": "AzureFirewallSubnet",
+            "properties": {
+              "addressPrefix": "10.0.0.0/26"
+            }
+          },
+          {
+            "id": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/virtualnetworks/vnet-hub/subnets/snet-shared",
+            "name": "snet-shared",
+            "properties": {
+              "addressPrefix": "10.0.1.0/24"
+            }
+          }
+        ]
+      },
+      "name": "vnet-hub",
+      "type": "microsoft.network/virtualnetworks",
+      "resourceGroup": "rg-network",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.1.0.0/16"
+          ]
+        },
+        "subnetCount": 1,
+        "peeringState": "Connected",
+        "subnets": [
+          {
+            "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/snet-app",
+            "name": "snet-app",
+            "properties": {
+              "addressPrefix": "10.1.1.0/24"
+            }
+          }
+        ]
+      },
+      "name": "vnet-app",
+      "type": "microsoft.network/virtualnetworks",
+      "resourceGroup": "rg-app",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/networksecuritygroups/nsg-app",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "allow-ssh",
+            "source": "Internet",
+            "destinationPort": "22",
+            "access": "Allow"
+          }
+        ]
+      },
+      "name": "nsg-app",
+      "type": "microsoft.network/networksecuritygroups",
+      "resourceGroup": "rg-network",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/networksecuritygroups/nsg-unused",
+      "name": "nsg-unused",
+      "type": "microsoft.network/networksecuritygroups",
+      "resourceGroup": "rg-network",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.compute/virtualmachines/vm-app-01",
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "Standard_B2s"
+        },
+        "provisioningState": "Succeeded",
+        "zones": [
+          "1"
+        ]
+      },
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "name": "vm-app-01",
+      "type": "microsoft.compute/virtualmachines",
+      "resourceGroup": "rg-app",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.compute/disks/vm-app-01-os",
+      "properties": {
+        "diskSizeGB": 64,
+        "diskState": "Attached",
+        "encryption": {
+          "type": "EncryptionAtRestWithPlatformKey"
+        }
+      },
+      "sku": {
+        "name": "Premium_LRS"
+      },
+      "name": "vm-app-01-os",
+      "type": "microsoft.compute/disks",
+      "resourceGroup": "rg-app",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/networkinterfaces/vm-app-01-nic",
+      "properties": {
+        "privateIPAddress": "10.1.0.4",
+        "enableAcceleratedNetworking": false
+      },
+      "name": "vm-app-01-nic",
+      "type": "microsoft.network/networkinterfaces",
+      "resourceGroup": "rg-app",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/publicipaddresses/vm-app-01-pip",
+      "properties": {
+        "ipAddress": "20.0.0.10",
+        "publicIPAllocationMethod": "Static"
+      },
+      "sku": {
+        "name": "Standard"
+      },
+      "name": "vm-app-01-pip",
+      "type": "microsoft.network/publicipaddresses",
+      "resourceGroup": "rg-app",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.storage/storageaccounts/stprodapp01",
+      "properties": {
+        "allowBlobPublicAccess": true,
+        "supportsHttpsTrafficOnly": true,
+        "minimumTlsVersion": "TLS1_2"
+      },
+      "sku": {
+        "name": "Standard_GRS"
+      },
+      "name": "stprodapp01",
+      "type": "microsoft.storage/storageaccounts",
+      "resourceGroup": "rg-app",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      },
+      "kind": "StorageV2"
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql",
+      "properties": {
+        "provisioningState": "Succeeded",
+        "customDnsConfigs": [
+          {
+            "ipAddresses": [
+              "10.1.0.7"
+            ]
+          }
+        ]
+      },
+      "name": "pe-sql",
+      "type": "microsoft.network/privateendpoints",
+      "resourceGroup": "rg-app",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod",
+      "properties": {
+        "version": "12.0",
+        "publicNetworkAccess": "Disabled",
+        "minimalTlsVersion": "1.2"
+      },
+      "name": "sql-prod",
+      "type": "microsoft.sql/servers",
+      "resourceGroup": "rg-app",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.operationalinsights/workspaces/law-prod",
+      "properties": {
+        "retentionInDays": 30,
+        "publicNetworkAccessForQuery": "Enabled",
+        "sku": {
+          "name": "PerGB2018"
+        }
+      },
+      "name": "law-prod",
+      "type": "microsoft.operationalinsights/workspaces",
+      "resourceGroup": "rg-app",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.desktopvirtualization/hostpools/hp-prod",
+      "properties": {
+        "hostPoolType": "Pooled",
+        "loadBalancerType": "BreadthFirst",
+        "maxSessionLimit": 10
+      },
+      "name": "hp-prod",
+      "type": "microsoft.desktopvirtualization/hostpools",
+      "resourceGroup": "rg-app",
+      "subscriptionId": "sub-prod",
+      "location": "uksouth",
+      "tags": {
+        "env": "prod",
+        "owner": "platform"
+      }
+    },
+    {
+      "id": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/serverfarms/asp-dev",
+      "properties": {
+        "numberOfSites": 1,
+        "reserved": true
+      },
+      "sku": {
+        "name": "B1",
+        "tier": "Basic"
+      },
+      "name": "asp-dev",
+      "type": "microsoft.web/serverfarms",
+      "resourceGroup": "rg-dev",
+      "subscriptionId": "sub-dev",
+      "location": "ukwest"
+    },
+    {
+      "id": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/sites/web-dev",
+      "properties": {
+        "state": "Running",
+        "httpsOnly": false,
+        "defaultHostName": "web-dev.azurewebsites.net"
+      },
+      "name": "web-dev",
+      "type": "microsoft.web/sites",
+      "resourceGroup": "rg-dev",
+      "subscriptionId": "sub-dev",
+      "location": "ukwest",
+      "kind": "app,linux"
+    }
+  ],
+  "findings": [
+    {
+      "queryName": "storage_public_blob_access",
+      "category": "storage",
+      "severity": "high",
+      "resourceId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.storage/storageaccounts/stprodapp01",
+      "title": "Public blob access is enabled",
+      "detail": {
+        "summary": "stprodapp01 allows anonymous public blob access."
+      }
+    },
+    {
+      "queryName": "nsg_open_to_internet",
+      "category": "networking",
+      "severity": "high",
+      "resourceId": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/networksecuritygroups/nsg-app",
+      "title": "SSH is open to the Internet",
+      "detail": {
+        "ruleName": "allow-ssh",
+        "port": "22",
+        "priority": 100
+      }
+    },
+    {
+      "queryName": "web_app_https_only_disabled",
+      "category": "app services",
+      "severity": "medium",
+      "resourceId": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/sites/web-dev",
+      "title": "HTTPS-only traffic is not enforced",
+      "detail": {
+        "summary": "web-dev accepts unencrypted HTTP traffic."
+      }
+    },
+    {
+      "queryName": "unassociated_nsgs",
+      "category": "networking",
+      "severity": "low",
+      "resourceId": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/networksecuritygroups/nsg-unused",
+      "title": "Network security group is not associated",
+      "detail": {
+        "summary": "nsg-unused has no subnet or NIC association."
+      }
+    },
+    {
+      "queryName": "missing_required_tags",
+      "category": "governance",
+      "severity": "low",
+      "resourceId": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/serverfarms/asp-dev",
+      "title": "asp-dev is missing tags: env, owner",
+      "detail": {
+        "id": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/serverfarms/asp-dev",
+        "missing": [
+          "env",
+          "owner"
+        ]
+      }
+    },
+    {
+      "queryName": "missing_required_tags",
+      "category": "governance",
+      "severity": "low",
+      "resourceId": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/sites/web-dev",
+      "title": "web-dev is missing tags: env, owner",
+      "detail": {
+        "id": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/sites/web-dev",
+        "missing": [
+          "env",
+          "owner"
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/virtualnetworks/vnet-hub",
+      "targetId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app",
+      "kind": "peered_with"
+    },
+    {
+      "sourceId": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/networksecuritygroups/nsg-app",
+      "targetId": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/virtualnetworks/vnet-hub",
+      "kind": "nsg_attached"
+    },
+    {
+      "sourceId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/networkinterfaces/vm-app-01-nic",
+      "targetId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.compute/virtualmachines/vm-app-01",
+      "kind": "attached_to"
+    },
+    {
+      "sourceId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.compute/disks/vm-app-01-os",
+      "targetId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.compute/virtualmachines/vm-app-01",
+      "kind": "attached_to"
+    },
+    {
+      "sourceId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/networkinterfaces/vm-app-01-nic",
+      "targetId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/snet-app",
+      "kind": "nic_in_subnet"
+    },
+    {
+      "sourceId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/publicipaddresses/vm-app-01-pip",
+      "targetId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/networkinterfaces/vm-app-01-nic",
+      "kind": "attached_to"
+    },
+    {
+      "sourceId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql",
+      "targetId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod",
+      "kind": "private_endpoint_for"
+    },
+    {
+      "sourceId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql",
+      "targetId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/snet-app",
+      "kind": "in_vnet"
+    },
+    {
+      "sourceId": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/sites/web-dev",
+      "targetId": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/serverfarms/asp-dev",
+      "kind": "depends_on"
+    }
+  ],
+  "comparison": {
+    "baseSnapshotId": "9d12c813-2026",
+    "targetSnapshotId": "a7f21f53-2026",
+    "added": [
+      "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql",
+      "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod"
+    ],
+    "removed": [
+      "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.compute/disks/old-test-disk"
+    ],
+    "changed": [
+      "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/sites/web-dev",
+      "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.storage/storageaccounts/stprodapp01",
+      "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/networksecuritygroups/nsg-app"
+    ],
+    "fields": {
+      "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/sites/web-dev": [
+        {
+          "field": "properties",
+          "path": "httpsOnly",
+          "before": true,
+          "after": false
+        },
+        {
+          "field": "tags",
+          "path": "owner",
+          "before": "platform",
+          "after": null
+        }
+      ],
+      "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.storage/storageaccounts/stprodapp01": [
+        {
+          "field": "properties",
+          "path": "minimumTlsVersion",
+          "before": "TLS1_0",
+          "after": "TLS1_2"
+        }
+      ],
+      "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/networksecuritygroups/nsg-app": [
+        {
+          "field": "properties",
+          "path": "securityRules.0.properties.sourceAddressPrefix",
+          "before": "*",
+          "after": "10.0.0.0/8"
+        }
+      ]
+    },
+    "findingsAdded": [
+      {
+        "queryName": "storage_public_blob_access",
+        "category": "storage",
+        "severity": "high",
+        "resourceId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.storage/storageaccounts/stprodapp01",
+        "title": "Public blob access enabled"
+      },
+      {
+        "queryName": "missing_required_tags",
+        "category": "governance",
+        "severity": "low",
+        "resourceId": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/serverfarms/asp-dev",
+        "title": "asp-dev is missing tags: env, owner",
+        "detail": {
+          "id": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/serverfarms/asp-dev",
+          "missing": [
+            "env",
+            "owner"
+          ]
+        }
+      },
+      {
+        "queryName": "missing_required_tags",
+        "category": "governance",
+        "severity": "low",
+        "resourceId": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/sites/web-dev",
+        "title": "web-dev is missing tags: env, owner",
+        "detail": {
+          "id": "/subscriptions/sub-dev/resourcegroups/rg-dev/providers/microsoft.web/sites/web-dev",
+          "missing": [
+            "env",
+            "owner"
+          ]
+        }
+      }
+    ],
+    "findingsResolved": [
+      {
+        "queryName": "nsg_open_to_internet",
+        "category": "networking",
+        "severity": "high",
+        "resourceId": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/networksecuritygroups/nsg-app",
+        "title": "allow-all: rule permits Internet -> 3389"
+      },
+      {
+        "queryName": "missing_required_tags",
+        "category": "governance",
+        "severity": "low",
+        "resourceId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.storage/storageaccounts/stprodapp01",
+        "title": "Missing required tags: owner"
+      }
+    ],
+    "edgesAdded": [
+      {
+        "sourceId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql",
+        "targetId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod",
+        "kind": "private_endpoint_for"
+      }
+    ],
+    "edgesRemoved": [],
+    "subscriptionsAdded": [],
+    "subscriptionsRemoved": [],
+    "resourceGroupsAdded": [],
+    "resourceGroupsRemoved": [],
+    "baseCounts": {
+      "resources": 14,
+      "findings": 5,
+      "high": 2,
+      "medium": 1,
+      "low": 2,
+      "info": 0,
+      "edges": 11,
+      "subscriptions": 2,
+      "resourceGroups": 3
+    },
+    "targetCounts": {
+      "resources": 15,
+      "findings": 6,
+      "high": 2,
+      "medium": 1,
+      "low": 3,
+      "info": 0,
+      "edges": 9,
+      "subscriptions": 2,
+      "resourceGroups": 3
+    }
+  },
+  "queryRuns": [
+    {
+      "queryName": "all_resources",
+      "category": "core",
+      "rowCount": 15,
+      "durationMs": 382
+    },
+    {
+      "queryName": "subscriptions",
+      "category": "core",
+      "rowCount": 2,
+      "durationMs": 144
+    },
+    {
+      "queryName": "resource_groups",
+      "category": "core",
+      "rowCount": 3,
+      "durationMs": 164
+    },
+    {
+      "queryName": "virtual_networks",
+      "category": "networking",
+      "rowCount": 2,
+      "durationMs": 277,
+      "provenance": {
+        "kql": "resources\n| where type == \"microsoft.network/virtualnetworks\"\n| project id, name, location, resourceGroup, subscriptionId,\n          addressPrefixes = properties.addressSpace.addressPrefixes,\n          dnsServers = properties.dhcpOptions.dnsServers,\n          subnetCount = array_length(properties.subnets)\n| order by id asc\n",
+        "category": "networking",
+        "kql_sha256": "9d03bc0d75dd5921b322cb424da5c5b5240eade22c09aa1bfee166e82c016e23",
+        "description": "Virtual networks with address spaces and DNS settings",
+        "kind": "inventory",
+        "authorization_scope": "AtScopeAndBelow",
+        "subscriptions": [
+          "sub-prod",
+          "sub-dev"
+        ],
+        "source": {
+          "urls": [
+            "https://learn.microsoft.com/en-us/azure/governance/resource-graph/samples/samples-by-category#virtual-networks"
+          ],
+          "reviewed_on": "2026-09-13",
+          "revision": null
+        }
+      }
+    },
+    {
+      "queryName": "subnets",
+      "category": "networking",
+      "rowCount": 3,
+      "durationMs": 198
+    },
+    {
+      "queryName": "storage_accounts",
+      "category": "storage",
+      "rowCount": 1,
+      "durationMs": 203
+    },
+    {
+      "queryName": "sql_servers_and_dbs",
+      "category": "databases",
+      "rowCount": 1,
+      "durationMs": 231
+    },
+    {
+      "queryName": "storage_public_blob_access",
+      "category": "storage",
+      "rowCount": 1,
+      "durationMs": 219
+    },
+    {
+      "queryName": "nsg_open_to_internet",
+      "category": "networking",
+      "rowCount": 1,
+      "durationMs": 251
+    }
+  ],
+  "required": [
+    "env",
+    "owner"
+  ],
+  "history": [
+    {
+      "id": "a7f21f53-2026",
+      "createdAt": "2026-08-23T09:42:00Z",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "status": "complete",
+      "notes": "Weekly estate review",
+      "subscriptions": 2,
+      "resources": 15,
+      "findings": 6,
+      "date": "23 Aug 2026"
+    },
+    {
+      "id": "9d12c813-2026",
+      "createdAt": "2026-08-16T09:40:00Z",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "status": "complete",
+      "notes": "Before platform release",
+      "subscriptions": 2,
+      "resources": 14,
+      "findings": 5,
+      "date": "16 Aug 2026"
+    },
+    {
+      "id": "7b42e150-2026",
+      "createdAt": "2026-08-09T09:39:00Z",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "status": "partial",
+      "notes": "One monitoring query failed",
+      "subscriptions": 2,
+      "resources": 14,
+      "findings": 5,
+      "date": "9 Aug 2026"
+    }
+  ],
+  "queries": {
+    "all_resources": [
+      {
+        "name": "vnet-hub",
+        "type": "microsoft.network/virtualnetworks",
+        "resourceGroup": "rg-network",
+        "location": "uksouth"
+      },
+      {
+        "name": "vnet-app",
+        "type": "microsoft.network/virtualnetworks",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "nsg-app",
+        "type": "microsoft.network/networksecuritygroups",
+        "resourceGroup": "rg-network",
+        "location": "uksouth"
+      },
+      {
+        "name": "nsg-unused",
+        "type": "microsoft.network/networksecuritygroups",
+        "resourceGroup": "rg-network",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01",
+        "type": "microsoft.compute/virtualmachines",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01-os",
+        "type": "microsoft.compute/disks",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01-nic",
+        "type": "microsoft.network/networkinterfaces",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01-pip",
+        "type": "microsoft.network/publicipaddresses",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "stprodapp01",
+        "type": "microsoft.storage/storageaccounts",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "pe-sql",
+        "type": "microsoft.network/privateendpoints",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "sql-prod",
+        "type": "microsoft.sql/servers",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "law-prod",
+        "type": "microsoft.operationalinsights/workspaces",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "hp-prod",
+        "type": "microsoft.desktopvirtualization/hostpools",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "asp-dev",
+        "type": "microsoft.web/serverfarms",
+        "resourceGroup": "rg-dev",
+        "location": "ukwest"
+      },
+      {
+        "name": "web-dev",
+        "type": "microsoft.web/sites",
+        "resourceGroup": "rg-dev",
+        "location": "ukwest"
+      }
+    ],
+    "virtual_networks": [
+      {
+        "id": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/virtualnetworks/vnet-hub",
+        "name": "vnet-hub",
+        "location": "uksouth",
+        "resourceGroup": "rg-network",
+        "subscriptionId": "sub-prod",
+        "addressPrefixes": [
+          "10.0.0.0/16"
+        ],
+        "dnsServers": [],
+        "subnetCount": 2
+      },
+      {
+        "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app",
+        "name": "vnet-app",
+        "location": "uksouth",
+        "resourceGroup": "rg-app",
+        "subscriptionId": "sub-prod",
+        "addressPrefixes": [
+          "10.1.0.0/16"
+        ],
+        "dnsServers": [
+          "10.0.0.4"
+        ],
+        "subnetCount": 1
+      }
+    ],
+    "subnets": [
+      {
+        "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/snet-app",
+        "name": "snet-app",
+        "vnetId": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app",
+        "vnetName": "vnet-app",
+        "subscriptionId": "sub-prod",
+        "resourceGroup": "rg-app",
+        "addressPrefix": "10.1.1.0/24",
+        "nsgId": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/networksecuritygroups/nsg-app",
+        "routeTableId": ""
+      },
+      {
+        "id": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/virtualnetworks/vnet-hub/subnets/azurefirewallsubnet",
+        "name": "AzureFirewallSubnet",
+        "vnetId": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/virtualnetworks/vnet-hub",
+        "vnetName": "vnet-hub",
+        "subscriptionId": "sub-prod",
+        "resourceGroup": "rg-network",
+        "addressPrefix": "10.0.0.0/26",
+        "nsgId": "",
+        "routeTableId": ""
+      },
+      {
+        "id": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/virtualnetworks/vnet-hub/subnets/snet-shared",
+        "name": "snet-shared",
+        "vnetId": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/virtualnetworks/vnet-hub",
+        "vnetName": "vnet-hub",
+        "subscriptionId": "sub-prod",
+        "resourceGroup": "rg-network",
+        "addressPrefix": "10.0.1.0/24",
+        "nsgId": "/subscriptions/sub-prod/resourcegroups/rg-network/providers/microsoft.network/networksecuritygroups/nsg-app",
+        "routeTableId": ""
+      }
+    ],
+    "storage_accounts": [
+      {
+        "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.storage/storageaccounts/stprodapp01",
+        "name": "stprodapp01",
+        "resourceGroup": "rg-app",
+        "location": "uksouth",
+        "minimumTlsVersion": "TLS1_2",
+        "supportsHttpsTrafficOnly": true,
+        "allowBlobPublicAccess": true
+      }
+    ],
+    "sql_servers_and_dbs": [
+      {
+        "id": "/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod",
+        "name": "sql-prod",
+        "type": "microsoft.sql/servers",
+        "resourceGroup": "rg-app",
+        "location": "uksouth",
+        "minimalTlsVersion": "1.2",
+        "publicNetworkAccess": "Disabled"
+      }
+    ],
+    "storage_public_blob_access": [
+      {
+        "name": "vnet-hub",
+        "type": "microsoft.network/virtualnetworks",
+        "resourceGroup": "rg-network",
+        "location": "uksouth"
+      },
+      {
+        "name": "vnet-app",
+        "type": "microsoft.network/virtualnetworks",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "nsg-app",
+        "type": "microsoft.network/networksecuritygroups",
+        "resourceGroup": "rg-network",
+        "location": "uksouth"
+      },
+      {
+        "name": "nsg-unused",
+        "type": "microsoft.network/networksecuritygroups",
+        "resourceGroup": "rg-network",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01",
+        "type": "microsoft.compute/virtualmachines",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01-os",
+        "type": "microsoft.compute/disks",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01-nic",
+        "type": "microsoft.network/networkinterfaces",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01-pip",
+        "type": "microsoft.network/publicipaddresses",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "stprodapp01",
+        "type": "microsoft.storage/storageaccounts",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "pe-sql",
+        "type": "microsoft.network/privateendpoints",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "sql-prod",
+        "type": "microsoft.sql/servers",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "law-prod",
+        "type": "microsoft.operationalinsights/workspaces",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "hp-prod",
+        "type": "microsoft.desktopvirtualization/hostpools",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "asp-dev",
+        "type": "microsoft.web/serverfarms",
+        "resourceGroup": "rg-dev",
+        "location": "ukwest"
+      },
+      {
+        "name": "web-dev",
+        "type": "microsoft.web/sites",
+        "resourceGroup": "rg-dev",
+        "location": "ukwest"
+      }
+    ],
+    "nsg_open_to_internet": [
+      {
+        "name": "vnet-hub",
+        "type": "microsoft.network/virtualnetworks",
+        "resourceGroup": "rg-network",
+        "location": "uksouth"
+      },
+      {
+        "name": "vnet-app",
+        "type": "microsoft.network/virtualnetworks",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "nsg-app",
+        "type": "microsoft.network/networksecuritygroups",
+        "resourceGroup": "rg-network",
+        "location": "uksouth"
+      },
+      {
+        "name": "nsg-unused",
+        "type": "microsoft.network/networksecuritygroups",
+        "resourceGroup": "rg-network",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01",
+        "type": "microsoft.compute/virtualmachines",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01-os",
+        "type": "microsoft.compute/disks",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01-nic",
+        "type": "microsoft.network/networkinterfaces",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "vm-app-01-pip",
+        "type": "microsoft.network/publicipaddresses",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "stprodapp01",
+        "type": "microsoft.storage/storageaccounts",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "pe-sql",
+        "type": "microsoft.network/privateendpoints",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "sql-prod",
+        "type": "microsoft.sql/servers",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "law-prod",
+        "type": "microsoft.operationalinsights/workspaces",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "hp-prod",
+        "type": "microsoft.desktopvirtualization/hostpools",
+        "resourceGroup": "rg-app",
+        "location": "uksouth"
+      },
+      {
+        "name": "asp-dev",
+        "type": "microsoft.web/serverfarms",
+        "resourceGroup": "rg-dev",
+        "location": "ukwest"
+      },
+      {
+        "name": "web-dev",
+        "type": "microsoft.web/sites",
+        "resourceGroup": "rg-dev",
+        "location": "ukwest"
+      }
+    ]
+  }
+}

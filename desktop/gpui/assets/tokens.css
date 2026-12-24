@@ -1,0 +1,239 @@
+/* The desktop app's colours, and the only place one is written down.
+   src/theme.rs reads them when the app starts, and
+   docs/development/tools/build_design_sheet.py draws the design sheet from them
+   and checks that the two dark blocks agree.
+
+   Neutral greys carry the interface. Colour is left for actions, selection
+   and data. theme.rs reads hex only, so a translucent colour is #rrggbbaa. */
+
+:root {
+  color-scheme: light;
+
+  /* Canvas and surfaces. The sheet is what lists sit on; cards and grouped
+     panels sit on the canvas. */
+  --az-canvas: #f5f5f7;
+  --az-sheet: #ffffff;
+  --az-surface-1: #ffffff;
+  --az-popover: #fbfbfd;
+  --az-surface-3: #0000000d;
+  --az-hover: #0000000a;
+  --az-selected: #00000017;
+  --az-segment: #ffffff;
+
+  /* Text. Three levels; hierarchy comes from size and weight first. */
+  --az-text-primary: #1d1d1f;
+  --az-text-secondary: #606065;
+
+  /* Structure. An edge rings a card, a line separates rows, a border
+     surrounds a control that takes text. */
+  --az-edge: #00000012;
+  --az-border: #00000024;
+  --az-border-subtle: #00000017;
+
+  /* Accent: actions, links, selection. A selected row is the solid
+     --az-selection with --az-on-primary text. */
+  --az-primary: #0060bf;
+  --az-primary-hover: #004f9e;
+  --az-primary-fill: #0071e3;
+  --az-primary-fill-hover: #0068d1;
+  --az-primary-fill-active: #005bb8;
+  --az-on-primary: #ffffff;
+  --az-selection: #0064d1;
+
+  /* Signals for dots, meters and rings. Text takes the -text tone, which
+     meets AA on every surface, and always names what the colour means. */
+  --az-success: #34c759;
+  --az-warning: #ff9500;
+  --az-danger: #ff3b30;
+  --az-info: #0a7aef;
+  --az-neutral: #8e8e93;
+  --az-success-text: #176b2d;
+  --az-warning-text: #9c4100;
+  --az-danger-text: #c0000e;
+  --severity-high: var(--az-danger);
+  --severity-medium: var(--az-warning);
+  --severity-low: var(--az-info);
+  --severity-info: var(--az-neutral);
+
+  /* Series that carry no signal. Orange is never one of them. */
+  --az-resource: #0a7aef;
+  --az-findings: #1b8ea5;
+  --az-governance: #0d6a7c;
+  --az-relationship: #8a3ab9;
+
+  /* The sidebar. The glass tint lies over macOS's Liquid Glass, and the next
+     over a plain blur or Mica. Their opacity is what Settings starts from: as
+     thin as text allows over any desktop, and the same in light and dark. The
+     plain colour stands in where the system has no such material. */
+  --az-sidebar-glass: #f0f0f359;
+  --az-sidebar: #f0f0f3e6;
+  --az-sidebar-plain: #ececef;
+  --az-sidebar-muted: #3d3d41;
+  --az-sidebar-icon: #004a94;
+
+  /* Category / chart set (top slots of category_color(); fixed order) */
+  --cat-compute: #447ff5;
+  --cat-networking: #15a58e;
+  --cat-storage: #e4a329;
+  --cat-databases: #8c69df;
+  --cat-appservices: #f2744f;
+  --cat-other: #637597;
+
+  /* Relationship kind classes map onto the category set */
+  --kind-network: #107c10;
+  --kind-structure: #0078d4;
+  --kind-data: #b146c2;
+  --kind-identity: #d83b01;
+  --kind-monitoring: #a07f00;
+
+  /* The covers of the three kinds of code. Each cover is this colour, lighter
+     and darker; the code on it is in the dark palette. The same in dark. */
+  --code-bicep: #1f5fd6;
+  --code-terraform: #6438b8;
+  --code-azcli: #26262b;
+
+  /* Charts */
+  --chart-grid: #e6e6ea;
+  --chart-axis: #606065;
+  --map-sea: #f5f5f7;
+  --map-land: #c9c9cf;
+  --map-land-south: #dcdce1;
+  --map-coast: #b2b2b9;
+
+  /* Graph plate */
+  --graph-canvas: #f5f5f7;
+  --graph-grid: #dedee3;
+  --graph-node-fill: #ffffff;
+  --graph-node-border: #d6d6db;
+  --graph-frame-border: #b2b2b9;
+
+  /* Type: the system face on macOS and Windows, the bundled Inter elsewhere. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", "Cascadia Code", "Roboto Mono", "Plex Mono", Menlo, Consolas, monospace;
+
+  /* Depth */
+  --az-shadow-card: 0 1px 2px rgb(0 0 0 / 5%);
+  --az-shadow-pop: 0 24px 70px rgb(0 0 0 / 28%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --az-canvas: #1c1c1e;
+      --az-sheet: #1e1e20;
+      --az-surface-1: #28282b;
+      --az-popover: #2c2c2f;
+      --az-surface-3: #ffffff13;
+      --az-hover: #ffffff0d;
+      --az-selected: #ffffff21;
+      --az-segment: #636367;
+      --az-text-primary: #ececee;
+      --az-text-secondary: #b3b3b9;
+      --az-edge: #ffffff14;
+      --az-border: #ffffff2b;
+      --az-border-subtle: #ffffff1a;
+      --az-primary: #6ab2ff;
+      --az-primary-hover: #93c7ff;
+      --az-primary-fill: #0a6fdc;
+      --az-primary-fill-hover: #0f73e2;
+      --az-primary-fill-active: #085fbe;
+      --az-on-primary: #ffffff;
+      --az-selection: #0a62c9;
+      --az-success: #30d158;
+      --az-warning: #ff9f0a;
+      --az-danger: #ff453a;
+      --az-info: #409cff;
+      --az-neutral: #98989d;
+      --az-success-text: #4ade74;
+      --az-warning-text: #ffb340;
+      --az-danger-text: #ff8e87;
+      --az-resource: #409cff;
+      --az-findings: #40c8e0;
+      --az-governance: #5fd0e4;
+      --az-relationship: #d69cf9;
+      --az-sidebar-glass: #12121459;
+      --az-sidebar: #28282ce6;
+      --az-sidebar-plain: #28282b;
+      --az-sidebar-muted: #c6c6cc;
+      --az-sidebar-icon: #8fc6ff;
+      --cat-storage: #a98a00;
+      --kind-network: #30d158;
+      --kind-structure: #409cff;
+      --kind-data: #d69cf9;
+      --kind-identity: #ff8e6b;
+      --kind-monitoring: #ffd60a;
+      --chart-grid: rgb(255 255 255 / 6%);
+      --chart-axis: #b3b3b9;
+      --map-sea: #1c1c1e;
+      --map-land: #48484d;
+      --map-land-south: #38383c;
+      --map-coast: #5e5e64;
+      --graph-canvas: #1c1c1e;
+      --graph-grid: #303033;
+      --graph-node-fill: #323236;
+      --graph-node-border: #4a4a50;
+      --graph-frame-border: #5e5e64;
+      --az-shadow-card: none;
+      --az-shadow-pop: 0 24px 70px rgb(0 0 0 / 60%);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --az-canvas: #1c1c1e;
+  --az-sheet: #1e1e20;
+  --az-surface-1: #28282b;
+  --az-popover: #2c2c2f;
+  --az-surface-3: #ffffff13;
+  --az-hover: #ffffff0d;
+  --az-selected: #ffffff21;
+  --az-segment: #636367;
+  --az-text-primary: #ececee;
+  --az-text-secondary: #b3b3b9;
+  --az-edge: #ffffff14;
+  --az-border: #ffffff2b;
+  --az-border-subtle: #ffffff1a;
+  --az-primary: #6ab2ff;
+  --az-primary-hover: #93c7ff;
+  --az-primary-fill: #0a6fdc;
+  --az-primary-fill-hover: #0f73e2;
+  --az-primary-fill-active: #085fbe;
+  --az-on-primary: #ffffff;
+  --az-selection: #0a62c9;
+  --az-success: #30d158;
+  --az-warning: #ff9f0a;
+  --az-danger: #ff453a;
+  --az-info: #409cff;
+  --az-neutral: #98989d;
+  --az-success-text: #4ade74;
+  --az-warning-text: #ffb340;
+  --az-danger-text: #ff8e87;
+  --az-resource: #409cff;
+  --az-findings: #40c8e0;
+  --az-governance: #5fd0e4;
+  --az-relationship: #d69cf9;
+  --az-sidebar-glass: #12121459;
+  --az-sidebar: #28282ce6;
+  --az-sidebar-plain: #28282b;
+  --az-sidebar-muted: #c6c6cc;
+  --az-sidebar-icon: #8fc6ff;
+  --cat-storage: #a98a00;
+  --kind-network: #30d158;
+  --kind-structure: #409cff;
+  --kind-data: #d69cf9;
+  --kind-identity: #ff8e6b;
+  --kind-monitoring: #ffd60a;
+  --chart-grid: rgb(255 255 255 / 6%);
+  --chart-axis: #b3b3b9;
+  --map-sea: #1c1c1e;
+  --map-land: #48484d;
+  --map-land-south: #38383c;
+  --map-coast: #5e5e64;
+  --graph-canvas: #1c1c1e;
+  --graph-grid: #303033;
+  --graph-node-fill: #323236;
+  --graph-node-border: #4a4a50;
+  --graph-frame-border: #5e5e64;
+  --az-shadow-card: none;
+  --az-shadow-pop: 0 24px 70px rgb(0 0 0 / 60%);
+}

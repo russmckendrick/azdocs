@@ -8,6 +8,7 @@ struct DirectoryKey {
     resources: bool,
     pending: bool,
     active: Option<usize>,
+    class: Option<String>,
 }
 
 enum Entry {
@@ -122,6 +123,7 @@ impl Directory {
         graph: &TopologyGraphDto,
         active: Option<usize>,
         needle: &str,
+        class: Option<&str>,
     ) {
         if let Some(ix) = active {
             self.items.push(Entry::Members(ix));
@@ -150,6 +152,11 @@ impl Directory {
             .map(|n| (n.id.as_str(), n.name.as_str()))
             .collect::<BTreeMap<_, _>>();
         for (ix, link) in graph.links.iter().enumerate() {
+            if let Some(family) = class
+                && link.kind_class != family
+            {
+                continue;
+            }
             let a = names
                 .get(link.source_id.as_str())
                 .copied()
@@ -218,6 +225,11 @@ impl Maps {
             query,
             pending: connections && self.pending.is_some(),
             active: if connections { self.active } else { None },
+            class: if connections {
+                self.browser.class.clone()
+            } else {
+                None
+            },
         };
         if self.browser.directory.key.as_ref() == Some(&key)
             && (key.pending || self.browser.directory.restore.is_none())
@@ -238,7 +250,13 @@ impl Maps {
         directory.items.clear();
         if connections {
             if let Some(scene) = &self.scene {
-                directory.links(&self.estate, &scene.graph, self.active, &needle);
+                directory.links(
+                    &self.estate,
+                    &scene.graph,
+                    self.active,
+                    &needle,
+                    self.browser.class.as_deref(),
+                );
             }
         } else if key.resources {
             let estate = &self.estate;
@@ -308,7 +326,7 @@ impl Maps {
         let p = palette(cx);
         let e = &self.estate;
         let b = &self.browser;
-        let mut row = v_flex().w_full().pb_1();
+        let mut item = v_flex().w_full().pb_0p5();
         match &b.directory.items[pos] {
             Entry::Resources(total) => {
                 let title = if self.linked.filtered.is_some() {
@@ -318,9 +336,11 @@ impl Maps {
                 } else {
                     &d.overview.resources
                 };
-                row = row.child(
+                item = item.child(
                     h_flex()
-                        .p_2()
+                        .px_2()
+                        .pt_2()
+                        .pb_1()
                         .justify_between()
                         .child(caption(title, cx))
                         .when(self.linked.filtered.is_some(), |v| {
@@ -342,9 +362,11 @@ impl Maps {
                 );
             }
             Entry::Groups(total) => {
-                row = row.child(
+                item = item.child(
                     h_flex()
-                        .p_2()
+                        .px_2()
+                        .pt_2()
+                        .pb_1()
                         .justify_between()
                         .child(caption(&d.overview.resource_groups, cx))
                         .child(count(*total, cx)),
@@ -354,7 +376,8 @@ impl Maps {
                 let sub = &e.subscriptions[ix];
                 let expanded = self.expanded_lanes().contains(&sub.id);
                 let scope = explorer::Scope::Subscription(ix);
-                row = row.child(
+                let here = self.linked.row.is_none() && self.linked.scope == scope;
+                item = item.child(
                     h_flex()
                         .child(
                             Button::new(("toggle-subscription", ix))
@@ -369,40 +392,34 @@ impl Maps {
                                 })),
                         )
                         .child(
-                            choice(
-                                ("map-subscription", ix),
-                                self.linked.row.is_none() && self.linked.scope == scope,
-                                cx,
-                            )
-                            .flex_1()
-                            .min_w_0()
-                            .h_10()
-                            .px_2()
-                            .accessibility_label(sub.name.clone())
-                            .child(
-                                h_flex()
-                                    .w_full()
-                                    .gap_2()
-                                    .child(art(&b.subscription))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .truncate()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(sub.name.clone()),
-                                    )
-                                    .child(count(sub.groups.len(), cx)),
-                            )
-                            .on_click(cx.listener(
-                                move |s, _, win, cx| {
+                            row(("map-subscription", ix), here, cx)
+                                .flex_1()
+                                .min_w_0()
+                                .h_8()
+                                .px_2()
+                                .accessibility_label(sub.name.clone())
+                                .child(
+                                    h_flex()
+                                        .w_full()
+                                        .gap_2()
+                                        .child(art(&b.subscription))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .child(sub.name.clone()),
+                                        )
+                                        .child(tally(sub.groups.len(), here, cx)),
+                                )
+                                .on_click(cx.listener(move |s, _, win, cx| {
                                     if !expanded {
                                         let id = s.estate.subscriptions[ix].id.clone();
                                         s.toggle_lane(&id, cx);
                                     }
                                     s.select_scope(scope, win, cx);
-                                },
-                            )),
+                                })),
                         ),
                 );
             }
@@ -412,11 +429,9 @@ impl Maps {
             } => {
                 let g = &e.groups[ix];
                 let scope = explorer::Scope::Group(ix);
-                row = row.pl_4().child(
+                let here = self.linked.row.is_none() && self.group_index() == Some(ix);
+                item = item.pl_4().child(
                     h_flex()
-                        .pl_1()
-                        .border_l_1()
-                        .border_color(p.border)
                         .child(
                             Button::new(("toggle-group", ix))
                                 .ghost()
@@ -429,44 +444,44 @@ impl Maps {
                                 })),
                         )
                         .child(
-                            choice(
-                                ("map-group", ix),
-                                self.linked.row.is_none() && self.group_index() == Some(ix),
-                                cx,
-                            )
-                            .flex_1()
-                            .min_w_0()
-                            .h_9()
-                            .px_2()
-                            .accessibility_label(g.name.clone())
-                            .child(
-                                h_flex()
-                                    .w_full()
-                                    .gap_2()
-                                    .child(art(&b.group))
-                                    .child(
-                                        div().flex_1().min_w_0().truncate().child(g.name.clone()),
-                                    )
-                                    .child(count(g.members.len(), cx)),
-                            )
-                            .on_click(cx.listener(
-                                move |s, _, win, cx| {
+                            row(("map-group", ix), here, cx)
+                                .flex_1()
+                                .min_w_0()
+                                .h_8()
+                                .px_2()
+                                .accessibility_label(g.name.clone())
+                                .child(
+                                    h_flex()
+                                        .w_full()
+                                        .gap_2()
+                                        .child(art(&b.group))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .child(g.name.clone()),
+                                        )
+                                        .child(tally(g.members.len(), here, cx)),
+                                )
+                                .on_click(cx.listener(move |s, _, win, cx| {
                                     if !s.linked.open.contains(&ix)
                                         || !matches!(s.request.mode, TopologyMode::Estate { .. })
                                     {
                                         s.open_branch(ix, None, cx);
                                     }
                                     s.select_scope(scope, win, cx);
-                                },
-                            )),
+                                })),
                         ),
                 );
             }
             &Entry::Resource(i) => {
                 let r = &e.rows[i];
+                let here = self.linked.row == Some(i);
+                let quiet = on_row(here, p.secondary, cx);
                 let nested = !b.directory.key.as_ref().is_some_and(|k| k.resources);
-                row = row.pb_0().when(nested, |v| v.pl_10()).child(
-                    choice(("map-resource", i), self.linked.row == Some(i), cx)
+                item = item.pb_0().when(nested, |v| v.pl_10()).child(
+                    row(("map-resource", i), here, cx)
                         .w_full()
                         .h_10()
                         .px_2()
@@ -483,32 +498,40 @@ impl Maps {
                                         .child(
                                             div()
                                                 .truncate()
-                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .font_weight(FontWeight::MEDIUM)
                                                 .child(r.resource.name.clone()),
                                         )
                                         .child(
                                             div()
                                                 .truncate()
                                                 .text_xs()
-                                                .text_color(p.secondary)
+                                                .text_color(quiet)
                                                 .child(r.kind.clone()),
                                         ),
                                 )
                                 .when(!r.issues.is_empty(), |v| {
                                     v.child(
                                         Icon::new(IconName::TriangleAlert)
-                                            .small()
-                                            .text_color(p.warning),
+                                            .size(px(12.))
+                                            .text_color(on_row(here, p.warning_text, cx)),
                                     )
-                                    .child(r.issues.len().to_string())
+                                    .child(tally(
+                                        r.issues.len(),
+                                        here,
+                                        cx,
+                                    ))
                                 })
                                 .when(!r.links.is_empty(), |v| {
                                     v.child(
                                         Icon::new(IconName::GitBranch)
-                                            .small()
-                                            .text_color(p.secondary),
+                                            .size(px(12.))
+                                            .text_color(quiet),
                                     )
-                                    .child(r.links.len().to_string())
+                                    .child(tally(
+                                        r.links.len(),
+                                        here,
+                                        cx,
+                                    ))
                                 }),
                         )
                         .on_click(cx.listener(move |s, _, win, cx| {
@@ -517,28 +540,36 @@ impl Maps {
                         })),
                 );
             }
-            Entry::Empty => row = row.child(t.search_empty.clone()),
+            Entry::Empty => {
+                item = item.child(
+                    div()
+                        .p_2()
+                        .text_color(p.secondary)
+                        .child(t.search_empty.clone()),
+                )
+            }
             Entry::NoLinks => {
-                row = row.child(
+                item = item.child(
                     div()
                         .p_2()
                         .text_color(p.secondary)
                         .child(t.no_connections.clone()),
                 )
             }
-            Entry::Connections => row = row.child(caption(&t.connection_list, cx)),
+            Entry::Connections => item = item.child(caption(&t.connection_list, cx).px_2().py_1()),
             &Entry::Members(ix) => {
                 if let Some(scene) = &self.scene {
-                    row = row.child(caption(&scene.graph.nodes[ix].name, cx));
+                    item = item.child(caption(&scene.graph.nodes[ix].name, cx).px_2().py_1());
                 }
             }
             &Entry::Member(ix, j) => {
                 if let Some(scene) = &self.scene {
                     let id = scene.graph.nodes[ix].member_ids[j].clone();
                     let owner = self.owner.clone();
-                    row = row.child(
-                        Button::new(("member", j))
-                            .ghost()
+                    item = item.child(
+                        row(("member", j), false, cx)
+                            .w_full()
+                            .justify_start()
                             .label(azdocs::model::short_name(&id).to_owned())
                             .on_click(move |_, w, cx| {
                                 let _ = owner.update(cx, |s, cx| s.open_resource(&id, w, cx));
@@ -549,8 +580,9 @@ impl Maps {
             &Entry::Link(i, ref text) => {
                 if let Some(scene) = &self.scene {
                     let l = &scene.graph.links[i];
-                    row = row.child(
-                        choice(("line", i), self.connection == Some(i), cx)
+                    let here = self.connection == Some(i);
+                    item = item.child(
+                        row(("line", i), here, cx)
                             .w_full()
                             .h_auto()
                             .p_2()
@@ -560,11 +592,16 @@ impl Maps {
                                     .w_full()
                                     .child(div().truncate().child(text.clone()))
                                     .child(
-                                        div()
-                                            .truncate()
+                                        h_flex()
+                                            .gap_1p5()
                                             .text_xs()
-                                            .text_color(kind_color(p, &l.kind_class))
-                                            .child(l.label.clone()),
+                                            .text_color(on_row(here, p.secondary, cx))
+                                            .child(dot(on_row(
+                                                here,
+                                                kind_color(p, &l.kind_class),
+                                                cx,
+                                            )))
+                                            .child(div().truncate().child(l.label.clone())),
                                     ),
                             )
                             .on_click(cx.listener(move |s, _, win, cx| {
@@ -575,14 +612,17 @@ impl Maps {
                 }
             }
         }
-        row.into_any_element()
+        item.into_any_element()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::Entry;
-    use crate::shell::tests::open;
+    use crate::shell::{
+        Route,
+        tests::{go, open},
+    };
     use gpui_kit::{AppContext, TestAppContext, test::TestWindowExt};
 
     #[gpui_kit::test]
@@ -637,7 +677,7 @@ mod tests {
         let (window, shell) = open(cx, 1380.);
         cx.update_window(window, |_, win, cx| {
             win.render_frame(cx);
-            win.click("estate-inventory", cx);
+            go(&shell, Route::Estate, win, cx);
             win.click("toggle-tree", cx);
             win.click("map-search", cx);
             win.input("web-dev", cx);
@@ -656,8 +696,8 @@ mod tests {
             let scope = crate::explorer::Scope::Group(ws.estate.rows[ix].group);
             win.click(("map-resource", ix), cx);
             assert!(win.find("copy-id").visible());
-            for shortcut in ["secondary-3", "secondary-2"] {
-                win.press(shortcut, cx);
+            for route in [Route::Explore, Route::Estate] {
+                go(&shell, route, win, cx);
                 win.render_frame(cx);
                 let ws = shell.read(cx).workspace.as_ref().unwrap();
                 assert_eq!(win.find("map-search").value(), Some("web-dev"));
@@ -673,14 +713,14 @@ mod tests {
         let (window, shell) = open(cx, 1380.);
         cx.update_window(window, |_, win, cx| {
             win.render_frame(cx);
-            win.click("estate-inventory", cx);
+            go(&shell, Route::Estate, win, cx);
             let estate = shell.read(cx).workspace.as_ref().unwrap().estate.clone();
             let id = |i: usize| {
                 gpui_kit::SharedString::from(format!("row-{}", estate.rows[i].resource.id))
             };
             win.click(id(0), cx);
-            win.press("secondary-3", cx);
-            win.press("secondary-2", cx);
+            go(&shell, Route::Explore, win, cx);
+            go(&shell, Route::Estate, win, cx);
             win.press("down", cx);
             assert_eq!(win.find(id(1)).selected(), Some(true));
             win.click("estate-split", cx);
@@ -697,7 +737,7 @@ mod tests {
             win.render_frame(cx);
             win.click("map-lines", cx);
             win.click(("line", 0usize), cx);
-            win.click("estate-inventory", cx);
+            go(&shell, Route::Estate, win, cx);
             assert!(win.find(("line", 0usize)).visible());
             win.click("toggle-tree", cx);
             win.click("estate-split", cx);
@@ -717,7 +757,7 @@ mod tests {
         let (window, shell) = open(cx, 1380.);
         cx.update_window(window, |_, win, cx| {
             win.render_frame(cx);
-            win.click("estate-inventory", cx);
+            go(&shell, Route::Estate, win, cx);
             win.click(("signal", 1usize), cx);
             let ws = shell.read(cx).workspace.as_ref().unwrap();
             let ix = ws
@@ -754,7 +794,7 @@ mod tests {
                 maps.estate.rows[maps.linked.row.unwrap()].resource.name,
                 "stprodapp01"
             );
-            win.click("estate-inventory", cx);
+            go(&shell, Route::Estate, win, cx);
             assert!(win.find("copy-id").visible());
         })
         .unwrap();
@@ -765,7 +805,7 @@ mod tests {
         let (window, shell) = open(cx, 1380.);
         cx.update_window(window, |_, win, cx| {
             win.render_frame(cx);
-            win.press("secondary-3", cx);
+            go(&shell, Route::Explore, win, cx);
         })
         .unwrap();
         cx.run_until_parked();

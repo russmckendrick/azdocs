@@ -45,7 +45,7 @@ impl Rgb {
     }
 
     /// Blend toward `other`, where `weight` is how much of `other` to take.
-    fn mix(self, other: Self, weight: f32) -> Self {
+    pub fn mix(self, other: Self, weight: f32) -> Self {
         let w = weight.clamp(0.0, 1.0);
         let blend = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * w).round() as u8;
         Self {
@@ -78,7 +78,7 @@ impl Rgb {
 
     /// Whichever of white / near-black is more legible on `self`. This is what
     /// stops a pale `primary_color` producing white-on-white table headers.
-    fn readable_on(self) -> Self {
+    pub fn readable_on(self) -> Self {
         if self.contrast(WHITE) >= self.contrast(NEAR_BLACK) {
             WHITE
         } else {

@@ -1,6 +1,5 @@
 ---
 source: tests/diagram_golden_test.rs
-assertion_line: 75
 expression: "mermaid::render(&graph, &labels())"
 ---
 ---
@@ -136,7 +135,7 @@ flowchart LR
     n29---n18
     n29---n26
     n29-.-n40
-    n30-.-|private link|n36
+    n30-.-n36
     n31---n26
     n32---n29
     n37---n36

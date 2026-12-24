@@ -1,0 +1,58 @@
+[package]
+name = "azdocs-cli"
+description = "azdocs: the command, the desktop app and the MCP server in one program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "azdocs"
+path = "src/main.rs"
+
+# Windows opens a console for any program that is also a command. The Start
+# menu runs this instead, which starts `azdocs app` without one.
+[[bin]]
+name = "azdocs-launcher"
+path = "src/bin/launcher.rs"
+required-features = ["launcher"]
+
+[features]
+default = ["mcp"]
+# The desktop window (`azdocs app`) and the website capture it starts. Needs
+# Rust 1.100, which GPUI asks for, and graphics libraries on Linux.
+app = ["azdocs/app", "dep:azdocs-capture", "dep:azdocs-gpui"]
+# The frame-rate readout, for local builds of the app.
+dev-stats = ["app", "azdocs-gpui/dev-stats"]
+# The MCP server (`azdocs mcp`).
+mcp = ["azdocs/mcp", "dep:rmcp"]
+launcher = []
+
+[dependencies]
+azdocs = { workspace = true }
+azdocs-capture = { path = "../desktop/capture", optional = true }
+azdocs-gpui = { path = "../desktop/gpui", optional = true }
+anyhow = { workspace = true }
+chrono = "0.4.45"
+clap = { version = "4.6.7", features = ["derive"] }
+clap_complete = "4.6.11"
+clap_mangen = "0.3"
+rmcp = { version = "3.17", default-features = false, features = ["macros", "server", "transport-io"], optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+uuid = "1.26.1"
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
+[dev-dependencies]
+# Contoso's websites are drawn from a template and a content file.
+minijinja = "2.24.0"
+toml = "1.1.6"
+# Drawn by the estate fixture shared with the library's tests.
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif"] }
+tempfile = { workspace = true }

@@ -2,9 +2,11 @@ pub mod check;
 pub mod collect;
 pub mod config;
 pub mod diagram;
+pub mod iac;
 pub mod init;
 pub mod query;
 pub mod report;
+pub mod sample_estate;
 pub mod snapshots;
 
 use crate::auth::ClientCredentialsProvider;

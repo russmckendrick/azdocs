@@ -176,6 +176,19 @@ pub enum DiagramError {
 }
 
 #[derive(Debug, thiserror::Error)]
+pub enum IacError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error("failed to write IaC file {path}: {source}")]
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("failed to serialise JSON value: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+#[derive(Debug, thiserror::Error)]
 pub enum QueryPackError {
     #[error("failed to parse query definition {path}: {source}")]
     Parse {
@@ -195,6 +208,87 @@ pub enum QueryPackError {
         path: String,
         source: std::io::Error,
     },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum KqlError {
+    #[error("cannot read the query: {0}")]
+    Syntax(String),
+    #[error("the sample's query engine does not know {0}")]
+    Unsupported(String),
+}
+
+/// The sample estate's files are edited by hand, so each says where to look.
+#[derive(Debug, thiserror::Error)]
+pub enum SampleError {
+    #[error("failed to read {file}: {source}")]
+    Read {
+        file: String,
+        source: std::io::Error,
+    },
+    #[error("failed to parse {file}: {source}")]
+    Parse {
+        file: String,
+        source: Box<toml::de::Error>,
+    },
+    #[error("{entry}: {problem}")]
+    Entry { entry: String, problem: String },
+    #[error("query `{query}`: {source}")]
+    Query { query: String, source: KqlError },
+    #[error(transparent)]
+    Pack(#[from] QueryPackError),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+/// Each reads on after "was not installed:" or "could not look for updates:".
+#[derive(Debug, thiserror::Error)]
+pub enum UpdateError {
+    #[error("GitHub could not be reached")]
+    Unreachable(#[source] reqwest::Error),
+    #[error("GitHub did not answer in time")]
+    Quiet(#[source] reqwest::Error),
+    #[error("GitHub answered with HTTP {0}")]
+    Status(u16),
+    #[error("GitHub’s answer made no sense")]
+    Answer,
+    #[error("what GitHub sent is far too large")]
+    TooLarge,
+    #[error("this release has no Mac app with a checksum")]
+    NoImage,
+    #[error("the download could not be saved: {0}")]
+    Save(#[source] std::io::Error),
+    #[error("the download does not match its checksum, so it was not used")]
+    Checksum,
+    #[error("the download has no app in it")]
+    NoApp,
+    #[error("the download is not the version it should be")]
+    WrongApp,
+    #[error("the new app’s signature is not valid")]
+    Signature,
+    #[error("this copy is not signed, so an update cannot be checked against it")]
+    Unsigned,
+    #[error("the new app is signed by someone else")]
+    OtherSigner,
+    #[error("macOS would not open the new app")]
+    Refused,
+    #[error("this account cannot change {0}")]
+    Folder(String),
+    #[error("{program} would not run: {source}")]
+    Tool {
+        program: &'static str,
+        source: std::io::Error,
+    },
+}
+
+impl From<reqwest::Error> for UpdateError {
+    fn from(error: reqwest::Error) -> Self {
+        if error.is_timeout() {
+            Self::Quiet(error)
+        } else {
+            Self::Unreachable(error)
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

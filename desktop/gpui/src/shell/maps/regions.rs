@@ -2,15 +2,15 @@ use super::*;
 use crate::theme::Palette;
 use azdocs::labels::fill as label;
 #[derive(Clone, Copy)]
-struct Projection {
-    globe: bool,
+pub(super) struct Projection {
+    pub globe: bool,
     lon: f32,
     lat: f32,
-    scale: f32,
-    centre: Point<Pixels>,
+    pub scale: f32,
+    pub centre: Point<Pixels>,
 }
 impl Projection {
-    fn at(self, x: f32, y: f32) -> Option<Point<Pixels>> {
+    pub(super) fn at(self, x: f32, y: f32) -> Option<Point<Pixels>> {
         let (x, y) = if self.globe {
             let a = (x - self.lon).to_radians();
             let b = y.to_radians();
@@ -161,25 +161,31 @@ impl Maps {
     }
 }
 
-pub(super) fn atmosphere(p: Palette, rim: bool) -> Arc<Image> {
+/// The light and the rim of the globe, as gradients over a circle.
+pub(super) fn atmosphere_gradient(p: Palette, rim: bool, id: &str) -> String {
     let hex = |c: Hsla| format!("#{:06x}", u32::from(c.to_rgb()) >> 8);
     let sea = hex(p.sea);
     let ink = hex(p.kinds[1]);
     let edge = hex(p.coast);
     let light = hex(p.sea.blend(p.land.opacity(0.4)));
-    let gradient = if rim {
+    if rim {
         format!(
-            r#"<radialGradient id="a"><stop offset=".68" stop-color="{sea}" stop-opacity="0"/><stop offset=".95" stop-color="{sea}" stop-opacity=".4"/><stop offset="1" stop-color="{ink}" stop-opacity=".4"/></radialGradient>"#
+            r#"<radialGradient id="{id}"><stop offset=".68" stop-color="{sea}" stop-opacity="0"/><stop offset=".95" stop-color="{sea}" stop-opacity=".4"/><stop offset="1" stop-color="{ink}" stop-opacity=".4"/></radialGradient>"#
         )
     } else {
         format!(
-            r#"<radialGradient id="a" cx="42%" cy="32%" r="71%"><stop stop-color="{light}"/><stop offset=".77" stop-color="{sea}"/><stop offset="1" stop-color="{edge}"/></radialGradient>"#
+            r#"<radialGradient id="{id}" cx="42%" cy="32%" r="71%"><stop stop-color="{light}"/><stop offset=".77" stop-color="{sea}"/><stop offset="1" stop-color="{edge}"/></radialGradient>"#
         )
-    };
+    }
+}
+
+pub(super) fn atmosphere(p: Palette, rim: bool) -> Arc<Image> {
+    let edge = format!("#{:06x}", u32::from(p.coast.to_rgb()) >> 8);
+    let gradient = atmosphere_gradient(p, rim, "a");
     artwork(format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1280" viewBox="0 0 640 640"><defs>{gradient}</defs><circle cx="320" cy="320" r="319.5" stroke="{edge}" fill="url(#a)"/></svg>"#).into_bytes())
 }
 impl Projection {
-    fn polygon(&self, ring: &[f32]) -> Vec<Point<Pixels>> {
+    pub(super) fn polygon(&self, ring: &[f32]) -> Vec<Point<Pixels>> {
         let pts = ring.as_chunks::<2>().0;
         let Some((start, first)) = pts
             .iter()
@@ -222,6 +228,33 @@ impl Projection {
         }
         points
     }
+    /// The visible runs of the meridians and parallels.
+    pub(super) fn graticule(self) -> Vec<Vec<Point<Pixels>>> {
+        let mut runs = vec![];
+        for i in (-180i32..180).step_by(15) {
+            for meridian in [true, false] {
+                if !meridian && i.abs() >= 90 {
+                    continue;
+                }
+                let mut run = vec![];
+                for j in (-180i32..=180).step_by(2) {
+                    if meridian && j.abs() > 90 {
+                        continue;
+                    }
+                    let (lon, lat) = if meridian { (i, j) } else { (j, i) };
+                    if let Some(at) = self.at(lon as f32, lat as f32) {
+                        run.push(at)
+                    } else if !run.is_empty() {
+                        runs.push(std::mem::take(&mut run))
+                    }
+                }
+                if !run.is_empty() {
+                    runs.push(run)
+                }
+            }
+        }
+        runs
+    }
     fn draw(self, b: Bounds<Pixels>, land: &[Vec<f32>], p: Palette, win: &mut Window) {
         let mut terrain = PathBuilder::fill();
         let mut coast = PathBuilder::stroke(px(0.8));
@@ -253,27 +286,12 @@ impl Projection {
             win.paint_path(path, p.coast.blend(p.kinds[1].opacity(0.65)));
         }
         let mut grid = PathBuilder::stroke(px(0.65));
-        for i in (-180i32..180).step_by(15) {
-            for meridian in [true, false] {
-                if !meridian && i.abs() >= 90 {
-                    continue;
-                }
-                let mut drawing = false;
-                for j in (-180i32..=180).step_by(2) {
-                    if meridian && j.abs() > 90 {
-                        continue;
-                    }
-                    let (lon, lat) = if meridian { (i, j) } else { (j, i) };
-                    if let Some(at) = self.at(lon as f32, lat as f32) {
-                        if drawing {
-                            grid.line_to(b.origin + at)
-                        } else {
-                            grid.move_to(b.origin + at)
-                        }
-                        drawing = true;
-                    } else {
-                        drawing = false
-                    }
+        for run in self.graticule() {
+            for (i, at) in run.into_iter().enumerate() {
+                if i == 0 {
+                    grid.move_to(b.origin + at)
+                } else {
+                    grid.line_to(b.origin + at)
                 }
             }
         }
@@ -283,20 +301,116 @@ impl Projection {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Pin {
+    pub region: &'static Region,
+    pub total: usize,
+    pub at: Point<Pixels>,
+    pub active: bool,
+    pub hot: bool,
+}
+
+/// A region's name beside its pin, where nothing else is.
+pub(super) struct Callout {
+    pub region: &'static Region,
+    pub total: usize,
+    pub pin: Point<Pixels>,
+    pub active: bool,
+    pub rect: Bounds<Pixels>,
+    pub to: Point<Pixels>,
+}
+
+pub(super) fn callouts(mut pins: Vec<Pin>, (width, height): (f32, f32)) -> Vec<Callout> {
+    pins.sort_by_key(|p| std::cmp::Reverse((p.active, p.hot, p.total)));
+    let mut occupied = pins
+        .iter()
+        .filter(|p| p.total > 0 || p.hot)
+        .map(|p| Bounds::new(p.at - point(px(7.), px(7.)), size(px(14.), px(14.))))
+        .collect::<Vec<_>>();
+    let cap = ((width * height / 76000.) as usize).max(3);
+    let mut shown = vec![];
+    for pin in pins {
+        if !pin.hot && (pin.total == 0 || shown.len() >= cap) {
+            continue;
+        }
+        let w = (pin.region.display_name.chars().count() as f32 * 7.8
+            + if pin.total > 0 { 62. } else { 28. })
+        .min(width - 16.);
+        let gap = if width > 550. { 53. } else { 25. };
+        let x = f32::from(pin.at.x);
+        let y = f32::from(pin.at.y);
+        if !(0.0..=width).contains(&x) || !(0.0..=height).contains(&y) {
+            continue;
+        }
+        let mut sides = [x + gap, x - w - gap];
+        if !pin.active && x < width * 0.55 || x > width * 0.72 {
+            sides.reverse()
+        }
+        let Some(rect) = [-42., 42., 0., -84., 84., -126., 126.]
+            .into_iter()
+            .flat_map(|dy| {
+                sides.map(|xx| Bounds::new(point(px(xx), px(y + dy - 16.)), size(px(w), px(32.))))
+            })
+            .find(|a| {
+                a.left() > px(4.)
+                    && a.right() < px(width - 4.)
+                    && a.top() > px(6.)
+                    && a.bottom() < px(height - 6.)
+                    && !occupied.iter().any(|b| a.intersects(b))
+            })
+        else {
+            continue;
+        };
+        occupied.push(rect);
+        let edge = if pin.at.x < rect.left() {
+            rect.left()
+        } else {
+            rect.right()
+        };
+        shown.push(Callout {
+            region: pin.region,
+            total: pin.total,
+            pin: pin.at,
+            active: pin.active,
+            rect,
+            to: point(edge, rect.top() + px(16.)),
+        });
+    }
+    shown
+}
+
 impl Maps {
-    pub(super) fn world(&self, interactive: bool, cx: &Context<Self>) -> Stateful<Div> {
-        let p = palette(cx);
+    /// The regions to mark, in drawing order.
+    pub(super) fn pins(&self, proj: Projection, interactive: bool) -> Vec<Pin> {
+        self.regions
+            .iter()
+            .rev()
+            .filter_map(|&(region, total)| {
+                let active = self.region.as_deref() == Some(&region.name);
+                if total == 0 && (!interactive || (!self.all_regions && !active)) {
+                    return None;
+                }
+                Some(Pin {
+                    region,
+                    total,
+                    at: proj.at(region.longitude as f32, region.latitude as f32)?,
+                    active,
+                    hot: active || self.hovered == Some(&region.name),
+                })
+            })
+            .collect()
+    }
+
+    pub(super) fn projection(&self, interactive: bool) -> Projection {
         let (width, height) = self.view;
         let globe = interactive && self.globe;
-        let radius = self.radius();
-        let scale = if globe {
-            radius / 100.
-        } else {
-            (width / 420.).min(height / 184.) * if interactive { self.zoom } else { 1. }
-        };
-        let proj = Projection {
+        Projection {
             globe,
-            scale,
+            scale: if globe {
+                self.radius() / 100.
+            } else {
+                (width / 420.).min(height / 184.) * if interactive { self.zoom } else { 1. }
+            },
             lon: self.lon,
             lat: self.lat,
             centre: point(px(width / 2.), px(height / 2.))
@@ -305,7 +419,15 @@ impl Maps {
                 } else {
                     self.offset
                 },
-        };
+        }
+    }
+
+    pub(super) fn world(&self, interactive: bool, cx: &Context<Self>) -> Stateful<Div> {
+        let p = palette(cx);
+        let (width, height) = self.view;
+        let globe = interactive && self.globe;
+        let radius = self.radius();
+        let proj = self.projection(interactive);
         let layer = |rim| {
             img(self.sky[usize::from(rim)].clone())
                 .absolute()
@@ -322,18 +444,22 @@ impl Maps {
                     |_, _, _| (),
                     move |b, _, win, _| {
                         // Batch the faint registration dots in one draw order.
-                        let mut dots = gpui_kit::Path::new(b.origin);
-                        let tex = (point(0., 1.), point(0., 1.), point(0., 1.));
+                        let mut dots = PathBuilder::fill();
                         let dx = point(px(1.5), px(0.));
                         let dy = point(px(0.), px(1.5));
                         for y in (0..f32::from(b.size.height) as usize).step_by(22) {
                             for x in (0..f32::from(b.size.width) as usize).step_by(22) {
                                 let pos = b.origin + point(px(x as f32), px(y as f32));
-                                dots.push_triangle((pos, pos + dx, pos + dy), tex);
-                                dots.push_triangle((pos + dx, pos + dx + dy, pos + dy), tex);
+                                dots.move_to(pos);
+                                dots.line_to(pos + dx);
+                                dots.line_to(pos + dx + dy);
+                                dots.line_to(pos + dy);
+                                dots.close();
                             }
                         }
-                        win.paint_path(dots, p.coast.opacity(0.38));
+                        if let Ok(dots) = dots.build() {
+                            win.paint_path(dots, p.coast.opacity(0.38));
+                        }
                     },
                 )
                 .absolute()
@@ -349,18 +475,15 @@ impl Maps {
                 .size_full(),
             )
             .when(globe, |v| v.child(layer(true)));
-        let mut pins = vec![];
-        for &(r, n) in self.regions.iter().rev() {
-            if n == 0
-                && (!interactive || (!self.all_regions && self.region.as_deref() != Some(&r.name)))
-            {
-                continue;
-            }
-            let Some(pt) = proj.at(r.longitude as f32, r.latitude as f32) else {
-                continue;
-            };
-            let active = self.region.as_deref() == Some(&r.name);
-            let hot = active || self.hovered == Some(&r.name);
+        let pins = self.pins(proj, interactive);
+        for &Pin {
+            region: r,
+            total: n,
+            at: pt,
+            active: _,
+            hot,
+        } in &pins
+        {
             let size = if hot {
                 11.
             } else if n > 0 {
@@ -369,7 +492,6 @@ impl Maps {
                 6.
             };
             let color = if n > 0 { p.governance } else { p.secondary };
-            pins.push((r, n, pt, active, hot));
             if hot {
                 stage = stage.child(
                     div()
@@ -381,79 +503,51 @@ impl Maps {
                         .bg(color.opacity(0.3)),
                 );
             }
+            let hit = 16.;
+            let tip = if n > 0 {
+                format!("{} · {} ({})", r.display_name, n, r.physical_location)
+            } else {
+                format!("{} · {}", r.display_name, r.physical_location)
+            };
             stage = stage.child(
                 div()
                     .id(SharedString::from(format!("pin-{}", r.name)))
                     .absolute()
-                    .left(pt.x - px(size / 2.))
-                    .top(pt.y - px(size / 2.))
-                    .size(px(size))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if n > 0 { p.navy } else { p.secondary })
-                    .bg(if n > 0 { color } else { p.canvas })
+                    .left(pt.x - px(hit / 2.))
+                    .top(pt.y - px(hit / 2.))
+                    .size(px(hit))
+                    .flex()
+                    .items_center()
+                    .justify_center()
                     .cursor_pointer()
                     .aria_label(r.display_name.clone())
+                    .tooltip(move |win, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(win, cx)
+                    })
                     .on_hover(cx.listener(move |s, h: &bool, _, cx| {
                         s.hovered = h.then_some(&r.name);
                         cx.notify()
                     }))
-                    .on_click(cx.listener(move |s, _, _, cx| s.choose_region(r, cx))),
+                    .on_click(cx.listener(move |s, _, _, cx| s.choose_region(r, cx)))
+                    .child(
+                        div()
+                            .size(px(size))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(if n > 0 { p.panel } else { p.secondary })
+                            .bg(if n > 0 { color } else { p.canvas }),
+                    ),
             );
         }
-        pins.sort_by_key(|(_, n, _, a, h)| std::cmp::Reverse((*a, *h, *n)));
-        let mut occupied = pins
-            .iter()
-            .filter(|(_, n, _, _, hot)| *n > 0 || *hot)
-            .map(|(_, _, pt, _, _)| {
-                Bounds::new(*pt - point(px(7.), px(7.)), size(px(14.), px(14.)))
-            })
-            .collect::<Vec<_>>();
-        let cap = ((width * height / 76000.) as usize).max(3);
-        let mut shown = 0;
-        for (r, n, pt, active, hot) in pins {
-            if !hot && (n == 0 || shown >= cap) {
-                continue;
-            }
-            let w = (r.display_name.chars().count() as f32 * 7.8 + if n > 0 { 62. } else { 28. })
-                .min(width - 16.);
-            let gap = if width > 550. { 53. } else { 25. };
-            let x = f32::from(pt.x);
-            let y = f32::from(pt.y);
-            if !(0.0..=width).contains(&x) || !(0.0..=height).contains(&y) {
-                continue;
-            }
-            let mut sides = [x + gap, x - w - gap];
-            if !active && x < width * 0.55 || x > width * 0.72 {
-                sides.reverse()
-            }
-            let Some(rect) = [-42., 42., 0., -84., 84., -126., 126.]
-                .into_iter()
-                .flat_map(|dy| {
-                    sides.map(|xx| {
-                        Bounds::new(point(px(xx), px(y + dy - 16.)), size(px(w), px(32.)))
-                    })
-                })
-                .find(|a| {
-                    a.left() > px(4.)
-                        && a.right() < px(width - 4.)
-                        && a.top() > px(6.)
-                        && a.bottom() < px(height - 6.)
-                        && !occupied.iter().any(|b| a.intersects(b))
-                })
-            else {
-                continue;
-            };
-            occupied.push(rect);
-            shown += 1;
-            let to = point(
-                if pt.x < rect.left() {
-                    rect.left()
-                } else {
-                    rect.right()
-                },
-                rect.top() + px(16.),
-            );
+        for Callout {
+            region: r,
+            total: n,
+            pin: pt,
+            active,
+            rect,
+            to,
+        } in callouts(pins, self.view)
+        {
             let color = if active { p.governance } else { p.secondary };
             stage = stage
                 .child(
@@ -478,12 +572,13 @@ impl Maps {
                         .left(rect.left())
                         .top(rect.top())
                         .w(rect.size.width)
-                        .h_8()
+                        .h(px(30.))
                         .gap_1()
-                        .px_2()
-                        .rounded_lg()
-                        .bg(p.panel)
-                        .border_1()
+                        .pl_2p5()
+                        .pr_1p5()
+                        .rounded_full()
+                        .bg(p.popover)
+                        .border(HAIR)
                         .border_color(if active { color } else { p.border })
                         .cursor_pointer()
                         .hover(|v| v.bg(p.hover))
@@ -493,7 +588,7 @@ impl Maps {
                         .when(n > 0, |v| {
                             v.child(
                                 count(n, cx)
-                                    .when(active, |b| b.bg(p.governance).text_color(p.panel)),
+                                    .when(active, |b| b.bg(p.governance).text_color(p.popover)),
                             )
                         })
                         .on_click(cx.listener(move |s, _, _, cx| s.choose_region(r, cx))),
@@ -523,14 +618,14 @@ impl Maps {
         let t = &words(cx).desktop.regions;
         let p = palette(cx);
         let q = self.search.read(cx).value().trim().to_lowercase();
-        let mut entries = v_flex().gap_1().p_3();
+        let active_total = self.regions.iter().filter(|(_, n)| *n > 0).count();
+        let unused_total = self.regions.len().saturating_sub(active_total);
+        let show_unused = self.all_regions || !q.is_empty();
+        let mut entries = v_flex().gap_0p5().px_2p5().pb_3();
         let mut any = false;
-        for (used, title) in [(true, &t.active), (false, &t.other)] {
-            if !used && !self.all_regions {
-                continue;
-            }
-            let subset = self
-                .regions
+
+        let filter_regions = |used: bool| {
+            self.regions
                 .iter()
                 .copied()
                 .filter(|(r, n)| {
@@ -540,110 +635,127 @@ impl Maps {
                                 .iter()
                                 .any(|s| s.to_lowercase().contains(&q)))
                 })
-                .collect::<Vec<_>>();
-            if subset.is_empty() {
-                continue;
-            }
-            any = true;
-            entries = entries.child(
-                h_flex()
-                    .px_2()
-                    .py_2()
-                    .justify_between()
-                    .child(caption(title, cx))
-                    .child(count(subset.len(), cx)),
-            );
-            for (r, n) in subset {
-                let selected = self.region.as_deref() == Some(&r.name);
-                let value = label(&t.share, &[("percent", &share(n, total))]);
-                let color = if used { p.governance } else { p.secondary };
-                let mut row = h_flex()
-                    .id(SharedString::from(format!("region-{}", r.name)))
-                    .test_support()
-                    .role(Role::Button)
-                    .aria_label(r.display_name.clone())
-                    .aria_selected(selected)
-                    .rounded_lg()
-                    .gap_2()
-                    .px_2()
-                    .py_2()
-                    .cursor_pointer()
-                    .bg(if selected {
-                        p.selected
-                    } else if self.hovered == Some(&r.name) {
-                        p.hover
-                    } else {
-                        p.panel
-                    })
-                    .child(dot(color).when(!used, |v| {
-                        v.bg(p.panel).border_1().border_color(p.secondary)
-                    }))
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .truncate()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .when(selected, |v| v.text_color(p.accent))
-                                            .child(r.display_name.clone()),
-                                    )
-                                    .when(used, |v| {
-                                        v.child(div().text_color(color).child(n.to_string()))
-                                    }),
-                            )
-                            .child(
-                                h_flex()
-                                    .text_xs()
-                                    .gap_1()
-                                    .text_color(p.secondary)
-                                    .child(div().flex_1().truncate().child(format!(
+                .collect::<Vec<_>>()
+        };
+
+        let render_row = |r: &'static Region, n: usize, used: bool| {
+            let selected = self.region.as_deref() == Some(&r.name);
+            let value = label(&t.share, &[("percent", &share(n, total))]);
+            let color = on_row(selected, if used { p.governance } else { p.neutral }, cx);
+            let quiet = on_row(selected, p.secondary, cx);
+            let mut row = h_flex()
+                .id(SharedString::from(format!("region-{}", r.name)))
+                .test_support()
+                .role(Role::Button)
+                .aria_label(r.display_name.clone())
+                .aria_selected(selected)
+                .rounded(px(8.))
+                .gap_2()
+                .px_2()
+                .py_1p5()
+                .cursor_pointer()
+                .when(selected, |v| v.bg(p.selection).text_color(p.on_fill))
+                .when(!selected && self.hovered == Some(&r.name), |v| {
+                    v.bg(p.hover)
+                })
+                .child(dot(color).when(!used, |v| {
+                    v.bg(transparent_black()).border_1().border_color(quiet)
+                }))
+                .child(
+                    v_flex()
+                        .gap_0p5()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .truncate()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(r.display_name.clone()),
+                                )
+                                .when(used, |v| {
+                                    v.child(div().text_xs().text_color(quiet).child(n.to_string()))
+                                })
+                                .when(!used && !r.open, |v| {
+                                    v.child(chip(t.status_announced.clone(), quiet))
+                                })
+                                .when(!used && r.open && r.availability_zones, |v| {
+                                    v.child(div().text_xs().text_color(quiet).child("AZ"))
+                                }),
+                        )
+                        .child(
+                            h_flex()
+                                .text_xs()
+                                .gap_1()
+                                .text_color(quiet)
+                                .child(
+                                    div().flex_1().truncate().child(format!(
                                         "{} · {}",
                                         r.physical_location, r.geography
-                                    )))
-                                    .when(used, |v| v.child(value)),
-                            )
-                            .when(used, |v| {
-                                v.child(bar(
-                                    SharedString::from(format!("share-{}", r.name)),
-                                    n as f32 / total.max(1) as f32,
-                                    color,
-                                    cx,
-                                ))
-                            }),
-                    )
-                    .on_hover(cx.listener(move |s, h: &bool, _, cx| {
-                        s.hovered = h.then_some(&r.name);
-                        cx.notify()
-                    }))
-                    .on_click(cx.listener(move |s, _, _, cx| s.choose_region(r, cx)));
-                if used {
-                    row = row.child(
-                        Button::new(SharedString::from(format!("go-{}", r.name)))
-                            .ghost()
-                            .xsmall()
-                            .icon(Icon::new(IconName::ArrowUpRight))
-                            .tooltip(label(&t.open_region, &[("name", &r.display_name)]))
-                            .on_click(cx.listener(move |s, _, win, cx| {
-                                cx.stop_propagation();
-                                s.open_location(
-                                    azdocs::model::azure_values::display_location(&r.name)
-                                        .into_owned(),
-                                    win,
-                                    cx,
-                                );
-                            })),
-                    );
-                }
-                entries = entries.child(row);
+                                    )),
+                                )
+                                .when(used, |v| v.child(value)),
+                        )
+                        .when(used, |v| {
+                            v.child(bar(
+                                SharedString::from(format!("share-{}", r.name)),
+                                n as f32 / total.max(1) as f32,
+                                color,
+                                cx,
+                            ))
+                        }),
+                )
+                .on_hover(cx.listener(move |s, h: &bool, _, cx| {
+                    s.hovered = h.then_some(&r.name);
+                    cx.notify()
+                }))
+                .on_click(cx.listener(move |s, _, _, cx| s.choose_region(r, cx)));
+            if used {
+                row = row.child(
+                    Button::new(SharedString::from(format!("go-{}", r.name)))
+                        .ghost()
+                        .xsmall()
+                        .icon(Icon::new(IconName::ArrowUpRight).text_color(on_row(
+                            selected,
+                            p.secondary,
+                            cx,
+                        )))
+                        .tooltip(label(&t.open_region, &[("name", &r.display_name)]))
+                        .on_click(cx.listener(move |s, _, win, cx| {
+                            cx.stop_propagation();
+                            s.open_location(
+                                azdocs::model::azure_values::display_location(&r.name).into_owned(),
+                                win,
+                                cx,
+                            );
+                        })),
+                );
             }
+            row
+        };
+
+        // 1. Active regions in use
+        let active_rows = filter_regions(true);
+        if !active_rows.is_empty() {
+            any = true;
+            entries = entries
+                .child(
+                    h_flex()
+                        .px_2()
+                        .py_1()
+                        .justify_between()
+                        .items_center()
+                        .child(caption(&t.active, cx))
+                        .child(count(active_rows.len(), cx)),
+                )
+                .children(active_rows.into_iter().map(|(r, n)| render_row(r, n, true)));
         }
+
+        // 2. Unmapped locations (global, etc.) — right under active regions so never buried
         let unplaced = self
             .unplaced
             .iter()
@@ -652,49 +764,120 @@ impl Maps {
             .collect::<Vec<_>>();
         if !unplaced.is_empty() {
             any = true;
-            entries = entries.child(caption(&t.unmapped, cx));
+            entries = entries.child(
+                h_flex()
+                    .px_2()
+                    .pt_2()
+                    .pb_1()
+                    .justify_between()
+                    .items_center()
+                    .child(caption(&t.unmapped, cx))
+                    .child(count(unplaced.len(), cx)),
+            );
             for (i, (location, n)) in unplaced.into_iter().enumerate() {
                 entries = entries.child(
-                    Button::new(("unplaced", i))
-                        .ghost()
-                        .label(location.clone())
-                        .child(count(n, cx))
+                    row(("unplaced", i), false, cx)
+                        .w_full()
+                        .px_2()
+                        .child(
+                            h_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .justify_between()
+                                .items_center()
+                                .gap_2()
+                                .child(div().truncate().child(location.clone()))
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .items_center()
+                                        .child(tally(n, false, cx))
+                                        .child(Icon::new(IconName::ArrowUpRight).small()),
+                                ),
+                        )
                         .on_click(cx.listener(move |s, _, win, cx| {
                             s.open_location(location.clone(), win, cx)
                         })),
                 );
             }
         }
-        if !any {
-            entries = entries.child(t.no_matches.clone());
-        }
-        v_flex()
-            .w_full()
-            .when(self.selected_region().is_some(), |v| {
-                v.h(relative(0.42)).min_h(px(164.)).flex_none()
-            })
-            .when(self.selected_region().is_none(), |v| v.flex_1())
-            .bg(p.panel)
-            .border_b_1()
-            .border_color(p.border)
-            .child(
-                section(cx)
-                    .py_3()
-                    .gap_2()
-                    .child(search("region-search", &self.search, &t.search))
+
+        // 3. Unused Azure regions (shown by default when all_regions is on, or when searching)
+        if show_unused {
+            let unused_rows = filter_regions(false);
+            if !unused_rows.is_empty() {
+                any = true;
+                entries = entries
                     .child(
-                        choice("all-regions", self.all_regions, cx)
-                            .small()
-                            .label(words(cx).gpui.show_all_regions.clone())
-                            .icon(Icon::new(if self.all_regions {
-                                IconName::SquareCheck
-                            } else {
-                                IconName::Square
-                            }))
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.all_regions ^= true;
-                                cx.notify()
-                            })),
+                        h_flex()
+                            .px_2()
+                            .pt_2()
+                            .pb_1()
+                            .justify_between()
+                            .items_center()
+                            .child(caption(&t.other, cx))
+                            .child(count(unused_rows.len(), cx)),
+                    )
+                    .children(
+                        unused_rows
+                            .into_iter()
+                            .map(|(r, n)| render_row(r, n, false)),
+                    );
+            }
+        }
+
+        if !any {
+            entries = entries.child(
+                div()
+                    .p_2()
+                    .text_xs()
+                    .text_color(p.secondary)
+                    .child(t.no_matches.clone()),
+            );
+        }
+
+        v_flex()
+            .w(px(264.))
+            .min_w(px(240.))
+            .flex_none()
+            .bg(p.sheet)
+            .border_r(HAIR)
+            .border_color(p.line)
+            .child(
+                v_flex()
+                    .p_3()
+                    .gap_2()
+                    .child(search("region-search", &self.search, &t.search, cx))
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                choice("all-regions", self.all_regions, cx)
+                                    .small()
+                                    .toggled(self.all_regions)
+                                    .label(words(cx).gpui.show_all_regions.clone())
+                                    .icon(Icon::new(if self.all_regions {
+                                        IconName::SquareCheck
+                                    } else {
+                                        IconName::Square
+                                    }))
+                                    .on_click(cx.listener(|s, _, _, cx| {
+                                        s.all_regions ^= true;
+                                        cx.notify()
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .pr_1()
+                                    .text_xs()
+                                    .text_color(p.secondary)
+                                    .child(format!(
+                                        "{active_total} / {}",
+                                        active_total + unused_total
+                                    )),
+                            ),
                     ),
             )
             .child(
@@ -726,8 +909,9 @@ impl Maps {
             ],
         );
         let mut pair_info = v_flex();
-        let mut detail = section(cx)
-            .child(caption(&t.inspect, cx))
+        let mut detail = group(cx)
+            .py_2p5()
+            .gap_2p5()
             .child(pair(&t.programmatic_name, &r.name, cx))
             .child(pair(&t.coordinates, coords, cx))
             .child(pair(
@@ -745,7 +929,7 @@ impl Maps {
             }) {
                 pair_info = pair_info.child(
                     h_flex()
-                        .justify_between()
+                        .gap_1()
                         .child(
                             div()
                                 .text_xs()
@@ -792,93 +976,142 @@ impl Maps {
             .get(&r.name)
             .map(Vec::as_slice)
             .unwrap_or_default();
-        let mut summary = section(cx).child(
-            h_flex()
-                .justify_between()
-                .child(caption(&d.estate.types, cx))
-                .child(count(types.len(), cx)),
-        );
-        for ((kind, azure), qty) in types.iter().take(4) {
-            summary = summary.child(
-                h_flex()
-                    .gap_2()
-                    .text_xs()
-                    .child(art(&self.browser.icons[azure]))
-                    .child(div().truncate().flex_1().child(kind.clone()))
-                    .child(qty.to_string()),
+        let region_display = azdocs::model::azure_values::display_location(&r.name).into_owned();
+        let region_issues: Vec<_> = self
+            .estate
+            .rows
+            .iter()
+            .filter(|row| row.location.eq_ignore_ascii_case(&region_display))
+            .flat_map(|row| row.issues.iter().copied())
+            .collect();
+        let max_sev = region_issues
+            .iter()
+            .map(|&i| self.estate.findings[i].severity)
+            .min();
+        let mut summary = Vec::with_capacity(types.len());
+        for (i, ((kind, azure), qty)) in types.iter().enumerate() {
+            let loc = region_display.clone();
+            summary.push(
+                row(("region-type", i), false, cx)
+                    .w_full()
+                    .px_2()
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .gap_2()
+                            .items_center()
+                            .child(art(&self.browser.icons[azure]))
+                            .child(div().truncate().flex_1().text_left().child(kind.clone()))
+                            .child(tally(*qty, false, cx)),
+                    )
+                    .on_click(cx.listener(move |s, _, win, cx| {
+                        s.open_location(loc.clone(), win, cx);
+                    }))
+                    .into_any_element(),
             );
         }
-        if types.len() > 4 {
-            summary = summary.child(pair(
-                &t.remaining,
-                types.iter().skip(4).map(|(_, v)| v).sum::<usize>(),
-                cx,
-            ))
-        }
-        let panel =
-            v_flex()
-                .child(
-                    section(cx)
-                        .child(
+        let status = if r.open {
+            (p.success, &t.status_open)
+        } else {
+            (p.neutral, &t.status_announced)
+        };
+        let resources = group(cx)
+            .py_3()
+            .gap_3()
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_baseline()
+                    .child(
+                        div()
+                            .text_2xl()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(n.to_string()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_xs()
+                            .text_color(p.secondary)
+                            .child(label(&t.regional_share, &[("percent", &share(n, total))])),
+                    )
+                    .when(!region_issues.is_empty(), |row| {
+                        let ink = max_sev
+                            .map(|s| severity_ink(s.as_str(), cx))
+                            .unwrap_or(p.warning_text);
+                        row.child(
                             h_flex()
-                                .gap_2()
-                                .text_xs()
-                                .child(dot(if r.open { p.governance } else { p.secondary }))
-                                .child(if r.open {
-                                    t.status_open.clone()
-                                } else {
-                                    t.status_announced.clone()
-                                }),
-                        )
-                        .child(
-                            div()
-                                .text_2xl()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(r.display_name.clone()),
-                        )
-                        .child(
-                            h_flex()
+                                .flex_none()
                                 .gap_1()
+                                .rounded_full()
+                                .px_2()
+                                .py_0p5()
+                                .bg(ink.opacity(0.1))
                                 .text_xs()
-                                .text_color(p.secondary)
-                                .child(Icon::new(IconName::MapPin).small().text_color(p.governance))
-                                .child(format!("{} · {}", r.physical_location, r.geography)),
+                                .text_color(ink)
+                                .child(Icon::new(IconName::TriangleAlert).size(px(12.)))
+                                .child(region_issues.len().to_string()),
+                        )
+                    }),
+            )
+            .when(n > 0, |v| {
+                v.child(
+                    primary("region-resources")
+                        .w_full()
+                        .label(t.open_resources.clone())
+                        .on_click(cx.listener(move |s, _, win, cx| {
+                            s.open_location(
+                                azdocs::model::azure_values::display_location(&r.name).into_owned(),
+                                win,
+                                cx,
+                            )
+                        })),
+                )
+            });
+        let panel = v_flex()
+            .px_3()
+            .pt_4()
+            .pb_4()
+            .gap_4()
+            .child(
+                masthead(
+                    h_flex()
+                        .size(px(48.))
+                        .justify_center()
+                        .rounded(px(12.))
+                        .bg(p.track)
+                        .child(
+                            Icon::new(IconName::MapPin)
+                                .size(px(24.))
+                                .text_color(p.governance),
                         ),
+                    &r.display_name,
+                    &format!("{} · {}", r.physical_location, r.geography),
+                    cx,
                 )
                 .child(
-                    section(cx)
-                        .child(pair_info)
-                        .child(caption(&t.column_resources, cx))
-                        .child(
-                            h_flex()
-                                .gap_2()
-                                .child(div().text_2xl().child(n.to_string()))
-                                .child(div().text_xs().text_color(p.secondary).child(label(
-                                    &t.regional_share,
-                                    &[("percent", &share(n, total))],
-                                ))),
-                        )
-                        .when(n > 0, |v| {
-                            v.child(
-                                primary("region-resources")
-                                    .w_full()
-                                    .label(t.open_resources.clone())
-                                    .child(div().flex_1())
-                                    .child(Icon::new(IconName::ArrowRight))
-                                    .on_click(cx.listener(move |s, _, win, cx| {
-                                        s.open_location(
-                                            azdocs::model::azure_values::display_location(&r.name)
-                                                .into_owned(),
-                                            win,
-                                            cx,
-                                        )
-                                    })),
-                            )
-                        }),
+                    h_flex()
+                        .gap_1p5()
+                        .text_xs()
+                        .text_color(p.secondary)
+                        .child(dot(status.0))
+                        .child(status.1.clone()),
                 )
-                .child(detail)
-                .when(n > 0, |v| v.child(summary));
-        div().flex_1().min_h_0().bg(p.panel).child(
+                .child(pair_info),
+            )
+            .child(titled(&t.column_resources, None, resources, cx))
+            .when(n > 0, |v| {
+                v.child(titled(
+                    &d.estate.types,
+                    Some(types.len()),
+                    group(cx).px_1().child(rows(summary, (36., 8.), cx)),
+                    cx,
+                ))
+            })
+            .child(titled(&t.inspect, None, detail, cx));
+        div().flex_1().min_h_0().bg(p.canvas).child(
             div()
                 .size_full()
                 .id(SharedString::from(format!("inspector-{}", r.name)))
@@ -886,7 +1119,9 @@ impl Maps {
                 .child(reveal(SharedString::from(format!("fly-{}", r.name)), panel)),
         )
     }
-    pub(super) fn regions_view(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn regions_view(&self, win: &Window, cx: &Context<Self>) -> Div {
+        // The globe keeps the middle of a small window; the panels give way.
+        let narrow = win.viewport_size().width < px(1100.);
         let p = palette(cx);
         let t = &words(cx).desktop.regions;
         let total = self.regions.iter().map(|(_, n)| *n).sum::<usize>();
@@ -898,19 +1133,18 @@ impl Maps {
                 .tooltip(name.to_owned())
                 .accessibility_label(name.to_owned())
         };
-        let toggle = h_flex().gap_1().children(
+        let toggle = segments(cx).children(
             [
                 (true, &t.globe, IconName::Globe),
                 (false, &t.map, IconName::Map),
             ]
             .map(|(globe, name, icon)| {
-                choice(
+                segment(
                     if globe { "globe" } else { "flat-map" },
                     self.globe == globe,
                     cx,
                 )
-                .small()
-                .icon(Icon::new(icon))
+                .icon(Icon::new(icon).small())
                 .label(name.clone())
                 .on_click(cx.listener(move |s, _, _, cx| {
                     s.globe = globe;
@@ -918,8 +1152,7 @@ impl Maps {
                 }))
             }),
         );
-        let toolbar = h_flex()
-            .gap_2()
+        let toolbar = segments(cx)
             .child(
                 tools(
                     "locate",
@@ -936,13 +1169,25 @@ impl Maps {
                     .on_click(cx.listener(|s, _, _, cx| s.zoom_map(1. / 1.4, cx))),
             )
             .child(
+                div()
+                    .w_11()
+                    .text_center()
+                    .text_xs()
+                    .text_color(p.secondary)
+                    .child(format!("{:.0}%", self.zoom * 100.)),
+            )
+            .child(
                 tools("region-more", IconName::Plus, &t.zoom_in)
                     .on_click(cx.listener(|s, _, _, cx| s.zoom_map(1.4, cx))),
             )
             .child(
-                tools("region-reset", IconName::Maximize2, &t.zoom_reset)
+                tools("region-reset", IconName::RotateCcw, &t.zoom_reset)
                     .on_click(cx.listener(|s, _, _, cx| s.recenter(true, cx))),
-            );
+            )
+            .child(self.save_menu(Anchor::TopRight, cx));
+        let unplaced_total: usize = self.unplaced.values().sum();
+        let active_count = self.regions.iter().filter(|(_, n)| *n > 0).count();
+        let unused_count = self.regions.len().saturating_sub(active_count);
         let stage = v_flex()
             .flex_1()
             .min_w_0()
@@ -953,10 +1198,10 @@ impl Maps {
                     .flex_wrap()
                     .gap_2()
                     .px_3()
-                    .py_3()
+                    .min_h(px(44.))
+                    .py_1p5()
                     .justify_between()
-                    .bg(p.panel)
-                    .border_b_1()
+                    .border_b(HAIR)
                     .border_color(p.line)
                     .child(toggle)
                     .child(toolbar),
@@ -970,39 +1215,55 @@ impl Maps {
                 h_flex()
                     .flex_wrap()
                     .px_4()
-                    .py_3()
+                    .py_1p5()
                     .gap_2()
                     .text_xs()
-                    .bg(p.panel)
-                    .border_t_1()
-                    .border_color(p.border)
+                    .border_t(HAIR)
+                    .border_color(p.line)
                     .text_color(p.secondary)
-                    .child(dot(p.governance))
-                    .child(t.legend_active.clone())
-                    .when(self.all_regions && self.view.0 > 490., |v| {
-                        v.child(dot(p.secondary)).child(t.legend_quiet.clone())
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(dot(p.governance))
+                            .child(format!("{} ({active_count})", t.legend_active)),
+                    )
+                    .when(self.all_regions && self.view.0 > 460., |v| {
+                        v.child(
+                            dot(p.secondary)
+                                .bg(transparent_black())
+                                .border_1()
+                                .border_color(p.secondary),
+                        )
+                        .child(format!("{} ({unused_count})", t.legend_quiet))
                     })
                     .child(div().flex_1())
                     .child(t.mapped.clone())
-                    .child(div().text_color(p.text).child(total.to_string())),
+                    .child(div().text_color(p.text).child(total.to_string()))
+                    .when(unplaced_total > 0, |v| {
+                        v.child("·")
+                            .child(t.unmapped.clone())
+                            .child(div().text_color(p.text).child(unplaced_total.to_string()))
+                    }),
             );
         h_flex()
             .flex_1()
             .min_w_0()
             .items_stretch()
-            .child(stage)
             .child(
-                v_flex()
-                    .w(relative(0.33))
-                    .min_w(px(330.))
-                    .max_w(px(490.))
-                    .border_l_1()
-                    .border_color(p.line)
-                    .child(self.region_directory(total, cx))
-                    .when_some(self.selected_region(), |v, (r, n)| {
-                        v.child(self.region_details(r, n, total, cx))
-                    }),
+                self.region_directory(total, cx)
+                    .when(narrow, |v| v.w(px(216.))),
             )
+            .child(stage)
+            .when_some(self.selected_region(), |v, (r, n)| {
+                v.child(
+                    v_flex()
+                        .w(px(if narrow { 252. } else { 300. }))
+                        .flex_none()
+                        .border_l(HAIR)
+                        .border_color(p.line)
+                        .child(self.region_details(r, n, total, cx)),
+                )
+            })
     }
 }
 

@@ -6,6 +6,7 @@ impl Review {
         let d = &w.desktop;
         let c = &w.common.columns;
         let g = &w.gpui;
+        let charts = self.charts_open();
         let changes = self.route == Route::Changes;
         let findings = self.route == Route::Findings;
         let category = self
@@ -26,54 +27,28 @@ impl Review {
                 "review-search",
                 &self.input,
                 self.route.item(cx).0,
-            )))
-            .when(self.grouped() || self.visible.len() != total, |v| {
-                v.child(caption(
-                    &label(
-                        if self.grouped() {
-                            &g.group_totals
-                        } else {
-                            &g.result_total
-                        },
-                        &[
-                            ("groups", &self.groups.len()),
-                            ("count", &self.visible.len()),
-                            ("total", &total),
-                        ],
-                    ),
-                    cx,
-                ))
-            });
-        if self.filter.is_some()
-            || self.category.is_some()
-            || self.drill.subject.is_some()
-            || self.subscription.is_some()
-            || self.drill.tag != TagFilter::Any
-            || !self.applied.is_empty()
-        {
-            top = top.child(
-                Button::new("clear-review")
-                    .ghost()
-                    .small()
-                    .icon(Icon::new(IconName::X))
-                    .tooltip(g.clear_filters.clone())
-                    .accessibility_label(g.clear_filters.clone())
-                    .on_click(cx.listener(|s, _, win, cx| s.show_badge(None, None, win, cx))),
-            );
-        }
-        if findings && !self.grouped() {
-            top = top.child(
-                choice("select-rows", self.drill.marking, cx)
-                    .small()
-                    .label(g.select_rows.clone())
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.drill.marking ^= true;
-                        s.marked.clear();
-                        cx.notify()
-                    })),
-            );
-        }
-        let mut filters = h_flex().gap_2().flex_wrap();
+                cx,
+            )));
+
+        let tally = (self.grouped() || self.visible.len() != total).then(|| {
+            caption(
+                &label(
+                    if self.grouped() {
+                        &g.group_totals
+                    } else {
+                        &g.result_total
+                    },
+                    &[
+                        ("groups", &self.groups.len()),
+                        ("count", &self.visible.len()),
+                        ("total", &total),
+                    ],
+                ),
+                cx,
+            )
+        });
+        let mut pickers = Vec::new();
+        let mut filters = self.breakdown(cx);
         if findings || changes {
             let mut categories = Vec::new();
             if changes {
@@ -97,20 +72,22 @@ impl Review {
                     categories.push((humanize(cat), Some(cat.clone()), category == Some(cat)));
                 }
             }
-            filters = filters.child(picker(
-                Button::new("category")
-                    .small()
-                    .label(category.map_or_else(|| g.all_categories.clone(), |s| humanize(s))),
-                categories,
-                cx.processor(move |s, cat, _, cx| {
-                    s.category = cat;
-                    s.drill.group = None;
-                    if changes {
-                        s.filter = None
-                    }
-                    s.apply(cx)
-                }),
-            ));
+            pickers.push(
+                picker(
+                    plain("category")
+                        .label(category.map_or_else(|| g.all_categories.clone(), |s| humanize(s))),
+                    categories,
+                    cx.processor(move |s, cat, _, cx| {
+                        s.category = cat;
+                        s.drill.group = None;
+                        if changes {
+                            s.filter = None
+                        }
+                        s.apply(cx)
+                    }),
+                )
+                .into_any_element(),
+            );
         }
 
         if findings {
@@ -123,21 +100,24 @@ impl Review {
                 .iter()
                 .find(|(_, group)| *group == self.grouping())
                 .map_or(&g.occurrence, |v| v.0);
-            filters = filters.child(picker(
-                Button::new("group-by").small().label(title.clone()),
-                items
-                    .into_iter()
-                    .map(|(name, by)| (name.clone(), by, self.grouping() == by))
-                    .collect(),
-                cx.processor(|s, by, win, cx| {
-                    s.drill.grouping = Some(by);
-                    s.drill.position = 0;
-                    s.focus.focus(win, cx);
-                    s.drill.marking = false;
-                    s.drill.group = None;
-                    s.apply(cx)
-                }),
-            ));
+            pickers.push(
+                picker(
+                    plain("group-by").label(title.clone()),
+                    items
+                        .into_iter()
+                        .map(|(name, by)| (name.clone(), by, self.grouping() == by))
+                        .collect(),
+                    cx.processor(|s, by, win, cx| {
+                        s.drill.grouping = Some(by);
+                        s.drill.position = 0;
+                        s.focus.focus(win, cx);
+                        s.drill.marking = false;
+                        s.drill.group = None;
+                        s.apply(cx)
+                    }),
+                )
+                .into_any_element(),
+            );
             if self.drill.group.is_some() {
                 filters = filters.child(
                     Button::new("back-to-groups")
@@ -153,6 +133,42 @@ impl Review {
                 );
             }
         }
+        // One row while there is room for a search field beside them.
+        if self.roomy {
+            top = top.children(pickers);
+        } else {
+            filters = filters.children(pickers);
+        }
+        if findings && !self.grouped() {
+            top = top.child(
+                choice("select-rows", self.drill.marking, cx)
+                    .icon(Icon::new(IconName::ListChecks).small())
+                    .tooltip(g.select_rows.clone())
+                    .accessibility_label(g.select_rows.clone())
+                    .when(self.roomy, |v| v.label(g.select_rows.clone()))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.drill.marking ^= true;
+                        s.marked.clear();
+                        cx.notify()
+                    })),
+            );
+        }
+        top = top.child(
+            plain("review-charts")
+                .toggled(charts)
+                .when(charts, |v| v.bg(palette(cx).selected))
+                .icon(Icon::new(IconName::ChartPie).small())
+                .tooltip(g.show_charts.clone())
+                .accessibility_label(g.show_charts.clone())
+                .when(self.roomy, |v| v.label(g.show_charts.clone()))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.charts.shown = !charts;
+                    if s.charts.shown {
+                        s.selected = None;
+                    }
+                    cx.notify()
+                })),
+        );
         if let Some(i) = self.subscription {
             filters = filters.child(chip(
                 self.estate.subscriptions[i].name.clone(),
@@ -181,86 +197,102 @@ impl Review {
         if let Some(name) = status {
             filters = filters.child(chip(name, palette(cx).secondary))
         }
+        for (i, (dim, key)) in self.drill.facets.iter().enumerate() {
+            let name = self.facet_name(*dim, key, cx);
+            let (dim, key) = (*dim, key.clone());
+            filters = filters.child(
+                plain(("facet", i))
+                    .small()
+                    .icon(Icon::new(IconName::X).small())
+                    .accessibility_label(label(&g.remove_filter, &[("name", &name)]))
+                    .label(name)
+                    .on_click(
+                        cx.listener(move |s, _, _, cx| s.set_facet(dim, key.clone(), false, cx)),
+                    ),
+            )
+        }
+        // The count and the button that clears it stay together.
+        let mut left = h_flex().flex_none().gap_0p5().children(tally);
+        if self.filter.is_some()
+            || self.category.is_some()
+            || self.drill.subject.is_some()
+            || self.subscription.is_some()
+            || self.drill.tag != TagFilter::Any
+            || !self.drill.facets.is_empty()
+            || !self.applied.is_empty()
+        {
+            left = left.child(
+                Button::new("clear-review")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(IconName::X))
+                    .tooltip(g.clear_filters.clone())
+                    .accessibility_label(g.clear_filters.clone())
+                    .on_click(cx.listener(|s, _, win, cx| s.show_badge(None, None, win, cx))),
+            );
+        }
         v_flex()
             .gap_2()
             .px_4()
-            .py_2()
+            .py_2p5()
             .child(top)
-            .when(
-                findings
-                    || changes
-                    || self.subscription.is_some()
-                    || self.drill.subject.is_some()
-                    || self.drill.tag != TagFilter::Any,
-                |v| v.child(filters),
-            )
-            .child(self.breakdown(cx))
+            .child(filters.child(left))
     }
 
     fn breakdown(&self, cx: &Context<Self>) -> Div {
-        let w = words(cx);
-        let g = &w.gpui;
-        let h = &w.desktop.history;
-        let c = &w.common.columns;
-        let p = palette(cx);
-        let level = &w.common.severity;
-        let category = self.category.as_ref().unwrap_or(&c.resources);
-        let (all, filters) = match self.route {
-            Route::Findings => (
-                &g.all_severities,
-                vec![
-                    ("filter-high", &level.high.label, p.danger),
-                    ("filter-medium", &level.medium.label, p.warning),
-                    ("filter-low", &level.low.label, p.info),
-                    ("filter-info", &level.info.label, p.secondary),
-                ],
-            ),
-            Route::Governance => (
-                &g.key_any,
-                vec![
-                    ("filter-tagged", &w.desktop.estate.tagged, p.governance),
-                    ("filter-untagged", &w.desktop.estate.untagged, p.warning),
-                ],
-            ),
-            _ if category == &c.findings => (
-                &g.all_changes,
-                vec![
-                    ("filter-new", &h.new_findings, p.warning),
-                    ("filter-resolved", &h.resolved_findings, p.success),
-                ],
-            ),
-            _ if category == &w.desktop.record.relationships => (
-                &g.all_changes,
-                vec![
-                    ("filter-linked", &h.relationships_added, p.success),
-                    ("filter-unlinked", &h.relationships_removed, p.danger),
-                ],
-            ),
-            _ => {
-                let mut options = vec![("filter-added", &h.added, p.success)];
-                if category == &c.resources {
-                    options.push(("filter-changed", &h.changed, p.accent));
-                }
-                options.push(("filter-removed", &h.removed, p.danger));
-                (&g.all_changes, options)
-            }
+        let g = &words(cx).gpui;
+        let all = match self.route {
+            Route::Findings => &g.all_severities,
+            Route::Governance => &g.key_any,
+            _ => &g.all_changes,
         };
+        let mut scale = self.scale(cx);
+        // Four of them need more room than the narrowest list has. The dot and the
+        // count are left, and the tooltip has the name.
+        let named = self.roomy || self.steps(cx).len() < 4;
+        let filters = scale.drain(self.steps(cx));
         let total = self.badge_counts.values().sum();
-        let button = |id: &'static str, name: &String, filter: Option<String>, n, color| {
-            count_filter(id, self.filter == filter, name, n, total, color, cx).on_click(
-                cx.listener(move |s, _, _, cx| {
+        let button = |id: &'static str,
+                      name: &String,
+                      shown: Option<&String>,
+                      filter: Option<String>,
+                      n: usize,
+                      color: Option<Hsla>| {
+            let on = self.filter == filter;
+            choice(id, on, cx)
+                .small()
+                .h(px(28.))
+                .px_2p5()
+                .accessibility_label(format!("{name} · {n}"))
+                .tooltip(format!("{name} · {n}"))
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .children(color.map(|c| dot(on_row(on, c, cx))))
+                        .children(shown.cloned())
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(n.to_string())),
+                )
+                .on_click(cx.listener(move |s, _, _, cx| {
                     s.filter = filter.clone();
                     s.drill.group = None;
                     s.apply(cx)
-                }),
-            )
+                }))
         };
         h_flex()
-            .gap_2()
-            .child(button("filter-all", all, None, total, p.accent))
-            .children(filters.into_iter().map(|(id, name, color)| {
-                let n = self.badge_counts.get(name).copied().unwrap_or_default();
-                button(id, name, Some(name.clone()), n, color)
+            .gap_1p5()
+            .flex_wrap()
+            .child(button(
+                "filter-all",
+                all,
+                Some(&g.filter_all),
+                None,
+                total,
+                None,
+            ))
+            .children(filters.map(|(id, name, color)| {
+                let n = self.badge_counts.get(&name).copied().unwrap_or_default();
+                let shown = named.then_some(&name);
+                button(id, &name, shown, Some(name.clone()), n, Some(color))
             }))
     }
 }

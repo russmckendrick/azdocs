@@ -9,11 +9,9 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use ts_rs::TS;
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-#[ts(optional_fields = nullable)]
 pub struct BrandingOverrides {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub company: Option<String>,
@@ -92,9 +90,8 @@ impl BrandingOverrides {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-#[ts(optional_fields = nullable)]
 pub struct CollectOverrides {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subscriptions: Option<Vec<String>>,
@@ -104,9 +101,8 @@ pub struct CollectOverrides {
     pub retry: Option<super::RetryConfig>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-#[ts(optional_fields = nullable)]
 pub struct AuditOverrides {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required_tags: Option<Vec<String>>,
@@ -116,9 +112,8 @@ pub struct AuditOverrides {
     pub tag_subscriptions: Option<bool>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-#[ts(optional_fields = nullable)]
 pub struct TenantProfile {
     pub name: String,
     pub tenant_id: String,
@@ -136,9 +131,8 @@ pub struct TenantProfile {
 }
 
 /// This is the editable, secret-free document and the settings wire contract.
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-#[ts(optional_fields = nullable)]
 pub struct SettingsValues {
     pub schema_version: u32,
     #[serde(skip_serializing_if = "Option::is_none")]

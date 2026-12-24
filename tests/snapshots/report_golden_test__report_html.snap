@@ -10,35 +10,34 @@ expression: "std::fs::read_to_string(&out).unwrap()"
 <style>
 /* Every colour and face below comes from the resolved theme
    (src/report/theme.rs), so the HTML matches the PDF and DOCX. */
-:root { --bg:#ffffff; --fg:#14233a;
-        --muted:#53677e; --border:#d6e1eb;
-        --primary:#0668cc; --accent:#0078d4;
-        --accent-dark:#102239;
-        --tint:#e9f4ff; --zebra:#f4f8fc;
+:root { --bg:#ffffff; --fg:#1d1d1f;
+        --muted:#606065; --border:#dcdce0;
+        --primary:#1d1d1f; --accent:#0060aa;
+        --accent-dark:#1d1d1f;
+        --tint:#f5f5f7; --zebra:#f5f5f7;
         --on-accent:#ffffff;
-        --high:#bc3d2f; --high-fill:#fae7e5;
-        --medium:#855a0e; --medium-fill:#fbefda;
-        --low:#53677e; --low-fill:#eef4f9;
-        --info:#327bc2; --info-fill:#e6eff8;
-        --radius:4.0px; }
+        --high:#c0000e; --high-fill:#ffe6e4;
+        --medium:#9c4100; --medium-fill:#ffeed6;
+        --low:#0060bf; --low-fill:#e2effd;
+        --info:#606065; --info-fill:#ececef;
+        --radius:9.0px; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#0b1420; --fg:#f1f6fa;
-          --muted:#a8bacb; --border:#25384a;
-          --zebra:#101c2a; --tint:#142231;
-          --accent:#2997ff; --accent-dark:#2997ff; }
+  :root { --bg:#1c1c1e; --fg:#f5f5f7;
+          --muted:#a1a1a6; --border:#38383a;
+          --zebra:#242426; --tint:#2c2c2e;
+          --accent:#4da3ff; --accent-dark:#4da3ff; }
 }
 /* The vendored PDF face first; an uninstalled IBM Plex falls through to the
    platform stack rather than forcing a web-font download. */
-body { font: 15px/1.45 "IBM Plex Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+body { font: 15px/1.45 "Inter", -apple-system, "Segoe UI", Roboto, sans-serif;
        background: var(--bg); color: var(--fg); max-width: 1100px; margin: 0 auto; padding: 2rem 1rem; }
-h1,h2,h3 { font-family: "IBM Plex Sans", Georgia, serif; line-height: 1.2; }
+h1,h2,h3 { font-family: "Inter", Georgia, serif; line-height: 1.2; }
 h2 { border-bottom: 1px solid var(--border); padding-bottom: .3rem; margin-top: 2.5rem; }
 table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: 14px; }
 th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
 th { position: sticky; top: 0;
-     background: var(--tint);
+     background: transparent;
      color: var(--fg); }
-tbody tr:nth-child(even) { background: var(--zebra); }
 code { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
        background: var(--tint); padding: .1em .3em; border-radius: 3px; font-size: 90%; word-break: break-all; }
 .badge { display: inline-block; padding: .05em .55em; border-radius: 999px; font-size: 12px; font-weight: 600; text-transform: uppercase; }
@@ -47,9 +46,9 @@ code { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monosp
 .badge.low { background: var(--low-fill); color: var(--low); }
 .badge.info { background: var(--info-fill); color: var(--info); }
 .stats { display: flex; gap: 1rem; flex-wrap: wrap; margin: 1.5rem 0; }
-.stat { background: var(--tint); border-top: 2px solid var(--accent);
+.stat {
         border-radius: var(--radius); padding: .8rem 1.2rem; min-width: 8rem; }
-.stat b { display: block; font-family: "IBM Plex Sans", Georgia, serif;
+.stat b { display: block; font-family: "Inter", Georgia, serif;
           font-size: 1.6rem; color: var(--accent-dark); }
 .stat span { color: var(--muted); font-size: 13px; }
 .meta { color: var(--muted); font-size: 13px; }
@@ -372,8 +371,8 @@ figure.diagram figcaption { color: var(--muted); font-size: 13px; margin-top: .3
 <thead><tr><th>Change</th><th>Source</th><th>Relationship</th><th>Target</th></tr></thead>
 <tbody>
 <tr><td>Added</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/networkinterfaces/pe-sql.nic.4f2a</code></td><td>attached to</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql</code></td></tr>
-<tr><td>Added</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/networkinterfaces/pe-sql.nic.4f2a</code></td><td>nic in subnet</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/app</code></td></tr>
-<tr><td>Added</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql</code></td><td>nic in subnet</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/app</code></td></tr>
+<tr><td>Added</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/networkinterfaces/pe-sql.nic.4f2a</code></td><td>NIC in subnet</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/app</code></td></tr>
+<tr><td>Added</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql</code></td><td>NIC in subnet</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/virtualnetworks/vnet-app/subnets/app</code></td></tr>
 <tr><td>Added</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.network/privateendpoints/pe-sql</code></td><td>private endpoint for</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod</code></td></tr>
 <tr><td>Added</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod/databases/app-db</code></td><td>attached to</td><td><code>/subscriptions/sub-prod/resourcegroups/rg-app/providers/microsoft.sql/servers/sql-prod</code></td></tr>
 </tbody>

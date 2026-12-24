@@ -4,10 +4,11 @@ mod nested;
 mod overview;
 pub(super) use location::Location;
 mod explore;
+mod export;
 mod regions;
 use super::*;
-use crate::topology::*;
 use azdocs::model::azure_values::{Region, region_catalogue};
+use azdocs::topology::*;
 use serde::Deserialize;
 use std::{collections::BTreeMap, time::Instant};
 
@@ -27,7 +28,7 @@ struct Tile {
 #[derive(Deserialize)]
 struct Layout {
     nodes: Vec<Option<Tile>>,
-    lines: Vec<[Coord; 4]>,
+    lines: Vec<Vec<Coord>>,
 }
 struct Scene {
     children: nested::Children,
@@ -84,13 +85,12 @@ fn layout_open(
         resources: &resources,
         edges: &e.edges,
         finding_counts: &counts,
-        labels: &crate::labels::AppLabels::from(w),
+        labels: w,
     };
-    let mut graph = crate::topology::build(&request, &input);
+    let mut graph = azdocs::topology::build(&request, &input);
     let children = nested::expand(&mut graph, &input, &request, e, open);
-    let json=serde_json::json!({"graph":graph,"children":children,"viewport":{"width":width,"height":height},"words":w.desktop.topology.graph}).to_string();
-    let result = geometry(json)?;
-    let layout: Layout = serde_json::from_str(&result)?;
+    let _ = height;
+    let layout = explore::layout::plan(&graph, &children, width);
     anyhow::ensure!(
         layout.nodes.iter().all(Option::is_some)
             && layout.nodes.len() == graph.nodes.len()
@@ -199,8 +199,10 @@ pub(super) struct Maps {
     start: Camera,
     since: Instant,
     drag: Option<Point<Pixels>>,
+    dragged: bool,
     focus: FocusHandle,
     view: (f32, f32),
+    origin: Point<Pixels>,
     sky: [Arc<Image>; 2],
     flight: Option<regions::Flight>,
     hovered: Option<&'static str>,
@@ -308,8 +310,10 @@ impl Maps {
             start: cam,
             since: Instant::now(),
             drag: None,
+            dragged: false,
             focus: cx.focus_handle(),
             view: (900., 600.),
+            origin: Point::default(),
             globe: true,
             sky: [false, true].map(|rim| regions::atmosphere(palette(cx), rim)),
             flight: None,
@@ -318,7 +322,7 @@ impl Maps {
             lat,
             zoom: 1.,
             offset: Point::default(),
-            all_regions: false,
+            all_regions: true,
             region: selected.map(|r| r.name.clone()),
             regions,
             land: Arc::new(
@@ -389,8 +393,8 @@ impl Maps {
                         if let Some(trace) = trace {
                             s.restore_trace(trace)
                         } else {
-                            s.fit(false);
                             s.restore_linked_selection(cx);
+                            s.settle();
                             // There is no previous drawing to animate from on initial load.
                             if first {
                                 s.start = s.cam;
@@ -408,6 +412,18 @@ impl Maps {
         self.start = self.cam;
         self.cam = to;
         self.since = Instant::now();
+    }
+    /// Frames what the map was opened for: the bright part in focus mode, or the
+    /// chosen resource when the whole view would make it too small to read.
+    fn settle(&mut self) {
+        let from = self.cam;
+        self.fit(false);
+        if self.browser.focused {
+            self.frame_focus();
+        } else {
+            self.frame_row();
+        }
+        self.start = from;
     }
     fn fit(&mut self, all: bool) {
         if let Some(scene) = &self.scene {
@@ -430,8 +446,7 @@ impl Maps {
                 && let Some(ix) = self.group_index()
                 && let Some(mut tile) = scene.group_tile(&self.estate.groups[ix].id)
             {
-                tile.y -= 62.;
-                tile.h += 80.;
+                tile = explore::layout::lane_frame(tile);
                 target = Camera::fit(
                     std::iter::once(tile),
                     self.view.0,
@@ -475,6 +490,7 @@ impl Maps {
     fn viewport(&self, cx: &Context<Self>) -> Stateful<Div> {
         let owner = cx.weak_entity();
         let previous = self.view;
+        let previous_origin = self.origin;
         let surface = div()
             .id("map-surface")
             .relative()
@@ -487,18 +503,20 @@ impl Maps {
                     |_, _, _| (),
                     move |bounds, _, _, cx| {
                         let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                        if size == previous {
+                        let origin = bounds.origin;
+                        if size == previous && origin == previous_origin {
                             return;
                         }
                         let owner = owner.clone();
                         cx.defer(move |cx| {
                             let _ = owner.update(cx, |s, cx| {
+                                s.origin = origin;
                                 if s.view != size {
                                     let resized =
                                         s.view.0 != size.0 || (s.view.1 - size.1).abs() > 68.;
                                     s.view = size;
                                     if resized && s.route == Route::Explore {
-                                        s.fit(false);
+                                        s.settle();
                                     }
                                     cx.notify();
                                 }
@@ -521,18 +539,32 @@ impl Maps {
                 cx.listener(|s, e: &MouseDownEvent, w, cx| {
                     s.focus.focus(w, cx);
                     s.drag = Some(e.position);
+                    s.dragged = false;
                 }),
             )
             .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {
                 if e.dragging() {
                     if let Some(prev) = s.drag.replace(e.position) {
                         let d = e.position - prev;
+                        if f32::from(d.x).abs() > 2. || f32::from(d.y).abs() > 2. {
+                            s.dragged = true;
+                        }
                         s.pan(d.x.into(), d.y.into(), cx);
                     }
                 } else {
                     s.drag = None;
                 }
             }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|s, e: &MouseUpEvent, _, cx| {
+                    let clicked = s.drag.take().is_some() && !s.dragged;
+                    s.dragged = false;
+                    if clicked && s.route == Route::Explore {
+                        s.hit_test_connector(e.position, cx);
+                    }
+                }),
+            )
             .on_scroll(cx.listener(|s, e: &ScrollEvent, _, cx| {
                 s.zoom(
                     (f32::from(e.delta.pixel_delta(px(16.)).y) * 0.002).exp(),
@@ -541,6 +573,9 @@ impl Maps {
             }))
             .on_key_down(cx.listener(
                 |s, e: &KeyDownEvent, win, cx| match e.keystroke.key.as_str() {
+                    "f" if s.route == Route::Explore && !e.keystroke.modifiers.modified() => {
+                        s.toggle_focus(cx)
+                    }
                     key if s.route == Route::Explore && s.graph_key(key, win, cx) => {}
                     "0" => {
                         s.recenter(true, cx);
@@ -561,51 +596,35 @@ impl Maps {
         let d = &w.desktop;
         let p = palette(cx);
         let e = &self.estate;
-        let totals = [
-            (&w.common.columns.resources, e.rows.len(), Route::Estate),
-            (
-                &w.common.columns.findings,
-                e.findings.len(),
-                Route::Findings,
-            ),
-            (
-                &w.common.columns.tagged,
-                e.rows.iter().filter(|r| r.tagged()).count(),
-                Route::Governance,
-            ),
-            (&d.overview.relationships, e.edges.len(), Route::Explore),
-        ];
-        let card = || {
-            v_flex()
-                .p_4()
-                .gap_3()
-                .rounded_xl()
-                .bg(p.panel)
-                .border_1()
-                .border_color(p.border)
-        };
-        let mut side = v_flex().gap_4().w(relative(0.3));
-        let mut subs = card().child(caption(&w.common.columns.subscriptions, cx));
+        let card = || card(cx).px_4().py_3p5().gap_1();
+        let mut subs = card().w(relative(0.32)).min_w(rems(16.)).child(
+            h_flex()
+                .justify_between()
+                .items_center()
+                .child(caption(&w.common.columns.subscriptions, cx))
+                .child(count(e.subscriptions.len(), cx)),
+        );
         for (ix, sub) in e.subscriptions.iter().enumerate() {
             let owner = self.owner.clone();
             subs = subs.child(
-                choice(("jump", ix), false, cx)
+                row(("jump", ix), false, cx)
                     .w_full()
                     .h_auto()
                     .py_2()
                     .child(
                         v_flex()
                             .w_full()
-                            .gap_2()
+                            .gap_1p5()
                             .child(
                                 h_flex()
                                     .justify_between()
+                                    .gap_2()
                                     .child(div().flex_1().truncate().child(sub.name.clone()))
                                     .child(count(sub.count, cx)),
                             )
                             .child(meter(
                                 sub.count as f32 / e.rows.len().max(1) as f32,
-                                p.accent,
+                                p.resources,
                                 cx,
                             )),
                     )
@@ -620,94 +639,41 @@ impl Maps {
                     }),
             );
         }
-        let mut issues = card().child(caption(&d.overview.attention, cx));
-        for f in e.findings.iter().take(4) {
-            issues = issues.child(
-                v_flex()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(if f.severity.as_str() == "high" {
-                                p.danger
-                            } else {
-                                p.warning
-                            })
-                            .child(w.common.severity.get(f.severity.as_str()).label.clone()),
-                    )
-                    .child(f.title.clone()),
-            );
-        }
-        issues = issues.child(
-            Button::new("all-findings")
-                .ghost()
-                .label(d.overview.review_all.clone())
-                .on_click(|_, win, cx| win.dispatch_action(Box::new(ShowFindings), cx)),
+        let peak_group = e
+            .groups
+            .iter()
+            .map(|g| g.members.len())
+            .max()
+            .unwrap_or(1)
+            .max(1);
+        let mut groups = card().flex_1().min_w_0().child(
+            h_flex()
+                .justify_between()
+                .items_center()
+                .child(caption(&d.overview.resource_groups, cx))
+                .child(count(e.groups.len(), cx)),
         );
-        side = side.child(subs).child(issues);
-        let mut centre = v_flex().flex_1().min_w_0().gap_4();
-        centre = centre.child(
-            card()
-                .h(rems(20.))
-                .child(
-                    h_flex()
-                        .justify_between()
-                        .child(caption(&d.nav.regions, cx))
-                        .child(
-                            Button::new("to-regions")
-                                .ghost()
-                                .small()
-                                .icon(Icon::new(IconName::ArrowRight))
-                                .on_click(|_, win, cx| {
-                                    win.dispatch_action(Box::new(ShowRegions), cx)
-                                }),
-                        ),
-                )
-                .child(self.world(false, cx)),
-        );
-        let mut groups = card().child(caption(&d.overview.resource_groups, cx));
         for (ix, g) in e.groups.iter().enumerate() {
             let owner = self.owner.clone();
+            let issues: usize = g.members.iter().map(|&i| e.rows[i].issues.len()).sum();
             groups = groups.child(
-                choice(("snapshot-group", ix), false, cx)
+                row(("snapshot-group", ix), false, cx)
                     .w_full()
-                    .h(rems(4.))
+                    .h_9()
+                    .px_2()
                     .child(
                         h_flex()
-                            .gap_4()
+                            .gap_3()
                             .w_full()
-                            .child(div().w(relative(0.28)).truncate().child(g.name.clone()))
+                            .items_center()
+                            .child(div().w(relative(0.36)).truncate().child(g.name.clone()))
                             .child(
-                                h_flex().gap_1().flex_1().items_end().children(
-                                    g.members
-                                        .chunks(g.members.len().div_ceil(20).max(1))
-                                        .enumerate()
-                                        .map(|(j, rows)| {
-                                            let color = if rows
-                                                .iter()
-                                                .any(|&i| !e.rows[i].issues.is_empty())
-                                            {
-                                                p.warning
-                                            } else if rows.iter().any(|&i| !e.rows[i].tagged()) {
-                                                p.secondary
-                                            } else {
-                                                p.accent
-                                            };
-                                            let batch = rows.len();
-                                            div().w_4().rounded_sm().bg(color).with_animation(
-                                                ("group-share", j),
-                                                Animation::new(std::time::Duration::from_millis(
-                                                    440,
-                                                )),
-                                                move |v, t| {
-                                                    v.h(px(
-                                                        4. + (batch as f32).sqrt().min(4.) * 8. * t
-                                                    ))
-                                                },
-                                            )
-                                        }),
-                                ),
+                                meter(g.members.len() as f32 / peak_group as f32, p.resources, cx)
+                                    .flex_1(),
                             )
+                            .when(issues > 0, |row| {
+                                row.child(chip(issues.to_string(), p.warning_text))
+                            })
                             .child(count(g.members.len(), cx)),
                     )
                     .on_click(move |_, win, cx| {
@@ -715,36 +681,15 @@ impl Maps {
                     }),
             );
         }
-        centre = centre.child(groups);
         v_flex().flex_1().min_w_0().child(
             div().id("dashboard").flex_1().overflow_y_scrollbar().child(
-                v_flex()
-                    .p_5()
-                    .gap_4()
-                    .child(h_flex().gap_4().children(totals.map(|(label, n, route)| {
-                        let owner = self.owner.clone();
-                        card()
-                            .flex_1()
-                            .child(caption(label, cx))
-                            .child(
-                                h_flex()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .text_2xl()
-                                            .font_weight(FontWeight::BOLD)
-                                            .child(n.to_string()),
-                                    )
-                                    .child(Icon::new(IconName::ArrowRight).text_color(p.accent)),
-                            )
-                            .id(("metric", route as usize))
-                            .hover(|v| v.bg(p.hover))
-                            .cursor_pointer()
-                            .on_click(move |_, win, cx| {
-                                let _ = owner.update(cx, |s, cx| s.show(route, win, cx));
-                            })
-                    })))
-                    .child(h_flex().items_start().gap_4().child(centre).child(side)),
+                v_flex().w_full().px_5().py_4().child(
+                    h_flex()
+                        .items_start()
+                        .gap(px(14.))
+                        .child(subs)
+                        .child(groups),
+                ),
             ),
         )
     }
@@ -754,7 +699,7 @@ impl Render for Maps {
         self.advance(win, cx);
         match self.route {
             Route::Estate | Route::Explore => self.estate_view(win, cx),
-            Route::Regions => self.regions_view(cx),
+            Route::Regions => self.regions_view(win, cx),
             _ => self.overview(win, cx),
         }
     }
@@ -835,26 +780,6 @@ fn unit_native_layout_assigns_every_map_node_and_connector() {
             }
         }
     }
-}
-
-fn geometry(json: String) -> anyhow::Result<String> {
-    // A pure in-memory geometry function with no file, module or network bindings.
-    let runtime = rquickjs::Runtime::new()?;
-    let context = rquickjs::Context::full(&runtime)?;
-    let result = context
-        .with(|ctx| {
-            use rquickjs::CatchResultExt;
-            ctx.eval::<rquickjs::Object, _>(concat!(
-                include_str!("../../assets/layout.bundle.js"),
-                "\nAzLayout"
-            ))
-            .and_then(|o| o.get::<_, rquickjs::Function>("plan"))
-            .and_then(|plan| plan.call::<_, String>((json,)))
-            .catch(&ctx)
-            .map_err(|e| e.to_string())
-        })
-        .map_err(|err| anyhow::anyhow!("{err}"))?;
-    Ok(result)
 }
 
 #[core::prelude::v1::test]

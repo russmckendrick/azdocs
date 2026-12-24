@@ -40,6 +40,17 @@ pub struct Cli {
     pub command: Command,
 }
 
+#[cfg(feature = "mcp")]
+const MCP_EXAMPLES: &str = "\
+Set it up in Claude Code:
+  claude mcp add --scope user azdocs -- azdocs mcp
+
+Then ask for what you want, for example:
+  \"What changed in our Azure estate since last month?\"
+
+The assistant can read stored snapshots and write exports. It cannot collect
+from Azure or see credentials.";
+
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Create an azdocs.toml config file interactively
@@ -80,6 +91,9 @@ pub enum Command {
     /// Export diagrams from a stored snapshot
     Diagram(DiagramArgs),
 
+    /// Export starter Infrastructure-as-Code (Bicep, Terraform, Azure CLI) from a stored snapshot
+    Iac(IacArgs),
+
     /// List, inspect, and run individual queries
     #[command(subcommand)]
     Query(QueryCommand),
@@ -91,11 +105,52 @@ pub enum Command {
         snapshot: String,
     },
 
+    /// Write a sample estate, Contoso, as a database to try azdocs with
+    Sample(SampleArgs),
+
+    /// Open the desktop app
+    #[cfg(feature = "app")]
+    App {
+        /// SQLite database to open (default: the configured one)
+        database: Option<PathBuf>,
+    },
+
+    /// Let an AI assistant read your snapshots: an MCP server on stdin and
+    /// stdout, started by the assistant rather than by hand
+    #[cfg(feature = "mcp")]
+    #[command(after_help = MCP_EXAMPLES)]
+    Mcp,
+
+    /// Take website screenshots for the desktop app, which starts this itself
+    #[cfg(feature = "app")]
+    #[command(hide = true)]
+    CaptureHost,
+
+    /// Write the man page to stdout
+    #[command(hide = true)]
+    Man,
+
     /// Generate shell completions
     Completions {
         /// Shell to generate completions for
         shell: Shell,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct SampleArgs {
+    /// Database file to write; it must not exist yet
+    #[arg(value_name = "FILE")]
+    pub path: PathBuf,
+
+    /// Date of the newest snapshot, as YYYY-MM-DD; the others count back from
+    /// it (default: this morning)
+    #[arg(long, value_name = "DATE")]
+    pub date: Option<chrono::NaiveDate>,
+
+    /// Render this estate file instead of Contoso
+    #[arg(long, value_name = "FILE")]
+    pub estate: Option<PathBuf>,
 }
 
 /// How a command prints its result.
@@ -232,9 +287,17 @@ pub struct ReportArgs {
     #[arg(long, value_enum, default_value_t = ReportFormat::Md)]
     pub format: ReportFormat,
 
-    /// Also generate the complete technical reference for PDF and Word
-    #[arg(long, default_value_t = false)]
-    pub include_reference: bool,
+    /// Which report to make, for PDF, Word and PowerPoint
+    #[arg(long, value_enum, value_name = "REPORT", default_value_t = PrintedReport::Full)]
+    pub report: PrintedReport,
+
+    /// Print everything the report covers, with nothing cut: every resource
+    /// and connection, or every finding and its evidence. The overview is
+    /// the default
+    // The old name asked for a separate technical reference; scripts that
+    // pass it still get the detail it held.
+    #[arg(long, default_value_t = false, alias = "include-reference")]
+    pub everything: bool,
 
     /// Theme for styled reports (overrides [branding] theme)
     #[arg(long, value_name = "NAME")]
@@ -259,11 +322,40 @@ pub struct ReportArgs {
 }
 
 impl ReportArgs {
+    pub fn depth(&self) -> crate::report::ReportDepth {
+        if self.everything {
+            crate::report::ReportDepth::Everything
+        } else {
+            crate::report::ReportDepth::Overview
+        }
+    }
+
     pub fn scope(&self) -> crate::report::ReportScope {
         crate::report::ReportScope {
             subscription: self.subscription.clone(),
             resource_group: self.resource_group.clone(),
             min_severity: self.severity.map(Into::into),
+        }
+    }
+}
+
+/// `--report` on the command line; mirrors `report::ReportKind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum PrintedReport {
+    /// What is deployed, where it runs and how it connects
+    Infrastructure,
+    /// What needs attention, in the order to fix it
+    Findings,
+    /// Both in one document, with every resource and finding listed behind
+    Full,
+}
+
+impl From<PrintedReport> for crate::report::ReportKind {
+    fn from(value: PrintedReport) -> Self {
+        match value {
+            PrintedReport::Infrastructure => Self::Infrastructure,
+            PrintedReport::Findings => Self::Findings,
+            PrintedReport::Full => Self::Full,
         }
     }
 }
@@ -296,6 +388,8 @@ pub enum ReportFormat {
     Xlsx,
     Pdf,
     Docx,
+    /// A summary to present, for PowerPoint
+    Pptx,
     All,
 }
 
@@ -336,7 +430,7 @@ pub enum DiagramType {
     Vnets,
     /// One diagram per resource group
     ResourceGroups,
-    /// Multi-sheet draw.io file: network, peerings, per-VNet, per-RG
+    /// Multi-sheet draw.io file: an index, networks, regions and each resource group
     Workbook,
 }
 
@@ -401,6 +495,47 @@ impl DiagramFormat {
     }
 }
 
+#[derive(Debug, Args)]
+pub struct IacArgs {
+    /// Snapshot id or "latest"
+    #[arg(long, default_value = "latest")]
+    pub snapshot: String,
+
+    /// IaC format to generate
+    #[arg(long, value_enum, default_value_t = IacFormat::All)]
+    pub format: IacFormat,
+
+    /// Restrict to one subscription id
+    #[arg(long, value_name = "ID")]
+    pub subscription: Option<String>,
+
+    /// Restrict to one resource group name
+    #[arg(long, value_name = "NAME")]
+    pub resource_group: Option<String>,
+
+    /// Output directory (default: ./output)
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+}
+
+impl IacArgs {
+    pub fn scope(&self) -> crate::report::ReportScope {
+        crate::report::ReportScope {
+            subscription: self.subscription.clone(),
+            resource_group: self.resource_group.clone(),
+            min_severity: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum IacFormat {
+    Azcli,
+    Bicep,
+    Terraform,
+    All,
+}
+
 #[derive(Debug, Subcommand)]
 pub enum QueryCommand {
     /// List available queries (built-in and user-defined)
@@ -433,6 +568,27 @@ pub enum QueryOutputFormat {
     Table,
     Json,
     Csv,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ConfigCommand {
+    /// Show redacted settings and the resolved tenant values
+    Show,
+    /// Validate configuration without acquiring Azure credentials
+    Validate,
+    /// Migrate legacy credentials to a named tenant and the OS credential store
+    Migrate {
+        #[arg(long, default_value = "default")]
+        reference: String,
+        #[arg(long, default_value = "Default tenant")]
+        name: String,
+    },
+    /// Replace a tenant secret in the OS credential store (never pass it as an argument)
+    SetSecret {
+        /// Read a secret from stdin instead of an interactive password prompt
+        #[arg(long)]
+        stdin: bool,
+    },
 }
 
 #[cfg(test)]
@@ -520,32 +676,30 @@ mod tests {
 
     #[test]
     fn report_parses_theme_override() {
-        let cli = Cli::parse_from(["azdocs", "report", "--theme", "field-report"]);
+        let cli = Cli::parse_from(["azdocs", "report", "--theme", "house-style"]);
         let Command::Report(args) = cli.command else {
             panic!("expected report subcommand");
         };
 
-        assert_eq!(args.theme.as_deref(), Some("field-report"));
+        assert_eq!(args.theme.as_deref(), Some("house-style"));
     }
-}
 
-#[derive(Debug, Subcommand)]
-pub enum ConfigCommand {
-    /// Show redacted settings and the resolved tenant values
-    Show,
-    /// Validate configuration without acquiring Azure credentials
-    Validate,
-    /// Migrate legacy credentials to a named tenant and the OS credential store
-    Migrate {
-        #[arg(long, default_value = "default")]
-        reference: String,
-        #[arg(long, default_value = "Default tenant")]
-        name: String,
-    },
-    /// Replace a tenant secret in the OS credential store (never pass it as an argument)
-    SetSecret {
-        /// Read a secret from stdin instead of an interactive password prompt
-        #[arg(long)]
-        stdin: bool,
-    },
+    #[test]
+    fn iac_defaults_to_all_and_parses_scope() {
+        let cli = Cli::parse_from([
+            "azdocs",
+            "iac",
+            "--subscription",
+            "sub-prod",
+            "--resource-group",
+            "rg-app",
+        ]);
+        let Command::Iac(args) = cli.command else {
+            panic!("expected iac subcommand");
+        };
+        assert_eq!(args.format, IacFormat::All);
+        assert_eq!(args.snapshot, "latest");
+        assert_eq!(args.subscription.as_deref(), Some("sub-prod"));
+        assert_eq!(args.resource_group.as_deref(), Some("rg-app"));
+    }
 }

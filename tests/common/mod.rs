@@ -5,7 +5,11 @@
 //! workspace, an AVD host pool, and a detached NSG.
 
 use azdocs::collect::{audit, extractors, ingest};
+use azdocs::diagram::assets::{self, DiagramAsset};
 use azdocs::querypack::QueryPack;
+use azdocs::report::branding::BrandingContext;
+use azdocs::report::theme::{CoverStyle, StatStyle, TableStyle};
+use azdocs::report::{ReportContext, ReportDepth};
 use azdocs::store::Store;
 use serde_json::{Value, json};
 
@@ -169,7 +173,7 @@ pub fn seed_estate_at(store: &Store, vintage: Vintage) -> String {
 }
 
 /// One row per finding query the pack gained in the query-pack expansion,
-/// so every check the assessment explains has an occurrence to show.
+/// so every check the Findings report explains has an occurrence to show.
 fn finding_rows() -> Vec<(&'static str, Value)> {
     let prod = |group: &str, provider: &str, name: &str| {
         format!("/subscriptions/sub-prod/resourceGroups/{group}/providers/{provider}/{name}")
@@ -865,4 +869,59 @@ fn seed_operational_evidence(store: &Store, snapshot_id: &str) {
             },
         )
         .unwrap();
+}
+
+/// Two themes a user could write: between them, every layout the built-in theme
+/// does not use, and no artwork.
+#[allow(dead_code)]
+pub fn user_themes() -> [(&'static str, BrandingContext); 2] {
+    let mut band = BrandingContext::default();
+    band.tokens.cover_art.clear();
+    band.tokens.slide_art.clear();
+    band.tokens.typography.heading_weight = 400;
+    let layout = &mut band.tokens.layout;
+    layout.cover_background.clear();
+    layout.slide_background.clear();
+    layout.cover = CoverStyle::Band;
+    layout.cover_band_pt = 96.0;
+    layout.table = TableStyle::Banded;
+    layout.stat = StatStyle::Card;
+    layout.zebra_rows = true;
+
+    let mut block = band.clone();
+    let layout = &mut block.tokens.layout;
+    layout.cover = CoverStyle::Block;
+    layout.table = TableStyle::SolidHeader;
+    layout.stat = StatStyle::Outline;
+    layout.heading_numbering = true;
+    [("band", band), ("block", block)]
+}
+
+/// The estate as the printed reports take it, with the diagrams they draw.
+#[allow(dead_code)]
+pub fn seeded_report(depth: ReportDepth) -> (ReportContext, Vec<DiagramAsset>) {
+    let store = Store::open_in_memory().unwrap();
+    let id = seed_estate(&store);
+    let report = ReportContext::build(&store, &id).unwrap();
+    let diagrams = printed_diagrams(&store, &id, &report, depth);
+    (report, diagrams)
+}
+
+#[allow(dead_code)]
+pub fn printed_diagrams(
+    store: &Store,
+    id: &str,
+    report: &ReportContext,
+    depth: ReportDepth,
+) -> Vec<DiagramAsset> {
+    assets::build_studies(
+        store,
+        id,
+        &azdocs::diagram::DiagramScope::default(),
+        &azdocs::labels::Labels::default().diagram,
+        &report.insight,
+        depth,
+        assets::MAX_GROUP_DIAGRAMS,
+    )
+    .unwrap()
 }

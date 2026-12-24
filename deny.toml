@@ -18,13 +18,22 @@ version = 2
 db-path = "$CARGO_HOME/advisory-dbs"
 db-urls = ["https://github.com/rustsec/advisory-db"]
 # An unmaintained crate we depend on directly is an error; one deep inside
-# typst, resvg or tauri is reported as a warning and moves when they do.
+# typst, resvg or GPUI is reported as a warning and moves when they do.
 # Vulnerabilities are errors wherever they sit; each ignore below names the
 # pinned dependency that drags it in and why it cannot reach untrusted input.
 unmaintained = "workspace"
 ignore = [
   { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.38 via citationberg in typst 0.15.1; the report World exposes embedded templates and generated data only, with no user CSL or bibliography input" },
   { id = "RUSTSEC-2026-0195", reason = "quick-xml 0.38 via citationberg in typst 0.15.1; the report World exposes embedded templates and generated data only, with no user CSL or bibliography input" },
+  { id = "RUSTSEC-2026-0367", reason = "zip 8 via docx-rs 0.4.22 and rust_xlsxwriter; azdocs only writes archives with it, and never opens one outside its tests, which read files they have just made" },
+  { id = "RUSTSEC-2026-0368", reason = "zip 8 via docx-rs 0.4.22 and rust_xlsxwriter; azdocs only writes archives with it, and never opens one outside its tests, which read files they have just made" },
+  { id = "RUSTSEC-2026-0369", reason = "zip 8 via docx-rs 0.4.22 and rust_xlsxwriter; azdocs only writes archives with it, and never opens one outside its tests, which read files they have just made" },
+  { id = "RUSTSEC-2026-0429", reason = "zip 8 via docx-rs 0.4.22 and rust_xlsxwriter; azdocs only writes archives with it, and never opens one outside its tests, which read files they have just made" },
+  { id = "RUSTSEC-2026-0545", reason = "zip 8 via docx-rs 0.4.22 and rust_xlsxwriter; azdocs only writes archives with it, and never opens one outside its tests, which read files they have just made" },
+  { id = "RUSTSEC-2026-0546", reason = "zip 8 via docx-rs 0.4.22 and rust_xlsxwriter; azdocs only writes archives with it, and never opens one outside its tests, which read files they have just made" },
+  { id = "RUSTSEC-2026-0547", reason = "zip 8 via docx-rs 0.4.22 and rust_xlsxwriter; azdocs only writes archives with it, and never opens one outside its tests, which read files they have just made" },
+  { id = "RUSTSEC-2026-0548", reason = "zip 8 via docx-rs 0.4.22 and rust_xlsxwriter; azdocs only writes archives with it, and never opens one outside its tests, which read files they have just made" },
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, with no known vulnerability and no fixed version to take; replacing it is separate work" },
 ]
 
 [licenses]

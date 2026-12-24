@@ -110,7 +110,7 @@ pub fn kind_display_names() -> &'static BTreeMap<String, String> {
 pub fn display_location(location: &str) -> Cow<'_, str> {
     location_display_names()
         .get(&location.to_ascii_lowercase())
-        .map_or_else(|| Cow::Borrowed(location), |name| Cow::Owned(name.clone()))
+        .map_or(Cow::Borrowed(location), |name| Cow::Owned(name.clone()))
 }
 
 /// Friendly name for a resource-specific Azure `kind` value. Exact and
@@ -250,8 +250,7 @@ mod tests {
     #[test]
     fn unit_collapses_whitespace_around_a_comma_when_humanising() {
         // Whitespace used to survive next to a comma and produce a double
-        // space; it also has to match the TypeScript humaniser, which the
-        // desktop still uses. See desktop/src/azure-values.ts.
+        // space.
         assert_eq!(humanize_identifier("app , linux"), "app, linux");
         assert_eq!(humanize_identifier("  padded  "), "padded");
         assert_eq!(humanize_identifier("a,b"), "a, b");

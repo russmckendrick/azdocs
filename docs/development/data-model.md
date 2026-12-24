@@ -141,33 +141,6 @@ fallback. The one exception is `edges.edge_type`: an unknown kind is skipped
 with a warning because a newer azdocs may legitimately have stored one and the
 schema version does not guard that vocabulary.
 
-## The desktop wire contract
-
-The Tauri frontend does not see these tables. It receives DTOs from
-`desktop/src-tauri/src/dto.rs` and `topology.rs`, and their TypeScript
-declarations are **generated**, not written by hand:
-
-```sh
-cargo test -p azdocs-desktop     # rewrites desktop/src/generated.ts
-```
-
-CI runs the same tests and then `git diff --exit-code`, so a struct change that
-is not regenerated fails the build. Never edit `generated.ts`.
-
-| File | Written by | Holds |
-|---|---|---|
-| `desktop/src/generated.ts` | ts-rs, via `src-tauri/src/bindings.rs` | Every DTO the IPC returns |
-| `desktop/src/api-types.ts` | Hand | Closed string sets Rust serialises with `as_str()` — severity, edge kind, snapshot status — which ts-rs cannot infer. Referenced from the structs with `#[ts(type = "…")]` |
-| `desktop/src/types.ts` | Hand | UI-only types, and the re-export surface everything imports |
-
-Two serde behaviours this encodes, both of which had already produced bugs:
-
-- `#[serde(rename_all)]` on an **enum** renames the variants. The fields of a
-  struct variant need `rename_all_fields` — without it a payload goes out
-  snake_case while every sibling field is camelCase.
-- `Option<T>` serialises to `null`, not an absent key, so the generated type is
-  `field?: T | null`.
-
 ## Shared database, tenant-scoped access
 
 Tenant profiles do not add tables or rewrite historical snapshots. The existing
@@ -179,6 +152,5 @@ An unscoped mixed-tenant store requires selection for implicit history/latest
 operations. `tenant_ids` enumerates stored tenants so deleted profiles remain
 browsable. Profile removal never calls snapshot deletion.
 
-Generated configuration DTOs contain `SettingsValues`, sparse overrides, tenant
-summaries and connection diagnostics. Secret values are input-only command
-parameters; legacy plaintext and native credential reads have no response DTO.
+Secret values are only ever input. Nothing that reads plaintext from a legacy file
+or the native credential store returns it to a screen, a log or the MCP server.

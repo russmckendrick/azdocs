@@ -1,20 +1,29 @@
+mod find;
 mod history;
+mod iac;
 mod maps;
 mod navigation;
+mod places;
 use history::History;
-pub(crate) use tools::has_active_job;
+use places::Place;
+pub(crate) use tools::{has_active_job, has_unsaved_settings};
 impl Global for Appearance {}
 #[cfg(feature = "dev-stats")]
 mod pacing;
 mod review;
+mod shelf;
+mod timeline;
 mod tools;
+use crate::glass::Glass;
 use crate::{
     components::*,
     data::{Estate, Source},
-    theme::{Appearance, Words, palette, words},
+    theme::{Appearance, GlassOpacity, Words, palette, words},
+    updates::{Notice, Updates},
     *,
 };
 use explorer::Explorer;
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::{
     assets::IconName,
@@ -23,7 +32,6 @@ use gpui_kit::{
         button::{Button, ButtonVariants},
         h_flex,
         input::{InputEvent, InputState},
-        popover::Popover,
         v_flex,
     },
     prelude::FluentBuilder,
@@ -34,27 +42,22 @@ use queries::Queries;
 enum Route {
     Overview,
     Estate,
-    Queries,
+    Explore,
+    Regions,
     Findings,
     Governance,
     Changes,
-    Explore,
-    Regions,
     Exports,
+    Iac,
+    Timeline,
+    Collected,
+    Collect,
+    Queries,
+    Websites,
     Settings,
 }
-const ROUTES: [Route; 10] = [
-    Route::Overview,
-    Route::Estate,
-    Route::Explore,
-    Route::Regions,
-    Route::Findings,
-    Route::Governance,
-    Route::Changes,
-    Route::Exports,
-    Route::Queries,
-    Route::Settings,
-];
+/// The views kept by a [`review::Review`], in the order of `Workspace::reviews`.
+const REVIEWS: [Route; 3] = [Route::Findings, Route::Governance, Route::Changes];
 
 impl Route {
     fn workspace(self) -> Self {
@@ -63,44 +66,15 @@ impl Route {
             _ => self,
         }
     }
-    fn review_column(self) -> bool {
+    fn review(self) -> Option<usize> {
+        REVIEWS.iter().position(|r| *r == self)
+    }
+    /// Views that change something, so nothing may say read-only while one is open.
+    fn writes(self) -> bool {
         matches!(
             self,
-            Self::Findings | Self::Governance | Self::Changes | Self::Exports | Self::Settings
+            Self::Exports | Self::Iac | Self::Collect | Self::Websites | Self::Settings
         )
-    }
-
-    fn item(self, cx: &App) -> (&str, &str, IconName) {
-        let w = words(cx);
-        let n = &w.desktop.nav;
-        match self {
-            Self::Overview => (
-                &w.gpui.snapshot_summary,
-                &w.gpui.summary_hint,
-                IconName::LayoutDashboard,
-            ),
-            Self::Estate => (
-                &w.common.columns.resources,
-                &w.gpui.estate_hint,
-                IconName::Layers,
-            ),
-            Self::Findings => (&n.findings, &n.hints.findings, IconName::TriangleAlert),
-            Self::Governance => (&w.gpui.tags_view, &n.hints.governance, IconName::Tags),
-            Self::Changes => (&n.history, &n.hints.history, IconName::Clock),
-            Self::Explore => (&w.gpui.connections, &n.hints.topology, IconName::Network),
-            Self::Regions => (&n.regions, &n.hints.regions, IconName::Globe),
-            Self::Exports => (&w.gpui.export_action, &n.hints.exports, IconName::Download),
-            Self::Settings => (
-                &n.settings,
-                &w.desktop.settings.appearance,
-                IconName::Settings,
-            ),
-            Self::Queries => (
-                &w.gpui.collected_data,
-                &w.gpui.query_hint,
-                IconName::Database,
-            ),
-        }
     }
 }
 
@@ -112,7 +86,9 @@ struct Workspace {
     explorer: Entity<Explorer>,
     queries: Entity<Queries>,
     reviews: [Entity<review::Review>; 3],
+    timeline: Entity<timeline::Timeline>,
     maps: Entity<maps::Maps>,
+    iac: Entity<iac::IacWorkspace>,
     tools: Entity<tools::Tools>,
 }
 
@@ -120,16 +96,18 @@ pub(crate) struct Shell {
     #[cfg(feature = "dev-stats")]
     pacing: Option<Entity<pacing::Meter>>,
     focus: FocusHandle,
-    trigger: FocusHandle,
-    command: Entity<InputState>,
-    cursor: Option<Route>,
     search: Entity<InputState>,
-    open: bool,
+    sidebar_open: bool,
+    /// Behind the sidebar, where the system has it.
+    glass: Option<Glass>,
     finding: bool,
     finder: Entity<InputState>,
+    find_cursor: usize,
     find_scroll: UniformListScrollHandle,
     last_database: Option<Source>,
     route: Route,
+    /// The view last used in each place, to come back to.
+    last: [Route; 6],
     appearance: Appearance,
     history: History,
     activity: Entity<tools::ActivityBar>,
@@ -152,53 +130,47 @@ impl Shell {
         } else if cfg!(test) {
             Appearance::Dark
         } else {
-            match std::fs::read_to_string(
-                azdocs::config::default_config_path().with_file_name("gpui-theme"),
-            )
-            .as_deref()
-            {
+            match std::fs::read_to_string(Self::preference("gpui-theme")).as_deref() {
                 Ok("light") => Appearance::Light,
                 Ok("system") => Appearance::System,
                 _ => Appearance::Dark,
             }
         };
+        if !cx.has_global::<GlassOpacity>() {
+            let stored = if cfg!(test) {
+                String::new()
+            } else {
+                std::fs::read_to_string(Self::preference("gpui-glass")).unwrap_or_default()
+            };
+            cx.set_global(GlassOpacity::parse(&stored));
+        }
         if !cx.has_global::<Appearance>() {
             cx.set_global(appearance);
             appearance.apply(window, cx);
         }
-        let placeholder = words(cx).gpui.snapshot_search.clone();
+        let placeholder = words(cx).gpui.find_anything.clone();
         let finder = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let search = cx.new(|cx| InputState::new(window, cx));
-        let hint = words(cx).desktop.nav.find_workspace.clone();
-        let command = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let subscriptions = vec![
-            cx.subscribe_in(&command, window, |s, _, event, win, cx| {
-                if !s.open {
-                    return;
-                }
-                match event {
-                    InputEvent::Change => {
-                        s.cursor = if s.command.read(cx).value().is_empty() {
-                            None
-                        } else {
-                            s.matches(cx).first().copied()
-                        };
-                        cx.notify()
-                    }
-                    InputEvent::PressEnter { .. } => {
-                        if let Some(r) = s.cursor.or_else(|| s.matches(cx).first().copied()) {
-                            s.workspace_route(r, win, cx)
-                        }
-                    }
-                    _ => {}
-                }
-            }),
             cx.observe_global_in::<Appearance>(window, |this, _, cx| {
                 this.appearance = *cx.global::<Appearance>();
                 this.refresh_map_colors(cx);
                 cx.notify();
+            }),
+            cx.observe_global::<GlassOpacity>(|_, cx| cx.notify()),
+            cx.observe(&Updates::shared(cx), |_, _, cx| cx.notify()),
+            cx.subscribe(&Updates::shared(cx), |s, _, notice: &Notice, cx| {
+                // About already says where an update has got to.
+                let shown = s.route == Route::Settings
+                    && s.workspace
+                        .as_ref()
+                        .is_some_and(|ws| ws.tools.read(cx).shows_about())
+                    && Updates::shared(cx).read(cx).phase.text(cx) == notice.0;
+                if !shown {
+                    s.tell(notice.0.clone(), cx)
+                }
             }),
             cx.observe_window_appearance(window, |this, window, cx| {
                 if this.appearance == Appearance::System {
@@ -210,10 +182,13 @@ impl Shell {
                 if s.finding {
                     match ev {
                         InputEvent::Change => {
+                            s.find_cursor = 0;
                             s.find_scroll.scroll_to_item(0, ScrollStrategy::Top);
                             cx.notify();
                         }
-                        InputEvent::PressEnter { .. } => s.find_results(true, win, cx),
+                        InputEvent::PressEnter { secondary, .. } => {
+                            s.open_found(*secondary, win, cx)
+                        }
                         _ => {}
                     }
                 }
@@ -223,16 +198,16 @@ impl Shell {
             #[cfg(feature = "dev-stats")]
             pacing: None,
             focus,
-            trigger: cx.focus_handle().tab_stop(true),
-            command,
-            cursor: None,
             search,
-            open: false,
+            sidebar_open: true,
+            glass: None,
             finding: false,
             finder,
+            find_cursor: 0,
             find_scroll: UniformListScrollHandle::new(),
             last_database: None,
             route: Route::Overview,
+            last: Place::ALL.map(|place| place.views()[0]),
             appearance,
             history: History::default(),
             activity: tools::ActivityBar::new(cx.weak_entity(), window, cx),
@@ -245,6 +220,10 @@ impl Shell {
         };
         shell.load(source, window, cx);
         shell
+    }
+
+    pub(crate) fn lay_glass(&mut self, window: &Window) {
+        self.glass = Glass::attach(window);
     }
 
     pub(crate) fn start_setup(&mut self) {
@@ -274,7 +253,10 @@ impl Shell {
         let labels = cx.global::<Words>().0.clone();
         // Replacing the foreground task cancels a superseded load, even if
         // its background SQLite read is still completing.
-        let job = cx.background_spawn(async move { Estate::load(source, &labels) });
+        let job =
+            cx.background_spawn(
+                async move { crate::work::deep(move || Estate::load(source, &labels)) },
+            );
         self.loading = Some(cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -311,8 +293,17 @@ impl Shell {
                         let _query_resource = cx.subscribe_in(
                             &queries,
                             window,
-                            |s, _, event: &queries::QueryResource, win, cx| {
-                                s.open_resource(&event.0, win, cx)
+                            |s, _, event: &queries::Leave, win, cx| {
+                                let queries::Leave::Resource { id, map } = event else {
+                                    s.show(Route::Collected, win, cx);
+                                    return;
+                                };
+                                let row =
+                                    s.workspace.as_ref().and_then(|ws| ws.estate.row_index(id));
+                                match row {
+                                    Some(ix) if *map => s.show_on_map(ix, win, cx),
+                                    _ => s.open_resource(id, win, cx),
+                                }
                             },
                         );
                         let snap = estate.snapshot();
@@ -333,28 +324,43 @@ impl Shell {
                         }
                         this.history = History::default();
                         this.finding = false;
-                        if this.workspace.is_some() {
+                        // The Timeline is where a snapshot is chosen, so choosing
+                        // one there must not lead away from it.
+                        if this.workspace.is_some()
+                            && !matches!(this.route, Route::Timeline | Route::Collected)
+                        {
                             this.route = Route::Overview;
                         }
+                        let before = this.workspace.as_ref().map(|ws| ws.timeline.clone());
+                        let timeline = cx.new(|c| {
+                            let before = before.as_ref().map(|v| v.read(c).kept());
+                            timeline::Timeline::new(
+                                estate.clone(),
+                                owner.clone(),
+                                before,
+                                window,
+                                c,
+                            )
+                        });
 
                         this.workspace = Some(Workspace {
                             _query_resource,
                             explorer,
                             _explore,
-                            reviews: [Route::Findings, Route::Governance, Route::Changes].map(
-                                |route| {
-                                    cx.new(|c| {
-                                        review::Review::new(
-                                            route,
-                                            estate.clone(),
-                                            owner.clone(),
-                                            window,
-                                            c,
-                                        )
-                                    })
-                                },
-                            ),
+                            reviews: REVIEWS.map(|route| {
+                                cx.new(|c| {
+                                    review::Review::new(
+                                        route,
+                                        estate.clone(),
+                                        owner.clone(),
+                                        window,
+                                        c,
+                                    )
+                                })
+                            }),
+                            timeline,
                             maps,
+                            iac: cx.new(|c| iac::IacWorkspace::new(estate.clone(), window, c)),
                             _inventory_changes,
                             tools: cx.new(|c| {
                                 tools::Tools::new(
@@ -387,7 +393,12 @@ impl Shell {
                             ws.reviews[2].update(cx, |r, cx| r.activate(cx));
                         }
                     }
-                    Err(error) => this.error = Some(error.to_string()),
+                    Err(error) => {
+                        this.error = Some(format!("{}: {error}", words(cx).gpui.open_failed));
+                        if let Some(ws) = &this.workspace {
+                            ws.timeline.update(cx, |t, cx| t.stay(cx));
+                        }
+                    }
                 }
                 cx.notify();
             });
@@ -403,18 +414,56 @@ impl Shell {
     fn appearance(&mut self, mode: Appearance, window: &mut Window, cx: &mut Context<Self>) {
         mode.apply(window, cx);
         cx.set_global(mode);
-        if !cfg!(test) {
-            let path = azdocs::config::default_config_path().with_file_name("gpui-theme");
-            if let Some(parent) = path.parent()
-                && std::fs::create_dir_all(parent).is_ok()
-            {
-                let _ = std::fs::write(path, mode.key());
-            }
-        }
+        Self::store("gpui-theme", mode.key());
         cx.notify();
     }
+
+    /// Small files beside the configuration, one for each preference.
+    fn preference(name: &str) -> std::path::PathBuf {
+        azdocs::config::default_config_path().with_file_name(name)
+    }
+
+    fn store(name: &str, value: &str) {
+        if cfg!(test) {
+            return;
+        }
+        let path = Self::preference(name);
+        if let Some(parent) = path.parent()
+            && std::fs::create_dir_all(parent).is_ok()
+        {
+            let _ = std::fs::write(path, value);
+        }
+    }
+
+    /// Saves the level all windows already show. An empty file is the standard
+    /// level, which can then still change with the design.
+    fn remember_glass(cx: &App) {
+        let level = GlassOpacity::get(cx).0;
+        Self::store(
+            "gpui-glass",
+            &level.map(|v| v.to_string()).unwrap_or_default(),
+        );
+    }
+
+    /// On unless it was turned off.
+    pub(crate) fn looks_for_updates() -> bool {
+        !std::fs::read_to_string(Self::preference("gpui-updates")).is_ok_and(|v| v.trim() == "off")
+    }
+    fn remember_updates(on: bool) {
+        Self::store("gpui-updates", if on { "on" } else { "off" });
+    }
+
+    fn show_about(&mut self, win: &mut Window, cx: &mut Context<Self>) {
+        // About says the same, with a button.
+        self.notice = None;
+        self.show(Route::Settings, win, cx);
+        match &self.workspace {
+            Some(ws) => ws.tools.update(cx, |t, cx| t.show_about(win, cx)),
+            // Settings needs an open database. An update may be what opens it.
+            None => cx.open_url(azdocs::update::RELEASES),
+        }
+    }
     fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.toggle(false, window, cx);
         let selection = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -446,24 +495,7 @@ impl Shell {
         .detach();
     }
 
-    fn toggle(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.open == open {
-            return;
-        }
-        self.open = open;
-        self.cursor = None;
-        if open {
-            self.command.update(cx, |s, cx| s.set_value("", window, cx));
-            let command = self.command.clone();
-            window.on_next_frame(move |window, cx| command.focus_handle(cx).focus(window, cx));
-        } else {
-            self.trigger.focus(window, cx);
-        }
-        cx.notify();
-    }
-
     fn workspace_route(&mut self, route: Route, win: &mut Window, cx: &mut Context<Self>) {
-        self.toggle(false, win, cx);
         self.finding = false;
         if route.workspace() == Route::Estate {
             self.estate_view(route, win, cx);
@@ -499,8 +531,9 @@ impl Shell {
         self.activate(win, cx);
     }
     fn show(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
-        if route == Route::Exports
-            && self.route != Route::Exports
+        // Publishing starts from what was in view, and keeps its scope from then on.
+        if route.place() == Place::Publish
+            && self.route.place() != Place::Publish
             && let Some(ws) = &self.workspace
         {
             let scope = match self.route {
@@ -509,21 +542,22 @@ impl Shell {
                 _ => explorer::Scope::All,
             };
             ws.tools.update(cx, |t, _| t.set_export_scope(scope));
+            ws.iac.update(cx, |v, _| v.set_scope(scope));
         }
         self.change_route(route, cx);
         self.activate(window, cx);
     }
     fn activate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let route = self.route;
+        self.last[route.place() as usize] = route;
         self.finding = false;
-        self.toggle(false, window, cx);
         self.focus.focus(window, cx);
         if let Some(ws) = &self.workspace {
+            if let Some(ix) = route.review() {
+                ws.reviews[ix].update(cx, |r, cx| r.activate(cx));
+            }
             match route {
                 Route::Queries => ws.queries.update(cx, |q, cx| q.activate(cx)),
-                Route::Findings | Route::Governance | Route::Changes => ws.reviews
-                    [route as usize - Route::Findings as usize]
-                    .update(cx, |r, cx| r.activate(cx)),
                 Route::Estate | Route::Explore | Route::Regions | Route::Overview => {
                     ws.maps.update(cx, |v, cx| v.activate(route, window, cx));
                     if route == Route::Estate {
@@ -531,278 +565,60 @@ impl Shell {
                             .update(cx, |e, cx| e.focus_selection(window, cx));
                     }
                 }
-                Route::Settings | Route::Exports => {
+                Route::Settings | Route::Exports | Route::Collect | Route::Websites => {
                     ws.tools.update(cx, |v, cx| v.activate(route, window, cx))
                 }
+                Route::Iac => ws.iac.update(cx, |v, cx| v.activate(cx)),
+                Route::Timeline | Route::Collected => ws
+                    .timeline
+                    .update(cx, |t, cx| t.activate(route == Route::Collected, cx)),
+                Route::Findings | Route::Governance | Route::Changes => {}
             }
         }
         cx.notify();
     }
 
-    fn matches(&self, cx: &App) -> Vec<Route> {
-        let q = self.command.read(cx).value().trim().to_lowercase();
-        let mut routes = ROUTES
-            .into_iter()
-            .filter(|r| {
-                let (label, hint, _) = r.item(cx);
-                label.to_lowercase().contains(&q)
-                    || hint.to_lowercase().contains(&q)
-                    || match r {
-                        Route::Queries => {
-                            words(cx).desktop.nav.inventory.to_lowercase().contains(&q)
-                        }
-                        Route::Estate => {
-                            words(cx).gpui.estate_inventory.to_lowercase().contains(&q)
-                        }
-                        Route::Governance => {
-                            words(cx).desktop.nav.governance.to_lowercase().contains(&q)
-                        }
-                        Route::Explore => {
-                            words(cx).desktop.nav.topology.to_lowercase().contains(&q)
-                        }
-                        _ => false,
-                    }
-            })
-            .collect::<Vec<_>>();
-        if !q.is_empty() {
-            routes.sort_by_key(|r| !r.item(cx).0.to_lowercase().contains(&q));
-        }
-        routes
-    }
-    fn navigate(&mut self, key: &str, cx: &mut Context<Self>) {
-        let matches = self.matches(cx);
-        if matches.is_empty() {
-            return;
-        }
-        let current = self.cursor.unwrap_or(matches[0]);
-        let column = |review| {
-            matches
-                .iter()
-                .copied()
-                .filter(|r| r.review_column() == review)
-                .collect::<Vec<_>>()
-        };
-        let rows = column(current.review_column());
-        let n = rows.len();
-        let from = rows.iter().position(|r| *r == current).unwrap_or_default();
-        self.cursor = Some(match key {
-            "up" => rows[(from + n - 1) % n],
-            "down" => {
-                rows[if self.cursor.is_some() {
-                    (from + 1) % n
-                } else {
-                    0
-                }]
-            }
-            "left" | "right" if self.command.read(cx).value().is_empty() => {
-                let adjacent = column(!current.review_column());
-                adjacent.get(from).copied().unwrap_or(current)
-            }
-            _ => return,
-        });
-        cx.stop_propagation();
-        cx.notify()
-    }
-    fn switcher(&self, win: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let w = words(cx);
-        let p = palette(cx);
-        let section = self.route;
-        let matches = self.matches(cx);
-        let cursor = self.cursor;
-        let high = self.workspace.as_ref().map_or(0, |ws| {
-            ws.estate
-                .findings
-                .iter()
-                .filter(|f| f.severity == azdocs::model::Severity::High)
-                .count()
-        });
-
-        let handle = cx.weak_entity();
-        let command = self.command.clone();
-        let binding = win.keystroke_text_for(&SwitchWorkspace, cx);
-        let keys_by_route = ROUTES.map(|r| r.shortcut(win, cx));
-        Popover::new("workspaces")
-            .anchor(Anchor::TopLeft)
-            .trigger(
-                frame_button("switcher", self.open, cx)
-                    .track_focus(&self.trigger)
-                    .accessibility_label(w.desktop.nav.switch_workspace.clone())
-                    .tooltip(format!("{} · {binding}", w.desktop.nav.switch_workspace))
-                    .icon(Icon::new(IconName::LayoutDashboard))
-                    .label(w.gpui.workspace_menu.clone())
-                    .child(
-                        Icon::new(if self.open {
-                            IconName::ChevronUp
-                        } else {
-                            IconName::ChevronDown
-                        })
-                        .small()
-                        .text_color(p.ice),
-                    ),
-            )
-            .open(self.open)
-            .on_open_change(cx.listener(|this, open, window, cx| this.toggle(*open, window, cx)))
-            .track_focus(&command.focus_handle(cx))
-            .content(move |_, _, cx| {
-                let w = words(cx);
-                let item = |route: Route| {
-                    let (name, hint, icon) = route.item(cx);
-                    let ix = ROUTES.iter().position(|r| *r == route).unwrap_or_default();
-                    let key = keys_by_route[ix].clone();
-                    let owner = handle.clone();
-                    let selected = route == section;
-                    let fg = if selected { p.accent } else { p.text };
-                    h_flex()
-                        .id(("workspace", ix))
-                        .role(Role::ListBoxOption)
-                        .aria_label(name.to_owned())
-                        .aria_selected(selected)
-                        .cursor_pointer()
-                        .rounded_md()
-                        .px_2()
-                        .gap_2()
-                        .h(rems(3.25))
-                        .w_full()
-                        .bg(if cursor == Some(route) {
-                            p.hover
-                        } else if selected {
-                            p.selected
-                        } else {
-                            p.panel
-                        })
-                        .hover(move |v| v.bg(p.hover))
-                        .child(Icon::new(icon).text_color(fg))
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .child(
-                                    h_flex()
-                                        .gap_1()
-                                        .text_color(fg)
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(name.to_owned())
-                                        .when(selected, |v| {
-                                            v.child(Icon::new(IconName::Check).small())
-                                        }),
-                                )
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_xs()
-                                        .text_color(p.secondary)
-                                        .child(hint.to_owned()),
-                                ),
-                        )
-                        .when(route == Route::Findings && high > 0, |v| {
-                            v.child(chip(high.to_string(), p.danger))
-                        })
-                        .child(div().text_xs().text_color(p.secondary).child(key))
-                        .on_click(move |_, win, cx| {
-                            let _ = owner.update(cx, |s, cx| s.workspace_route(route, win, cx));
-                        })
-                };
-                let mut body = h_flex().items_start().gap_3();
-                if matches.is_empty() {
-                    body = body.child(div().p_3().child(w.desktop.nav.no_workspace.clone()));
-                }
-                let searching = !command.read(cx).value().trim().is_empty();
-                for (ix, heading) in [&w.desktop.nav.browse, &w.desktop.nav.review]
-                    .into_iter()
-                    .enumerate()
-                {
-                    let routes = matches
-                        .iter()
-                        .copied()
-                        .filter(|r| usize::from(r.review_column()) == ix)
-                        .collect::<Vec<_>>();
-                    if !routes.is_empty() {
-                        body = body.child(
-                            v_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .gap_1()
-                                .child(div().px_2().child(caption(heading, cx)))
-                                .children(routes.into_iter().map(item)),
-                        );
-                    }
-                }
-                let owner = handle.clone();
-
-                let collect = handle.clone();
-                let keys = handle.clone();
-                v_flex()
-                    .id("workspace-picker")
-                    .bg(p.panel)
-                    .w(rems(38.))
-                    .p_3()
-                    .gap_3()
-                    .capture_key_down(move |e, _, cx| {
-                        let _ = keys.update(cx, |s, cx| s.navigate(&e.keystroke.key, cx));
-                    })
-                    .child(search(
-                        "find-workspace",
-                        &command,
-                        &w.desktop.nav.find_workspace,
-                    ))
-                    .child(reveal(("menu-content", usize::from(searching)), body))
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .pt_2()
-                            .border_t_1()
-                            .border_color(p.line)
-                            .child(
-                                Button::new("open-data")
-                                    .ghost()
-                                    .small()
-                                    .icon(Icon::new(IconName::FolderOpen))
-                                    .label(w.desktop.shell.open_data.clone())
-                                    .on_click(move |_, window, cx| {
-                                        let _ = owner.update(cx, |s, cx| s.browse(window, cx));
-                                    }),
-                            )
-                            .child(
-                                Button::new("menu-collect")
-                                    .ghost()
-                                    .small()
-                                    .icon(Icon::new(IconName::RefreshCw))
-                                    .label(w.desktop.shell.collect.clone())
-                                    .on_click(move |_, win, cx| {
-                                        let _ =
-                                            collect.update(cx, |s, cx| s.open_collection(win, cx));
-                                    }),
-                            ),
-                    )
-            })
-    }
     fn open_collection(&mut self, win: &mut Window, cx: &mut Context<Self>) {
-        self.show(Route::Settings, win, cx);
+        self.show(Route::Collect, win, cx);
+    }
+    /// Which queries worked, with those that did not at the top.
+    fn show_health(&mut self, win: &mut Window, cx: &mut Context<Self>) {
+        self.show(Route::Collected, win, cx);
+    }
+    /// The rows that a query stored, or the summaries of all that was collected.
+    fn show_rows(&mut self, query: Option<&str>, win: &mut Window, cx: &mut Context<Self>) {
         if let Some(ws) = &self.workspace {
-            ws.tools.update(cx, |v, cx| v.collection(win, cx));
+            ws.queries.update(cx, |q, cx| match query {
+                Some(name) => q.open(name, win, cx),
+                None => q.open_summaries(cx),
+            });
         }
+        self.show(Route::Queries, win, cx);
     }
     fn body(&self, cx: &Context<Self>) -> Div {
         let w = words(cx);
-        let body = h_flex().min_h_0().flex_1().items_stretch();
-        if self.finding
-            && let Some(ws) = &self.workspace
-        {
-            return body.child(self.find_panel(ws, cx));
-        }
+        let body = h_flex()
+            .relative()
+            .min_w_0()
+            .min_h_0()
+            .flex_1()
+            .items_stretch();
         if let Some(ws) = &self.workspace {
             let surface = match self.route {
                 Route::Queries => ws.queries.clone().into_any_element(),
                 Route::Estate | Route::Overview | Route::Explore | Route::Regions => {
                     ws.maps.clone().into_any_element()
                 }
-                Route::Findings | Route::Governance | Route::Changes => ws.reviews
-                    [self.route as usize - Route::Findings as usize]
-                    .clone()
-                    .into_any_element(),
-                Route::Settings | Route::Exports => ws.tools.clone().into_any_element(),
+                Route::Findings => ws.reviews[0].clone().into_any_element(),
+                Route::Governance => ws.reviews[1].clone().into_any_element(),
+                Route::Changes => ws.reviews[2].clone().into_any_element(),
+                Route::Timeline | Route::Collected => ws.timeline.clone().into_any_element(),
+                Route::Iac => ws.iac.clone().into_any_element(),
+                Route::Settings | Route::Exports | Route::Collect | Route::Websites => {
+                    ws.tools.clone().into_any_element()
+                }
             };
-            body.child(h_flex().flex_1().min_w_0().items_stretch().child(surface))
+            body.child(surface)
         } else if self.loading.is_some() {
             body.child(empty(
                 &w.desktop.shell.loading_title,
@@ -811,100 +627,56 @@ impl Shell {
             ))
         } else {
             body.child(
-                v_flex()
-                    .flex_1()
-                    .justify_center()
-                    .items_center()
-                    .gap_3()
-                    .child(w.desktop.shell.status_none.clone())
+                empty(&w.desktop.shell.status_none, &w.gpui.setup_source, cx)
                     .child(
-                        Button::new("retry")
+                        primary("retry")
+                            .mt_2()
                             .label(w.desktop.shell.open_database.clone())
                             .on_click(cx.listener(|s, _, win, cx| s.browse(win, cx))),
                     )
                     .child(
-                        Button::new("sample")
-                            .ghost()
-                            .label(w.gpui.demo.clone())
-                            .on_click(
-                                cx.listener(|s, _, win, cx| s.load(Source::default(), win, cx)),
-                            ),
+                        plain("sample").label(w.gpui.demo.clone()).on_click(
+                            cx.listener(|s, _, win, cx| s.load(Source::default(), win, cx)),
+                        ),
                     ),
             )
         }
     }
 
-    fn status(&self, cx: &App) -> Div {
-        let p = palette(cx);
-        let w = words(cx);
-        let mut bar = h_flex()
+    /// A message above the workspace that stays until it is dismissed.
+    fn banner(&self, icon: IconName, tone: Hsla, text: &str, close: Button, cx: &App) -> Div {
+        h_flex()
             .flex_none()
-            .bg(p.navy)
-            .text_color(p.muted)
-            .h_7()
-            .gap_3()
-            .px_4()
-            .text_xs();
-        #[cfg(feature = "dev-stats")]
-        if let Some(meter) = &self.pacing
-            && meter.read(cx).detailed()
-        {
-            return bar.justify_center().child(meter.clone());
-        }
-        if self.loading.is_some() {
-            return bar.child(w.desktop.shell.loading_title.clone());
-        }
-        if let Some(ws) = &self.workspace {
-            if ws.estate.path.is_none() {
-                bar = bar
-                    .child(Icon::new(IconName::Database).small())
-                    .child(w.desktop.shell.preview_badge.clone())
-                    .child(div().flex_1().truncate().child(w.gpui.setup_source.clone()));
-            } else {
-                let s = ws.estate.snapshot();
-                bar = bar
-                    .child(div().size_2().rounded_full().bg(if s.status == "complete" {
-                        p.success
-                    } else {
-                        p.warning
-                    }))
-                    .child(azdocs::labels::fill(
-                        &w.desktop.shell.status_snapshot,
-                        &[("status", &s.status)],
-                    ))
-                    .child(Icon::new(IconName::Database).small())
-                    .child(
-                        div().truncate().flex_1().child(
-                            ws.estate
-                                .path
-                                .as_ref()
-                                .map(|p| p.display().to_string())
-                                .unwrap_or_default(),
-                        ),
-                    )
-                    .when(
-                        !matches!(self.route, Route::Settings | Route::Exports),
-                        |b| b.child(w.gpui.read_only.clone()),
-                    );
-            }
-        }
-        #[cfg(feature = "dev-stats")]
-        if let Some(meter) = &self.pacing {
-            return bar.child(meter.clone());
-        }
-        bar
+            .mx_3()
+            .mt_3()
+            .pl_3()
+            .pr_1p5()
+            .py_1p5()
+            .gap_2()
+            .rounded(px(10.))
+            .bg(palette(cx).panel)
+            .border(HAIR)
+            .border_color(palette(cx).border)
+            .child(Icon::new(icon).small().text_color(tone))
+            .child(div().flex_1().min_w_0().child(text.to_owned()))
+            .child(close)
     }
 }
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
-        let root = v_flex();
+        let pane = self.pane(window);
+        let focused = self.map_focused(cx);
+        if let Some(glass) = &mut self.glass {
+            glass.place(pane, cx.theme().mode.is_dark(), window);
+        }
+        let root = h_flex().items_stretch();
         #[cfg(feature = "dev-stats")]
         let root = root
             .on_action(cx.listener(|s, _: &CycleStats, win, cx| {
                 // The toolkit overlay is fixed over the window controls. Use
-                // its profiler data in the existing status bar instead.
+                // its profiler data in a line under the workspace instead.
                 match &s.pacing {
                     None => s.pacing = Some(cx.new(|cx| pacing::Meter::new(win, cx))),
                     Some(meter) if meter.read(cx).detailed() => s.pacing = None,
@@ -922,9 +694,10 @@ impl Render for Shell {
         root.size_full()
             .track_focus(&self.focus)
             .key_context("Azdocs")
-            .bg(p.canvas)
+            // The sidebar is see-through, so nothing may be painted under it.
+            .relative()
             .text_color(p.text)
-            .text_size(rems(0.8125))
+            .text_sm()
             .on_action(
                 cx.listener(|s, _: &GoBack, w, cx| s.travel(NavigationDirection::Back, 1, w, cx)),
             )
@@ -945,27 +718,31 @@ impl Render for Shell {
                     w.remove_window()
                 }
             }))
-            .on_action(cx.listener(|s, _: &SwitchWorkspace, w, cx| s.toggle(!s.open, w, cx)))
             .on_action(cx.listener(|s, _: &OpenData, w, cx| s.browse(w, cx)))
-            .on_action(cx.listener(|s, _: &ShowOverview, w, cx| s.show(Route::Overview, w, cx)))
-            .on_action(cx.listener(|s, _: &ShowEstate, w, cx| s.estate_view(Route::Estate, w, cx)))
-            .on_action(cx.listener(|s, _: &ShowFindings, w, cx| s.show(Route::Findings, w, cx)))
-            .on_action(cx.listener(|s, _: &ShowGovernance, w, cx| s.show(Route::Governance, w, cx)))
-            .on_action(cx.listener(|s, _: &ShowChanges, w, cx| s.show(Route::Changes, w, cx)))
             .on_action(
-                cx.listener(|s, _: &ShowExplore, w, cx| s.estate_view(Route::Explore, w, cx)),
+                cx.listener(|s, _: &ShowOverview, w, cx| s.open_place(Place::Overview, w, cx)),
             )
-            .on_action(cx.listener(|s, _: &ShowRegions, w, cx| s.show(Route::Regions, w, cx)))
-            .on_action(cx.listener(|s, _: &ShowExports, w, cx| s.show(Route::Exports, w, cx)))
-            .on_action(cx.listener(|s, _: &ShowSettings, w, cx| s.show(Route::Settings, w, cx)))
-            .on_action(cx.listener(|s, _: &ShowQueries, w, cx| s.show(Route::Queries, w, cx)))
+            .on_action(cx.listener(|s, _: &ShowEstate, w, cx| s.open_place(Place::Estate, w, cx)))
+            .on_action(cx.listener(|s, _: &ShowReview, w, cx| s.open_place(Place::Review, w, cx)))
+            .on_action(cx.listener(|s, _: &ShowPublish, w, cx| s.open_place(Place::Publish, w, cx)))
+            .on_action(
+                cx.listener(|s, _: &ShowSnapshots, w, cx| s.open_place(Place::Snapshots, w, cx)),
+            )
+            .on_action(
+                cx.listener(|s, _: &ShowSettings, w, cx| s.open_place(Place::Settings, w, cx)),
+            )
+            .on_action(cx.listener(|s, _: &ShowAbout, w, cx| s.show_about(w, cx)))
+            .on_action(cx.listener(|s, _: &CheckForUpdates, w, cx| {
+                Updates::shared(cx).update(cx, |u, cx| u.look(true, cx));
+                s.show_about(w, cx);
+            }))
+            .on_action(cx.listener(|s, _: &NextView, w, cx| s.step_view(1, w, cx)))
+            .on_action(cx.listener(|s, _: &PreviousView, w, cx| s.step_view(-1, w, cx)))
             .on_action(cx.listener(|s, _: &SearchResources, w, cx| {
                 s.start_find(w, cx);
             }))
             .on_action(cx.listener(|s, _: &ClosePanel, w, cx| {
-                if s.open {
-                    s.toggle(false, w, cx)
-                } else if s.finding {
+                if s.finding {
                     s.finding = false;
                     s.focus.focus(w, cx);
                     cx.notify();
@@ -977,15 +754,17 @@ impl Render for Shell {
                     if let Some(ws) = &s.workspace {
                         ws.queries.update(cx, |q, cx| q.close(cx))
                     }
-                } else if s.route.is_sheet() {
-                    s.dismiss_sheet(w, cx)
+                } else if s.route == Route::Queries {
+                    s.show(Route::Collected, w, cx)
+                } else if s.route == Route::Settings {
+                    s.leave_settings(w, cx)
+                } else if s.route == Route::Websites
+                    && let Some(ws) = &s.workspace
+                    && ws.tools.update(cx, |t, cx| t.close_picture(cx))
+                {
                 } else if let Some(ws) = &s.workspace {
-                    if matches!(
-                        s.route,
-                        Route::Findings | Route::Changes | Route::Governance
-                    ) {
-                        ws.reviews[s.route as usize - Route::Findings as usize]
-                            .update(cx, |r, cx| r.close(cx));
+                    if let Some(ix) = s.route.review() {
+                        ws.reviews[ix].update(cx, |r, cx| r.close(cx));
                     }
                     if s.route == Route::Overview {
                         ws.maps.update(cx, |m, cx| m.close_details(cx));
@@ -1000,51 +779,88 @@ impl Render for Shell {
                     s.focus.focus(w, cx);
                 }
             }))
-            .child(self.header(window, cx))
-            .when_some(self.error.as_ref(), |root, error| {
-                root.child(
-                    h_flex()
-                        .px_4()
-                        .py_2()
-                        .gap_2()
-                        .bg(p.panel)
-                        .text_color(p.danger)
-                        .child(words(cx).gpui.open_failed.clone())
-                        .child(div().flex_1().child(error.clone()))
-                        .child(
-                            Button::new("dismiss-error")
-                                .ghost()
-                                .label(words(cx).desktop.shell.dismiss.clone())
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.error = None;
-                                    cx.notify();
-                                })),
-                        ),
-                )
+            .when(!focused, |v| {
+                v.child(self.sidebar(self.compact(window), window, cx))
             })
-            .when_some(self.notice.as_ref(), |v, msg| {
-                v.child(
-                    h_flex().p_2().gap_3().child(msg.clone()).child(
-                        Button::new("close-notice")
-                            .ghost()
-                            .icon(Icon::new(IconName::X))
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.notice = None;
-                                cx.notify();
-                            })),
-                    ),
-                )
-            })
-            .when_some(self.workspace.as_ref(), |v, ws| {
-                v.child(self.navigation(ws, window, cx))
-            })
-            .child(self.body(cx))
-            .child(self.activity.clone())
-            .child(self.status(cx))
+            .child(self.sheet(focused, window, cx))
+            .when_some(
+                self.workspace.as_ref().filter(|_| self.finding),
+                |root, ws| root.child(self.find_panel(ws, cx)),
+            )
     }
 }
 
 impl Shell {
+    /// The map has the whole window.
+    fn map_focused(&self, cx: &App) -> bool {
+        self.route == Route::Explore
+            && self
+                .workspace
+                .as_ref()
+                .is_some_and(|ws| ws.maps.read(cx).focused())
+    }
+
+    /// Everything beside the sidebar.
+    fn sheet(&self, focused: bool, window: &Window, cx: &Context<Self>) -> Div {
+        let p = palette(cx);
+        let sheet = v_flex()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .bg(p.canvas)
+            .when(!focused, |v| v.child(self.header(window, cx)))
+            // With no toolbar, a message above would be under the window's buttons.
+            .when(focused, |v| v.child(self.body(cx)))
+            .when_some(self.error.as_ref(), |v, error| {
+                let close = Button::new("dismiss-error")
+                    .ghost()
+                    .small()
+                    .label(words(cx).desktop.shell.dismiss.clone())
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.error = None;
+                        cx.notify();
+                    }));
+                v.child(self.banner(IconName::TriangleAlert, p.danger_text, error, close, cx))
+            })
+            .when_some(self.notice.as_ref(), |v, text| {
+                let close = Button::new("close-notice")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(IconName::X))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.notice = None;
+                        cx.notify();
+                    }));
+                v.child(self.banner(IconName::Info, p.accent, text, close, cx))
+            })
+            .when(!focused, |v| v.child(self.body(cx)))
+            .child(self.activity.clone());
+        #[cfg(feature = "dev-stats")]
+        let sheet = sheet.children(self.pacing.clone().map(|meter| {
+            h_flex()
+                .flex_none()
+                .h_6()
+                .px_4()
+                .justify_end()
+                .text_xs()
+                .border_t(HAIR)
+                .border_color(p.line)
+                .child(meter)
+        }));
+        sheet
+    }
+}
+
+impl Shell {
+    /// A line above the workspace that something worked, or did not.
+    fn tell(&mut self, text: String, cx: &mut Context<Self>) {
+        self.notice = Some(text);
+        cx.notify();
+    }
+    fn fail(&mut self, text: String, cx: &mut Context<Self>) {
+        self.error = Some(text);
+        cx.notify();
+    }
     fn jump(&mut self, event: record::Jump, win: &mut Window, cx: &mut Context<Self>) {
         use record::Jump;
         let Some(ws) = &self.workspace else { return };
@@ -1056,6 +872,10 @@ impl Shell {
             if let Some(ws) = &self.workspace {
                 ws.reviews[0].update(cx, |s, cx| s.open_occurrence(i, win, cx));
             }
+            return;
+        }
+        if let Jump::Map(i) = event {
+            self.show_on_map(i, win, cx);
             return;
         }
         let (Jump::Resource(i) | Jump::Network(i) | Jump::Changes(i)) = event else {
@@ -1075,6 +895,16 @@ impl Shell {
                 ws.reviews[2].update(cx, |s, cx| s.focus_resource_id(id, win, cx));
             }
         }
+    }
+    /// Opens the map where this resource is drawn.
+    fn show_on_map(&mut self, ix: usize, win: &mut Window, cx: &mut Context<Self>) {
+        self.finding = false;
+        // Back must return to what was in view, so record that before the map moves.
+        self.change_route(Route::Explore, cx);
+        if let Some(ws) = &self.workspace {
+            ws.maps.update(cx, |m, cx| m.show_resource(ix, cx));
+        }
+        self.activate(win, cx);
     }
     fn open_resource(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.finding = false;
@@ -1096,4 +926,4 @@ impl Shell {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

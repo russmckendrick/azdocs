@@ -4,16 +4,16 @@ expression: content
 ---
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>rg-app</title><style>
-:root { --bg:#ffffff; --fg:#14233a; --muted:#53677e; --border:#d6e1eb;
-        --primary:#0668cc; --accent:#0078d4; --tint:#e9f4ff; --zebra:#f4f8fc; --on-accent:#ffffff;
-        --high:#bc3d2f; --high-fill:#fae7e5; --radius:4px; }
+:root { --bg:#ffffff; --fg:#1d1d1f; --muted:#606065; --border:#dcdce0;
+        --primary:#1d1d1f; --accent:#0060aa; --tint:#f5f5f7; --zebra:transparent; --on-accent:#ffffff;
+        --high:#c0000e; --high-fill:#ffe6e4; --radius:9px; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#0b1420; --fg:#f1f6fa; --muted:#a8bacb; --border:#25384a;
-          --tint:#142231; --zebra:#101c2a; --accent:#2997ff; }
+  :root { --bg:#1c1c1e; --fg:#f5f5f7; --muted:#a1a1a6; --border:#38383a;
+          --tint:#2c2c2e; --zebra:#242426; --accent:#4da3ff; }
 }
-body { font: 15px/1.45 "IBM Plex Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+body { font: 15px/1.45 "Inter", -apple-system, "Segoe UI", Roboto, sans-serif;
        background: var(--bg); color: var(--fg); max-width: 1050px; margin: 0 auto; padding: 2rem 1rem; }
-h1,h2,h3 { font-family: "IBM Plex Sans", Georgia, serif; line-height: 1.2; }
+h1,h2,h3 { font-family: "Inter", Georgia, serif; line-height: 1.2; }
 h2 { border-bottom: 1px solid var(--border); padding-bottom: .3rem; margin-top: 2.2rem; }
 a { color: var(--accent); }
 table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: 14px; display: block; overflow-x: auto; }
@@ -32,7 +32,7 @@ header.brand { display: flex; align-items: center; gap: .7rem; margin-bottom: .8
 header.brand img { max-height: 40px; }
 footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .7rem;
                color: var(--muted); font-size: 13px; }
-:root { --th-bg:#e9f4ff; --th-fg:#14233a; }
+:root { --th-bg:transparent; --th-fg:#1d1d1f; }
 </style></head>
 <body><nav><a href="../../index.html">Overview</a><a href="../../findings.html">Findings</a><a href="../../query-provenance.html">Query provenance</a><a href="../../avd.html">avd</a><a href="../../compliance.html">compliance</a><a href="../../cost.html">cost</a><a href="../../governance.html">governance</a><a href="../../inventory.html">inventory</a><a href="../../monitoring.html">monitoring</a><a href="../../networking.html">networking</a><a href="../../operations.html">operations</a><a href="../../resilience.html">resilience</a></nav>
 <h1>rg-app</h1>
@@ -44,7 +44,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 </ul>
 <h2>ca-api</h2>
 <p><strong>Container App</strong> (<code>microsoft.app/containerapps</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 <tr><td>Managed Environment Id</td><td>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.App/managedEnvironments/cae-prod</td></tr>
@@ -54,15 +54,15 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.App/containerApps/ca-api</code></p>
 <h2>cae-prod</h2>
 <p><strong>Container Apps Environment</strong> (<code>microsoft.app/managedenvironments</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 </tbody></table>
-<p><strong>Related</strong>: ca-api (runs on) · cae (nic in subnet)</p>
+<p><strong>Related</strong>: ca-api (runs on) · cae (NIC in subnet)</p>
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.App/managedEnvironments/cae-prod</code></p>
 <h2>avset-app</h2>
 <p><strong>Availability Set</strong> (<code>microsoft.compute/availabilitysets</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Sku</td><td>Aligned</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
@@ -73,7 +73,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Compute/availabilitySets/avset-app</code></p>
 <h2>des-prod</h2>
 <p><strong>Disk Encryption Set</strong> (<code>microsoft.compute/diskencryptionsets</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Identity Type</td><td>SystemAssigned</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
@@ -86,7 +86,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <blockquote>
 <p>⚠️ <strong>LOW</strong> — vm-app-01-os is missing tags: env</p>
 </blockquote>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Disk Size GB</td><td>64</td></tr>
 <tr><td>Disk State</td><td>Attached</td></tr>
@@ -98,7 +98,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <blockquote>
 <p>⚠️ <strong>HIGH</strong> — vm-app-01: high severity Defender assessment is unhealthy</p>
 </blockquote>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 </tbody></table>
@@ -109,7 +109,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <blockquote>
 <p>⚠️ <strong>MEDIUM</strong> — aks-prod allows local Kubernetes accounts</p>
 </blockquote>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Identity Type</td><td>SystemAssigned</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
@@ -118,22 +118,22 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <tr><td>Enable RBAC</td><td>true</td></tr>
 <tr><td>Disable Local Accounts</td><td>false</td></tr>
 </tbody></table>
-<p><strong>Related</strong>: aks (nic in subnet) · aks-nodepool1-12345678-vmss (attached to) · law-prod (logs to)</p>
+<p><strong>Related</strong>: aks (NIC in subnet) · aks-nodepool1-12345678-vmss (attached to) · law-prod (logs to)</p>
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.ContainerService/managedClusters/aks-prod</code></p>
 <h2>psql-prod</h2>
 <p><strong>PostgreSQL Flexible Server</strong> (<code>microsoft.dbforpostgresql/flexibleservers</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Sku</td><td>Standard_B1ms</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 <tr><td>Version</td><td>16</td></tr>
 <tr><td>State</td><td>Ready</td></tr>
 </tbody></table>
-<p><strong>Related</strong>: db (nic in subnet)</p>
+<p><strong>Related</strong>: db (NIC in subnet)</p>
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-prod</code></p>
 <h2>hp-prod</h2>
 <p><strong>AVD Host Pool</strong> (<code>microsoft.desktopvirtualization/hostpools</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 <tr><td>Host Pool Type</td><td>Pooled</td></tr>
@@ -143,7 +143,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.DesktopVirtualization/hostPools/hp-prod</code></p>
 <h2>appi-prod</h2>
 <p><strong>Application Insights</strong> (<code>microsoft.insights/components</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Kind</td><td>web</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
@@ -155,7 +155,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Insights/components/appi-prod</code></p>
 <h2>dcr-prod</h2>
 <p><strong>Data Collection Rule</strong> (<code>microsoft.insights/datacollectionrules</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 </tbody></table>
@@ -163,7 +163,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Insights/dataCollectionRules/dcr-prod</code></p>
 <h2>alert-cpu</h2>
 <p><strong>Metric Alert</strong> (<code>microsoft.insights/metricalerts</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>Global</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 <tr><td>Scopes</td><td>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Compute/virtualMachines/vm-app-01</td></tr>
@@ -175,28 +175,28 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Insights/metricAlerts/alert-cpu</code></p>
 <h2>kv-prod</h2>
 <p><strong>Key Vault</strong> (<code>microsoft.keyvault/vaults</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 <tr><td>Enable Soft Delete</td><td>true</td></tr>
 <tr><td>Enable Purge Protection</td><td>true</td></tr>
 <tr><td>Public Network Access</td><td>Disabled</td></tr>
 </tbody></table>
-<p><strong>Related</strong>: app (in vnet) · des-prod (depends on)</p>
+<p><strong>Related</strong>: app (in VNet) · des-prod (depends on)</p>
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.KeyVault/vaults/kv-prod</code></p>
 <h2>agw-prod</h2>
 <p><strong>Application Gateway</strong> (<code>microsoft.network/applicationgateways</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Sku</td><td>WAF_v2</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 <tr><td>Operational State</td><td>Running</td></tr>
 </tbody></table>
-<p><strong>Related</strong>: agw (nic in subnet) · pip-agw (attached to) · vm-app-01-nic (attached to) · wafpol-prod (depends on)</p>
+<p><strong>Related</strong>: agw (NIC in subnet) · pip-agw (attached to) · vm-app-01-nic (attached to) · wafpol-prod (depends on)</p>
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Network/applicationGateways/agw-prod</code></p>
 <h2>wafpol-prod</h2>
 <p><strong>Application Gateway WAF Policy</strong> (<code>microsoft.network/applicationgatewaywebapplicationfirewallpolicies</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 </tbody></table>
@@ -207,37 +207,37 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <blockquote>
 <p>⚠️ <strong>LOW</strong> — pe-sql.nic.4f2a is missing tags: env</p>
 </blockquote>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 </tbody></table>
-<p><strong>Related</strong>: app (nic in subnet) · pe-sql (attached to)</p>
+<p><strong>Related</strong>: app (NIC in subnet) · pe-sql (attached to)</p>
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Network/networkInterfaces/pe-sql.nic.4f2a</code></p>
 <h2>vm-app-01-nic</h2>
 <p><strong>Network Interface</strong> (<code>microsoft.network/networkinterfaces</code>)</p>
 <blockquote>
 <p>⚠️ <strong>LOW</strong> — vm-app-01-nic is missing tags: env</p>
 </blockquote>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 </tbody></table>
-<p><strong>Related</strong>: agw-prod (attached to) · app (nic in subnet) · asg-web (nsg attached) · vm-app-01 (attached to) · vm-app-01-pip (attached to)</p>
+<p><strong>Related</strong>: agw-prod (attached to) · app (NIC in subnet) · asg-web (NSG attached) · vm-app-01 (attached to) · vm-app-01-pip (attached to)</p>
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Network/networkInterfaces/vm-app-01-nic</code></p>
 <h2>pe-sql</h2>
 <p><strong>Private Endpoint</strong> (<code>microsoft.network/privateendpoints</code>)</p>
 <blockquote>
 <p>⚠️ <strong>LOW</strong> — pe-sql is missing tags: env</p>
 </blockquote>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 </tbody></table>
-<p><strong>Related</strong>: app (nic in subnet) · pe-sql.nic.4f2a (attached to) · sql-prod (private endpoint for)</p>
+<p><strong>Related</strong>: app (NIC in subnet) · pe-sql.nic.4f2a (attached to) · sql-prod (private endpoint for)</p>
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Network/privateEndpoints/pe-sql</code></p>
 <h2>pip-agw</h2>
 <p><strong>Public IP Address</strong> (<code>microsoft.network/publicipaddresses</code>)</p>
 <blockquote>
 <p>⚠️ <strong>LOW</strong> — pip-agw is missing tags: env</p>
 </blockquote>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Sku</td><td>Standard</td></tr>
 <tr><td>Ip Address</td><td>20.0.0.20</td></tr>
@@ -251,7 +251,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p>⚠️ <strong>MEDIUM</strong> — vm-app-01-pip uses the retiring Basic SKU
 ⚠️ <strong>LOW</strong> — vm-app-01-pip is missing tags: env</p>
 </blockquote>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Sku</td><td>Basic</td></tr>
 <tr><td>Ip Address</td><td>20.0.0.10</td></tr>
@@ -260,7 +260,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Network/publicIPAddresses/vm-app-01-pip</code></p>
 <h2>vnet-app</h2>
 <p><strong>Virtual Network</strong> (<code>microsoft.network/virtualnetworks</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 </tbody></table>
@@ -268,7 +268,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Network/virtualNetworks/vnet-app</code></p>
 <h2>law-prod</h2>
 <p><strong>Log Analytics Workspace</strong> (<code>microsoft.operationalinsights/workspaces</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 <tr><td>Retention In Days</td><td>30</td></tr>
@@ -277,7 +277,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.OperationalInsights/workspaces/law-prod</code></p>
 <h2>rsv-prod</h2>
 <p><strong>Recovery Services Vault</strong> (<code>microsoft.recoveryservices/vaults</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Sku</td><td>RS0</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
@@ -291,7 +291,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p>⚠️ <strong>MEDIUM</strong> — sql-prod accepts TLS 1.0
 ⚠️ <strong>LOW</strong> — sql-prod does not require Entra-only authentication</p>
 </blockquote>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 <tr><td>Public Network Access</td><td>Disabled</td></tr>
@@ -301,7 +301,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Sql/servers/sql-prod</code></p>
 <h2>app-db</h2>
 <p><strong>SQL Database</strong> (<code>microsoft.sql/servers/databases</code>)</p>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Tags</td><td>env=prod</td></tr>
 <tr><td>Status</td><td>Online</td></tr>
@@ -317,7 +317,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 ⚠️ <strong>LOW</strong> — stprodapp01 is missing tags: env
 ⚠️ <strong>LOW</strong> — stprodapp01 allows shared key access</p>
 </blockquote>
-<table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<table><thead><tr><th></th><th>Value</th></tr></thead><tbody>
 <tr><td>Location</td><td>UK South</td></tr>
 <tr><td>Kind</td><td>Storage V2</td></tr>
 <tr><td>Allow Blob Public Access</td><td>true</td></tr>
@@ -325,7 +325,7 @@ footer.brand { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-
 <tr><td>Minimum Tls Version</td><td>TLS1_2</td></tr>
 <tr><td>Allow Shared Key Access</td><td>true</td></tr>
 </tbody></table>
-<p><strong>Related</strong>: app (in vnet)</p>
+<p><strong>Related</strong>: app (in VNet)</p>
 <p><code>/subscriptions/sub-prod/resourceGroups/rg-app/providers/Microsoft.Storage/storageAccounts/stprodapp01</code></p>
 <section class="website-evidence"><h2>Website screenshots</h2><p>Saved website views from this machine. Capture time is separate from the Azure audit time.</p><article><h3>agw-prod</h3><p><code>listener</code> · No hostname configured</p><p>No screenshot saved</p></article></section>
 <footer class="brand">Generated by azdocs.</footer></body></html>

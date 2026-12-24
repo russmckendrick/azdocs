@@ -1,0 +1,79 @@
+---
+source: tests/iac_golden_test.rs
+expression: main_bicep
+---
+// Generated offline by azdocs from snapshot [snapshot-id]
+// Tenant: fixture-tenant | Collected: [timestamp]
+// Starter Bicep template — review TODO comments, write-only secrets, and API versions before deploying.
+
+targetScope = 'subscription'
+
+// TODO: write-only credentials are not returned by Azure Resource Graph; supply values via Key Vault or parameters.
+@secure()
+param vmAdminPassword string
+
+@secure()
+param sqlAdminPassword string
+
+@secure()
+param postgresAdminPassword string
+
+// Subscription: Development (sub-dev)
+resource rg_dev 'Microsoft.Resources/resourceGroups@2024-03-01' = {
+  name: 'rg-dev'
+  location: 'ukwest'
+}
+
+module rg_dev_resources './modules/rg_dev.bicep' = {
+  name: 'deploy-rg_dev'
+  scope: rg_dev
+  params: {
+    location: rg_dev.location
+  }
+}
+
+// Subscription: Production (sub-prod)
+resource rg_mc_rg_app_aks_prod_uksouth 'Microsoft.Resources/resourceGroups@2024-03-01' = {
+  name: 'MC_rg-app_aks-prod_uksouth'
+  location: 'uksouth'
+}
+
+module rg_mc_rg_app_aks_prod_uksouth_resources './modules/mc_rg_app_aks_prod_uksouth.bicep' = {
+  name: 'deploy-mc_rg_app_aks_prod_uksouth'
+  scope: rg_mc_rg_app_aks_prod_uksouth
+  params: {
+    location: rg_mc_rg_app_aks_prod_uksouth.location
+  }
+}
+
+resource rg_app 'Microsoft.Resources/resourceGroups@2024-03-01' = {
+  name: 'rg-app'
+  location: 'uksouth'
+  tags: {
+    env: 'prod'
+  }
+}
+
+module rg_app_resources './modules/rg_app.bicep' = {
+  name: 'deploy-rg_app'
+  scope: rg_app
+  params: {
+    location: rg_app.location
+    vmAdminPassword: vmAdminPassword
+    sqlAdminPassword: sqlAdminPassword
+    postgresAdminPassword: postgresAdminPassword
+  }
+}
+
+resource rg_network 'Microsoft.Resources/resourceGroups@2024-03-01' = {
+  name: 'rg-network'
+  location: 'uksouth'
+}
+
+module rg_network_resources './modules/rg_network.bicep' = {
+  name: 'deploy-rg_network'
+  scope: rg_network
+  params: {
+    location: rg_network.location
+  }
+}

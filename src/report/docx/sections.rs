@@ -3,40 +3,72 @@
 use std::collections::HashMap;
 
 use docx_rs::{
-    AlignmentType, BorderType, BreakType, Docx, FieldCharType, Footer, Header, HeightRule,
-    IndentLevel, InstrNUMPAGES, InstrPAGE, InstrText, LineSpacing, LineSpacingType, NumberingId,
-    Paragraph, Pic, RelativeFromHType, RelativeFromVType, Run, Shading, ShdType, SpecialIndentType,
-    Table, TableBorder, TableBorderPosition, TableBorders, TableCell, TableCellMargins,
-    TableLayoutType, TableRow, VAlignType, WidthType,
+    AlignmentType, BorderType, BreakType, Docx, FieldCharType, Footer, HeightRule, InstrNUMPAGES,
+    InstrPAGE, InstrText, LineSpacing, LineSpacingType, Paragraph, Pic, RelativeFromHType,
+    RelativeFromVType, Run, Shading, ShdType, Table, TableBorder, TableBorderPosition,
+    TableBorders, TableCell, TableCellMargins, TableLayoutType, TableRow, VAlignType, WidthType,
 };
 
 use super::style::{self, Ctx, half_points, hex, pt_to_emu, twips_to_emu};
 use crate::diagram::assets::DiagramAsset;
 use crate::mark;
 use crate::report::branding::BrandingContext;
-use crate::report::document::{Block, Cover, ParagraphStyle, TableKind, TextRun, TextStyle};
-use crate::report::theme::CoverStyle;
+use crate::report::document::{
+    Block, Cover, GalleryItem, ParagraphStyle, Statistic, TextRun, TextStyle,
+};
+use crate::report::fonts::{Weight, text_width};
+use crate::report::theme::color::Rgb;
+use crate::report::theme::{CoverStyle, TableStyle, Tone};
 
-pub fn header(branding: &BrandingContext, ctx: &Ctx) -> Header {
-    let color = hex(&ctx.tokens.palette.muted);
-    let size = half_points(ctx.tokens.typography.stat_label_pt);
-    let left = Paragraph::new()
-        .add_run(Run::new().add_field_char(FieldCharType::Begin, false))
-        .add_run(Run::new().add_instr_text(InstrText::Unsupported(
-            " STYLEREF \"Heading 1\" ".to_owned(),
-        )))
-        .add_run(Run::new().add_field_char(FieldCharType::End, false));
-    let right = Paragraph::new().align(AlignmentType::Right).add_run(
+/// Who the report is for, the day it describes, and which report this is: the
+/// foot of every page behind a poster cover.
+fn quiet_footer(cover: &Cover<'_>, ctx: &Ctx) -> Footer {
+    let small = |text: &str| {
         Run::new()
-            .add_text(&branding.title)
-            .size(size)
-            .color(color)
-            .fonts(ctx.sans()),
-    );
-    Header::new().add_table(chrome_table(ctx, left, right, true))
+            .add_text(text)
+            .size(half_points(7.5))
+            .color(hex(&ctx.tokens.palette.muted))
+            .fonts(ctx.sans())
+    };
+    let side = ctx.usable_twips * 3 / 10;
+    let widths = [side, ctx.usable_twips - 2 * side, side];
+    let page = Paragraph::new()
+        .align(AlignmentType::Right)
+        .add_run(small(&format!("{}   ", cover.name)))
+        .add_run(small("").add_field_char(FieldCharType::Begin, false))
+        .add_run(small("").add_instr_text(InstrText::PAGE(InstrPAGE::new())))
+        .add_run(small("").add_field_char(FieldCharType::End, false));
+    let cells = [
+        Paragraph::new().add_run(small(&cover.company)),
+        Paragraph::new()
+            .align(AlignmentType::Center)
+            .add_run(small(&cover.dated)),
+        page,
+    ];
+    Footer::new().add_table(
+        Table::new(vec![TableRow::new(
+            cells
+                .into_iter()
+                .zip(widths)
+                .map(|(paragraph, width)| {
+                    TableCell::new()
+                        .width(width as usize, WidthType::Dxa)
+                        .add_paragraph(paragraph)
+                })
+                .collect(),
+        )])
+        .layout(TableLayoutType::Fixed)
+        .width(ctx.usable_twips as usize, WidthType::Dxa)
+        .set_grid(widths.iter().map(|width| *width as usize).collect())
+        .set_borders(TableBorders::with_empty())
+        .margins(TableCellMargins::new().margin(0, 0, 0, 0)),
+    )
 }
 
-pub fn footer(branding: &BrandingContext, ctx: &Ctx) -> Footer {
+pub fn footer(cover: &Cover<'_>, branding: &BrandingContext, ctx: &Ctx) -> Footer {
+    if ctx.tokens.layout.cover == CoverStyle::Poster {
+        return quiet_footer(cover, ctx);
+    }
     let mut left_text = branding.footer.clone();
     if !branding.company.is_empty() {
         left_text.push_str(" · ");
@@ -66,17 +98,12 @@ pub fn footer(branding: &BrandingContext, ctx: &Ctx) -> Footer {
         .add_run(Run::new().add_field_char(FieldCharType::Begin, false))
         .add_run(Run::new().add_instr_text(InstrText::NUMPAGES(InstrNUMPAGES::new())))
         .add_run(Run::new().add_field_char(FieldCharType::End, false));
-    Footer::new().add_table(chrome_table(ctx, left, right, false))
+    Footer::new().add_table(chrome_table(ctx, left, right))
 }
 
-fn chrome_table(ctx: &Ctx, left: Paragraph, right: Paragraph, top_rule: bool) -> Table {
+fn chrome_table(ctx: &Ctx, left: Paragraph, right: Paragraph) -> Table {
     let left_width = ctx.usable_twips * 2 / 3;
     let widths = [left_width, ctx.usable_twips - left_width];
-    let border_position = if top_rule {
-        TableBorderPosition::Bottom
-    } else {
-        TableBorderPosition::Top
-    };
     Table::new(vec![TableRow::new(vec![
         TableCell::new()
             .width(widths[0] as usize, WidthType::Dxa)
@@ -90,7 +117,7 @@ fn chrome_table(ctx: &Ctx, left: Paragraph, right: Paragraph, top_rule: bool) ->
     .set_grid(widths.iter().map(|width| *width as usize).collect())
     .set_borders(
         TableBorders::with_empty().set(
-            TableBorder::new(border_position)
+            TableBorder::new(TableBorderPosition::Top)
                 .border_type(BorderType::Single)
                 .size((ctx.tokens.layout.rule_pt * 8.0).round().max(1.0) as usize)
                 .color(hex(&ctx.tokens.palette.rule)),
@@ -100,7 +127,10 @@ fn chrome_table(ctx: &Ctx, left: Paragraph, right: Paragraph, top_rule: bool) ->
 }
 
 pub fn cover(mut docx: Docx, ctx: &Ctx, cover: &Cover<'_>, branding: &BrandingContext) -> Docx {
-    let page_filling_table = matches!(ctx.tokens.layout.cover, CoverStyle::Block);
+    let page_filling_table = matches!(
+        ctx.tokens.layout.cover,
+        CoverStyle::Block | CoverStyle::Poster
+    );
     // A page-anchored picture in a hairline paragraph opening the cover is
     // how Word draws artwork behind one page; mod.rs moves it behind the text.
     // Not the first-page header, which Word greys out on screen, and not a
@@ -120,14 +150,14 @@ pub fn cover(mut docx: Docx, ctx: &Ctx, cover: &Cover<'_>, branding: &BrandingCo
             }
             docx = add_cover_text(docx, ctx, cover, AlignmentType::Left, false);
         }
-        CoverStyle::Editorial => {
-            if let Some(mark) = product_mark_picture(ctx, cover, false) {
-                docx = docx.add_paragraph(cover_identity(mark, AlignmentType::Center));
-            }
-            if let Some(logo) = logo_picture(branding, ctx) {
-                docx = docx.add_paragraph(cover_identity(logo, AlignmentType::Center));
-            }
-            docx = add_cover_text(docx, ctx, cover, AlignmentType::Center, false);
+        CoverStyle::Poster => {
+            docx = docx.add_table(poster_cover(
+                ctx,
+                (&cover.title, &cover.subtitle),
+                &cover.facts,
+                product_mark_picture(ctx, cover, true),
+                logo_picture(branding, ctx),
+            ));
         }
         CoverStyle::Block => {
             docx = docx.add_table(block_cover(
@@ -145,9 +175,46 @@ pub fn cover(mut docx: Docx, ctx: &Ctx, cover: &Cover<'_>, branding: &BrandingCo
     }
 }
 
+/// The sheet that opens a part: the poster cover without the facts, in the
+/// part's own artwork, or a quiet title page in a theme without posters.
+fn opener(mut docx: Docx, ctx: &Ctx, tone: Tone, title: &str, subtitle: &str) -> Docx {
+    let ctx = &Ctx { tone, ..*ctx };
+    if ctx.tokens.layout.cover == CoverStyle::Poster {
+        let mut anchor = anchor_paragraph().page_break_before(true);
+        if let Some(art) = cover_art(ctx) {
+            anchor = anchor.add_run(art);
+        }
+        return docx.add_paragraph(anchor).add_table(poster_cover(
+            ctx,
+            (title, subtitle),
+            &[],
+            None,
+            None,
+        ));
+    }
+    docx = docx.add_paragraph(
+        Paragraph::new()
+            .page_break_before(true)
+            .align(AlignmentType::Center)
+            .line_spacing(
+                LineSpacing::new()
+                    .before(ctx.usable_height_twips / 3)
+                    .after(300),
+            )
+            .add_run(
+                Run::new()
+                    .add_text(title)
+                    .size(half_points(ctx.tokens.typography.title_pt))
+                    .color(hex(&ctx.tokens.palette.ink))
+                    .fonts(ctx.serif()),
+            ),
+    );
+    docx.add_paragraph(cover_subtitle(ctx, subtitle, AlignmentType::Center, false))
+}
+
 /// The band or block fill, or none when cover artwork is drawn behind it.
 fn band_shading(ctx: &Ctx) -> Option<Shading> {
-    ctx.tokens.cover_background_svg.is_none().then(|| {
+    ctx.art().is_none().then(|| {
         Shading::new()
             .shd_type(ShdType::Clear)
             .fill(hex(&ctx.tokens.palette.band))
@@ -162,13 +229,13 @@ fn shaded(cell: TableCell, shading: Option<Shading>) -> TableCell {
 }
 
 /// The theme's cover artwork as a picture anchored to the page corner: the
-/// whole sheet for block and editorial covers, the strip above the band's
+/// whole sheet for block and poster covers, the strip above the band's
 /// lower edge for a band cover.
 fn cover_art(ctx: &Ctx) -> Option<Run> {
-    let svg = ctx.tokens.cover_background_svg.as_deref()?;
+    let svg = ctx.art()?;
     let (page_width, page_height) = ctx.page_twips;
     let height = match ctx.tokens.layout.cover {
-        CoverStyle::Block | CoverStyle::Editorial => page_height,
+        CoverStyle::Block | CoverStyle::Poster => page_height,
         CoverStyle::Band => {
             let margin = page_height.saturating_sub(ctx.usable_height_twips) / 2;
             margin + (ctx.tokens.layout.cover_band_pt * 20.0).round() as u32
@@ -256,6 +323,134 @@ fn cover_band(ctx: &Ctx) -> Table {
         .margins(TableCellMargins::new().margin(0, 0, 0, 0))
 }
 
+/// Artwork over the whole sheet, the mark at its head and a title as large as
+/// its longest word allows at its foot.
+fn poster_cover(
+    ctx: &Ctx,
+    (title, subtitle): (&str, &str),
+    facts: &[Statistic<'_>],
+    product_mark: Option<Run>,
+    logo: Option<Run>,
+) -> Table {
+    /// Two lines of facts and the rule above them.
+    const FACTS_TWIPS: u32 = 1300;
+    const MARK_TWIPS: u32 = 1400;
+    let paper = hex(&ctx.tokens.palette.on_band);
+    let count = facts.len().max(1);
+    let columns = vec![ctx.usable_twips as usize / count; count];
+    let full_width = |cell: TableCell| {
+        shaded(
+            cell.grid_span(count)
+                .width(ctx.usable_twips as usize, WidthType::Dxa),
+            band_shading(ctx),
+        )
+    };
+    let row = |cells: Vec<TableCell>, height: u32| {
+        TableRow::new(cells)
+            .row_height(height as f32)
+            .height_rule(HeightRule::Exact)
+    };
+
+    let head = full_width(TableCell::new()).add_paragraph(match product_mark {
+        Some(mark) => cover_identity(mark, AlignmentType::Left),
+        None => Paragraph::new(),
+    });
+
+    let mut body = full_width(TableCell::new()).vertical_align(VAlignType::Bottom);
+    if let Some(logo) = logo {
+        body = body.add_paragraph(cover_identity(logo, AlignmentType::Left));
+    }
+    let typography = &ctx.tokens.typography;
+    let room = f64::from(ctx.usable_twips) / 20.0;
+    let widest = title
+        .split_whitespace()
+        .map(|word| text_width(word, f64::from(typography.title_pt), Weight::Bold))
+        .fold(1.0, f64::max);
+    let title_pt = typography.title_pt * (room / widest).min(1.0) as f32;
+    body = body.add_paragraph(
+        Paragraph::new()
+            .line_spacing(
+                LineSpacing::new()
+                    .line_rule(LineSpacingType::Exact)
+                    .line((title_pt * 20.0) as i32)
+                    .before(0)
+                    .after(200),
+            )
+            .add_run(
+                Run::new()
+                    .add_text(title)
+                    .size(half_points(title_pt))
+                    .bold()
+                    .character_spacing(
+                        (title_pt * typography.title_tracking_em * 20.0).round() as i32
+                    )
+                    .color(&paper)
+                    .fonts(ctx.serif()),
+            ),
+    );
+    if !subtitle.is_empty() {
+        body = body.add_paragraph(cover_subtitle(ctx, subtitle, AlignmentType::Left, true));
+    }
+
+    // The PDF's line lets the cover show through. A border here has to be one
+    // solid colour, so it is what that comes to at the foot of the sheet.
+    let palette = &ctx.tokens.palette;
+    let foot = &palette.covers.tone(ctx.tone).bottom;
+    let rule = match (Rgb::parse(foot), Rgb::parse(&palette.on_band)) {
+        (Some(foot), Some(ink)) => foot.mix(ink, 0.38).to_hex(),
+        _ => palette.on_band.clone(),
+    };
+    let facts = facts
+        .iter()
+        .map(|fact| {
+            let run = |text: &str, points: f32| {
+                Run::new()
+                    .add_text(text)
+                    .size(half_points(points))
+                    .color(&paper)
+                    .fonts(ctx.sans())
+            };
+            shaded(
+                TableCell::new().width(columns[0], WidthType::Dxa),
+                band_shading(ctx),
+            )
+            // A cell given one border otherwise takes black ones on the rest.
+            .clear_all_border()
+            .set_border(
+                docx_rs::TableCellBorder::new(docx_rs::TableCellBorderPosition::Top)
+                    .border_type(BorderType::Single)
+                    .size(6)
+                    .color(hex(&rule)),
+            )
+            .add_paragraph(
+                Paragraph::new()
+                    .line_spacing(LineSpacing::new().before(180).after(20))
+                    .add_run(run(&fact.label, 9.0)),
+            )
+            .add_paragraph(
+                Paragraph::new()
+                    .line_spacing(LineSpacing::new().before(0).after(0))
+                    .add_run(run(&fact.value, 12.0).bold()),
+            )
+        })
+        .collect::<Vec<_>>();
+    let title_height = ctx
+        .usable_height_twips
+        .saturating_sub(style::TABLE_TRAILING_PARAGRAPH_TWIPS)
+        .saturating_sub(ARTWORK_BLOCK_ALLOWANCE_TWIPS)
+        .saturating_sub(MARK_TWIPS + FACTS_TWIPS);
+    let mut rows = vec![row(vec![head], MARK_TWIPS), row(vec![body], title_height)];
+    if !facts.is_empty() {
+        rows.push(row(facts, FACTS_TWIPS));
+    }
+    Table::new(rows)
+        .layout(TableLayoutType::Fixed)
+        .width(ctx.usable_twips as usize, WidthType::Dxa)
+        .set_grid(columns)
+        .set_borders(TableBorders::with_empty())
+        .margins(TableCellMargins::new().margin(0, 0, 0, 0))
+}
+
 fn block_cover(
     ctx: &Ctx,
     cover: &Cover<'_>,
@@ -297,7 +492,7 @@ fn block_cover(
         .row_height(
             ctx.usable_height_twips
                 .saturating_sub(style::TABLE_TRAILING_PARAGRAPH_TWIPS)
-                .saturating_sub(if ctx.tokens.cover_background_svg.is_some() {
+                .saturating_sub(if ctx.art().is_some() {
                     ARTWORK_BLOCK_ALLOWANCE_TWIPS
                 } else {
                     0
@@ -460,97 +655,164 @@ pub fn render(mut docx: Docx, ctx: &Ctx, blocks: &[Block<'_>], assets: &[Diagram
         .iter()
         .map(|asset| (asset.slug.as_str(), asset))
         .collect();
-    let mut first_chapter = true;
 
     for (block_index, block) in blocks.iter().enumerate() {
         match block {
-            Block::Section {
-                level,
-                title,
+            Block::Page {
                 id,
-                break_before,
-            } => {
-                let paragraph = style::heading(ctx, usize::from(*level), title)
-                    .page_break_before(*break_before)
-                    .add_bookmark_start(block_index + 1000, id)
-                    .add_bookmark_end(block_index + 1000);
-                docx = docx.add_paragraph(paragraph);
-            }
-            Block::CrossReference { target, title } => {
-                let hyperlink = docx_rs::Hyperlink::new(target, docx_rs::HyperlinkType::Anchor)
-                    .add_run(
-                        Run::new()
-                            .add_text(style::wrappable(title))
-                            .fonts(ctx.sans())
-                            .size(half_points(ctx.tokens.typography.small_pt))
-                            .color(hex(&ctx.tokens.palette.accent)),
-                    );
-                docx = docx.add_paragraph(
-                    Paragraph::new()
-                        .add_hyperlink(hyperlink)
-                        .line_spacing(LineSpacing::new().after(140)),
-                );
-            }
-            Block::ExternalLink { title, url } => {
-                docx = docx.add_paragraph(external_link_paragraph(ctx, url, Some(title)));
-            }
-            Block::Metadata {
-                groups,
-                keep_together,
-            } => {
-                docx = docx.add_table(style::metadata_table(ctx, groups, *keep_together));
-            }
-            Block::Chart { slug, svg, caption } => {
-                let asset = DiagramAsset {
-                    slug: slug.clone(),
-                    svg: svg.clone(),
-                    title: String::new(),
-                    kind: crate::diagram::assets::DiagramAssetKind::Network,
-                    mermaid: String::new(),
-                    group_key: None,
-                };
-                if let Some(run) = diagram_run(ctx, &asset) {
-                    docx = docx.add_paragraph(Paragraph::new().keep_next(true).add_run(run));
-                    docx = docx.add_paragraph(style::caption(ctx, caption));
-                }
-            }
-            Block::Chapter {
+                section,
                 title,
-                break_before,
-                divider,
+                lead,
             } => {
-                docx = render_chapter(docx, ctx, title, *break_before, *divider, first_chapter);
-                first_chapter = false;
-            }
-            Block::Heading { level, title, icon } => {
-                if let Some(azure_type) = icon {
-                    docx = docx.add_table(style::icon_heading(
-                        ctx,
-                        usize::from(*level),
-                        icon_run(ctx, azure_type, usize::from(*level)),
-                        title,
-                    ));
-                } else {
-                    docx = docx.add_paragraph(style::heading(ctx, usize::from(*level), title));
+                docx = docx.add_paragraph(style::eyebrow(ctx, section));
+                docx = docx.add_paragraph(
+                    style::title(ctx, 1, title)
+                        .add_bookmark_start(block_index + 1000, id)
+                        .add_bookmark_end(block_index + 1000),
+                );
+                if !lead.is_empty() {
+                    docx = docx.add_paragraph(rich_paragraph(ctx, ParagraphStyle::Body, lead));
                 }
             }
-            Block::Paragraph { style, runs } => {
-                docx = docx.add_paragraph(rich_paragraph(ctx, *style, runs));
-            }
-            Block::BulletList { items } => {
-                for item in items {
+            Block::Opener {
+                tone,
+                title,
+                subtitle,
+            } => docx = opener(docx, ctx, *tone, title, subtitle),
+            Block::Picture {
+                id,
+                title,
+                lead,
+                note,
+                slug,
+            } => {
+                // The title and its line of text stay with the picture, so it
+                // gets what they leave of the page.
+                const ABOVE_TWIPS: u32 = 1700;
+                let room = ctx.usable_height_twips.saturating_sub(ABOVE_TWIPS);
+                let picture = slug.as_ref().and_then(|slug| {
+                    let asset = assets_by_slug.get(slug.as_ref()).or_else(|| {
+                        tracing::warn!(slug = %slug, "print document references a missing diagram");
+                        None
+                    })?;
+                    svg_run(ctx, &asset.slug, &asset.svg, &asset.title, room)
+                });
+                if picture.is_none() && slug.is_some() {
+                    continue;
+                }
+                let mut heading = style::title(ctx, 2, title);
+                if !id.is_empty() {
+                    heading = heading
+                        .add_bookmark_start(block_index + 1000, id)
+                        .add_bookmark_end(block_index + 1000);
+                }
+                if picture.is_none() {
+                    // It follows records rather than starting a page.
+                    heading =
+                        heading.line_spacing(LineSpacing::new().before(280).after(80).line(240));
+                }
+                docx = docx.add_paragraph(heading);
+                if !lead.is_empty() {
+                    docx = docx.add_paragraph(
+                        rich_paragraph(
+                            ctx,
+                            ParagraphStyle::Body,
+                            &[crate::report::document::normal(lead.as_ref())],
+                        )
+                        .keep_next(true),
+                    );
+                }
+                if !note.is_empty() {
                     docx = docx.add_paragraph(
                         rich_paragraph(
                             ctx,
                             ParagraphStyle::Muted,
-                            &[crate::report::document::normal(item.as_ref())],
+                            &[crate::report::document::normal(note.as_str())],
                         )
-                        .numbering(
-                            NumberingId::new(style::BULLET_NUMBERING_ID),
-                            IndentLevel::new(0),
-                        )
-                        .indent(Some(280), Some(SpecialIndentType::Hanging(160)), None, None)
-                        .keep_lines(true),
+                        .keep_next(true),
+                    );
+                }
+                if let Some(picture) = picture {
+                    docx = docx.add_paragraph(
+                        Paragraph::new()
+                            .line_spacing(LineSpacing::new().before(0).after(140).line(240))
+                            .add_run(picture),
+                    );
+                }
+            }
+            Block::Actions { items } => {
+                docx = docx.add_table(style::actions(ctx, items, |azure_type| {
+                    icon_run_sized(ctx, azure_type, 22.0)
+                }));
+                docx = docx.add_paragraph(style::gap());
+            }
+            Block::Check {
+                id,
+                color,
+                title,
+                lead,
+                why_title,
+                why,
+                fix_title,
+                steps,
+                source,
+            } => {
+                docx = docx
+                    .add_paragraph(
+                        style::check_title(ctx, title, color)
+                            .add_bookmark_start(block_index + 1000, id)
+                            .add_bookmark_end(block_index + 1000),
+                    )
+                    .add_paragraph(
+                        rich_paragraph(ctx, ParagraphStyle::Body, lead)
+                            .line_spacing(LineSpacing::new().before(0).after(110))
+                            .keep_next(true),
+                    )
+                    .add_table(style::advice(
+                        ctx,
+                        (why_title, why),
+                        (fix_title, steps),
+                        source.as_ref(),
+                    ))
+                    .add_paragraph(style::gap().keep_next(true));
+            }
+            Block::Contents { parts } => {
+                docx = docx.add_table(style::contents(ctx, parts));
+            }
+            Block::Record {
+                id,
+                icon,
+                name,
+                detail,
+                settings,
+                wide,
+            } => {
+                docx = docx.add_table(style::record(
+                    ctx,
+                    &style::RecordContent {
+                        bookmark: block_index + 1000,
+                        id,
+                        name,
+                        detail,
+                        settings,
+                        wide,
+                    },
+                    icon_run_sized(ctx, icon, ctx.tokens.typography.base_pt * 1.4),
+                ));
+                docx = docx.add_paragraph(style::gap());
+            }
+            Block::Gallery { items } => {
+                if let Some(table) = gallery(ctx, items) {
+                    docx = docx.add_table(table);
+                    docx = docx.add_paragraph(style::gap());
+                }
+            }
+            Block::Figure { slug, svg, alt } => {
+                if let Some(run) = svg_run(ctx, slug, svg, alt, ctx.usable_height_twips) {
+                    docx = docx.add_paragraph(
+                        Paragraph::new()
+                            .line_spacing(LineSpacing::new().before(0).after(140).line(240))
+                            .add_run(run),
                     );
                 }
             }
@@ -562,107 +824,42 @@ pub fn render(mut docx: Docx, ctx: &Ctx, blocks: &[Block<'_>], assets: &[Diagram
                 docx = docx.add_table(style::stat_table(ctx, &stats));
             }
             Block::Table {
-                style: table_kind,
+                style: _,
+                title,
+                note,
                 keep_together,
                 columns,
                 rows,
                 links,
+                marks,
+                details,
             } => {
-                let headers: Vec<String> = columns
-                    .iter()
-                    .map(|column| column.label.to_string())
-                    .collect();
-                let body: Vec<Vec<String>> = rows
-                    .iter()
-                    .map(|row| row.iter().map(ToString::to_string).collect())
-                    .collect();
-                let mono_columns: Vec<usize> = columns
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, column)| column.mono.then_some(index))
-                    .collect();
-                docx = match table_kind {
-                    TableKind::Data => docx.add_table(style::data_table(
-                        ctx,
-                        &headers,
-                        &body,
-                        &mono_columns,
-                        &columns
-                            .iter()
-                            .map(|column| column.weight)
-                            .collect::<Vec<_>>(),
+                let carded = ctx.tokens.layout.table == TableStyle::Card;
+                if !title.is_empty() && !carded {
+                    docx = docx.add_paragraph(style::sub_label(ctx, title));
+                }
+                docx = docx.add_table(style::data_table(
+                    ctx,
+                    &style::TableContent {
+                        title: if carded { title } else { "" },
+                        note: if carded { note } else { "" },
+                        columns,
+                        rows,
                         links,
-                        *keep_together,
-                    )),
-                };
-            }
-            Block::Facts { items } => {
-                for paragraph in style::fact_list(ctx, items) {
-                    docx = docx.add_paragraph(paragraph);
-                }
-            }
-            Block::ResourceIndex { items } => {
-                for paragraph in style::resource_index(ctx, items) {
-                    docx = docx.add_paragraph(paragraph);
-                }
-            }
-            Block::ResourcePlate {
-                id,
-                name,
-                icon,
-                subtitle,
-            } => {
-                docx = docx.add_paragraph(
-                    style::resource_plate(ctx, name, subtitle, icon_run(ctx, icon, 3))
-                        .add_bookmark_start(block_index + 1000, id)
-                        .add_bookmark_end(block_index + 1000),
-                );
-            }
-            Block::SubLabel { title } => {
-                docx = docx.add_paragraph(style::sub_label(ctx, title));
-            }
-            Block::Callout {
-                severity,
-                title,
-                detail,
-            } => {
-                docx = docx.add_paragraph(style::callout(ctx, severity, title, detail.as_deref()));
-            }
-            Block::RasterImage { png, caption, .. } => {
-                let Ok(decoded) = image::load_from_memory(png) else {
-                    tracing::warn!("skipping corrupt website image");
-                    continue;
-                };
-                let target_width = twips_to_emu(ctx.usable_twips);
-                let target_height = (f64::from(target_width) * f64::from(decoded.height())
-                    / f64::from(decoded.width()))
-                .round() as u32;
-                docx = docx.add_paragraph(
-                    Paragraph::new()
-                        .align(AlignmentType::Center)
-                        .keep_next(true)
-                        .add_run(
-                            Run::new().add_image(Pic::new(png).size(target_width, target_height)),
-                        ),
-                );
-                docx = docx.add_paragraph(style::caption(ctx, caption).align(AlignmentType::Left));
-            }
-            Block::Diagram { slug, caption } => {
-                let Some(asset) = assets_by_slug.get(slug.as_ref()) else {
-                    tracing::warn!(slug = %slug, "print document references a missing diagram");
-                    continue;
-                };
-                if let Some(run) = diagram_run(ctx, asset) {
-                    docx = docx.add_paragraph(
-                        Paragraph::new()
-                            .align(AlignmentType::Center)
-                            .keep_next(caption.is_some())
-                            .line_spacing(LineSpacing::new().after(100))
-                            .add_run(run),
-                    );
-                    if let Some(caption) = caption {
-                        docx = docx.add_paragraph(style::caption(ctx, caption));
-                    }
+                        marks,
+                        details,
+                        keep_together: *keep_together,
+                    },
+                    |azure_type| {
+                        icon_run_sized(ctx, azure_type, ctx.tokens.typography.table_pt * 1.2)
+                    },
+                ));
+                if !note.is_empty() && !carded {
+                    docx = docx.add_paragraph(rich_paragraph(
+                        ctx,
+                        ParagraphStyle::Muted,
+                        &[crate::report::document::normal(note.as_ref())],
+                    ));
                 }
             }
             Block::EmptyState { text } => {
@@ -671,77 +868,83 @@ pub fn render(mut docx: Docx, ctx: &Ctx, blocks: &[Block<'_>], assets: &[Diagram
         }
         // Word merges adjacent tables unless a paragraph separates them.
         // Keep each website's evidence visibly distinct, as it is in the PDF.
-        if matches!(block, Block::Table { .. } | Block::Metadata { .. })
-            && blocks
-                .get(block_index + 1)
-                .is_some_and(|next| matches!(next, Block::Table { .. } | Block::Metadata { .. }))
+        // A card needs that space after it whatever comes next.
+        let is_table = |block: &Block<'_>| matches!(block, Block::Table { .. });
+        if is_table(block)
+            && blocks.get(block_index + 1).is_some_and(|next| {
+                is_table(next)
+                    || (ctx.tokens.layout.table == TableStyle::Card
+                        && !matches!(next, Block::Page { .. } | Block::Opener { .. }))
+            })
         {
-            docx = docx.add_paragraph(
-                Paragraph::new().line_spacing(
-                    LineSpacing::new()
-                        .before(0)
-                        .after(140)
-                        .line_rule(LineSpacingType::Exact)
-                        .line(1),
-                ),
-            );
+            docx = docx.add_paragraph(style::gap());
         }
     }
     docx
 }
 
-fn external_link_paragraph(ctx: &Ctx, url: &str, title: Option<&str>) -> Paragraph {
-    let size = ctx.tokens.typography.small_pt;
-    let mut paragraph = Paragraph::new().keep_lines(true).line_spacing(
-        LineSpacing::new()
-            .before(100)
-            .after(140)
-            .line_rule(LineSpacingType::AtLeast)
-            .line((size * ctx.tokens.typography.line_height * 20.0).round() as i32),
-    );
-    if let Some(title) = title {
-        paragraph = paragraph.add_run(
-            Run::new()
-                .add_text(title)
-                .add_tab()
-                .bold()
-                .fonts(ctx.sans())
-                .size(half_points(size))
-                .color(hex(&ctx.tokens.palette.muted)),
-        );
+/// Photographs two to a row, each over its caption.
+fn gallery(ctx: &Ctx, items: &[GalleryItem<'_>]) -> Option<Table> {
+    const GUTTER: u32 = 200;
+    let half = ctx.usable_twips / 2;
+    let widths = [half, ctx.usable_twips - half];
+    let cells: Vec<TableCell> = items
+        .iter()
+        .filter_map(|item| {
+            let decoded = image::load_from_memory(item.png)
+                .map_err(|error| tracing::warn!(%error, "skipping corrupt website image"))
+                .ok()?;
+            let width = twips_to_emu(half - GUTTER);
+            let height = (f64::from(width) * f64::from(decoded.height())
+                / f64::from(decoded.width()))
+            .round() as u32;
+            let small = |text: &str, color: &str| {
+                Run::new()
+                    .add_text(style::wrappable(text))
+                    .size(half_points(8.0))
+                    .color(hex(color))
+                    .fonts(ctx.sans())
+            };
+            let palette = &ctx.tokens.palette;
+            Some(
+                TableCell::new()
+                    .width(half as usize, WidthType::Dxa)
+                    .add_paragraph(
+                        Paragraph::new()
+                            .keep_next(true)
+                            .add_run(Run::new().add_image(Pic::new(item.png).size(width, height))),
+                    )
+                    .add_paragraph(
+                        Paragraph::new()
+                            .line_spacing(LineSpacing::new().before(40).after(160))
+                            .add_run(small(&item.caption, &palette.ink).bold())
+                            .add_run(small("", &palette.ink).add_break(BreakType::TextWrapping))
+                            .add_run(small(&item.detail, &palette.muted)),
+                    ),
+            )
+        })
+        .collect();
+    if cells.is_empty() {
+        return None;
     }
-    paragraph
-        .add_tab(
-            docx_rs::Tab::new()
-                .val(docx_rs::TabValueType::Left)
-                .pos(1520),
-        )
-        .indent(
-            Some(1520),
-            Some(SpecialIndentType::Hanging(1520)),
-            None,
-            None,
-        )
-        .add_hyperlink(style::external_link(ctx, url, url, size))
-}
-
-fn render_chapter(
-    mut docx: Docx,
-    ctx: &Ctx,
-    title: &str,
-    break_before: bool,
-    divider: bool,
-    first: bool,
-) -> Docx {
-    if ctx.tokens.layout.divider_pages && divider {
-        if !first {
-            docx = docx.add_paragraph(page_break());
-        }
-        docx.add_table(style::divider(ctx, title))
-    } else {
-        let heading = style::heading(ctx, 1, title).page_break_before(break_before);
-        docx.add_paragraph(heading)
+    let mut rows = Vec::new();
+    let mut cells = cells.into_iter();
+    while let Some(first) = cells.next() {
+        let second = cells.next().unwrap_or_else(|| {
+            TableCell::new()
+                .width(widths[1] as usize, WidthType::Dxa)
+                .add_paragraph(Paragraph::new())
+        });
+        rows.push(TableRow::new(vec![first, second]).cant_split());
     }
+    Some(
+        Table::new(rows)
+            .layout(TableLayoutType::Fixed)
+            .width(ctx.usable_twips as usize, WidthType::Dxa)
+            .set_grid(widths.iter().map(|width| *width as usize).collect())
+            .set_borders(TableBorders::with_empty())
+            .margins(TableCellMargins::new().margin(0, 0, 0, 0)),
+    )
 }
 
 fn rich_paragraph(ctx: &Ctx, paragraph_style: ParagraphStyle, runs: &[TextRun<'_>]) -> Paragraph {
@@ -776,6 +979,7 @@ fn rich_paragraph(ctx: &Ctx, paragraph_style: ParagraphStyle, runs: &[TextRun<'_
             }));
         run = match text_run.style {
             TextStyle::Normal => run.fonts(ctx.sans()),
+            TextStyle::Strong => run.bold().fonts(ctx.sans()),
             TextStyle::Mono => run.fonts(ctx.mono()),
         };
         paragraph = paragraph.add_run(run);
@@ -825,7 +1029,7 @@ fn product_mark_picture(ctx: &Ctx, cover: &Cover<'_>, on_dark: bool) -> Option<R
     // opaque matte matching the cell; the light covers can retain transparency.
     // Over cover artwork the cell is unfilled, and a flat matte would show as
     // a box on the artwork, so the mark keeps its transparency there.
-    let dark_svg = (on_dark && ctx.tokens.cover_background_svg.is_none())
+    let dark_svg = (on_dark && ctx.art().is_none())
         .then(|| svg_on_background(svg, &hex(&ctx.tokens.palette.band)));
     let png = if let Some(dark_svg) = dark_svg {
         crate::diagram::png::from_svg(&dark_svg?, 0.25)
@@ -850,32 +1054,32 @@ fn svg_on_background(svg: &str, fill: &str) -> Option<String> {
     ))
 }
 
-fn icon_run(ctx: &Ctx, azure_type: &str, level: usize) -> Option<Run> {
+/// An Azure icon on whatever it stands on, `points` high.
+fn icon_run_sized(_ctx: &Ctx, azure_type: &str, points: f32) -> Option<Run> {
     let svg = String::from_utf8(crate::diagram::icons::svg_bytes(azure_type)).ok()?;
-    let png = crate::diagram::png::from_svg(&svg, crate::diagram::png::DEFAULT_SCALE).ok()?;
+    let png =
+        crate::diagram::png::from_svg_transparent(&svg, crate::diagram::png::DEFAULT_SCALE).ok()?;
     image::load_from_memory(&png).ok()?;
-    let heading_size = match level {
-        1 => ctx.tokens.typography.h1_pt,
-        2 => ctx.tokens.typography.h2_pt,
-        _ => ctx.tokens.typography.h3_pt,
-    };
-    let side = pt_to_emu(heading_size * style::ICON_SCALE);
+    let side = pt_to_emu(points);
     Some(Run::new().add_image(Pic::new(&png).size(side, side)))
 }
 
-fn diagram_run(ctx: &Ctx, asset: &DiagramAsset) -> Option<Run> {
-    let png = crate::diagram::png::from_svg(&asset.svg, crate::diagram::png::DEFAULT_SCALE)
-        .map_err(
-            |error| tracing::warn!(slug = %asset.slug, %error, "skipping unrenderable diagram"),
-        )
+/// A drawing as wide as the text column, or narrower when it would otherwise
+/// be taller than `room`.
+fn svg_run(ctx: &Ctx, slug: &str, svg: &str, _alt: &str, room: u32) -> Option<Run> {
+    let png = crate::diagram::png::from_svg(svg, crate::diagram::png::DEFAULT_SCALE)
+        .map_err(|error| tracing::warn!(%slug, %error, "skipping unrenderable drawing"))
         .ok()?;
     let decoded = image::load_from_memory(&png).ok()?;
     let (width, height) = image::GenericImageView::dimensions(&decoded);
     if width == 0 || height == 0 {
         return None;
     }
-    let target_width = twips_to_emu(ctx.usable_twips);
-    let target_height =
-        (f64::from(target_width) * f64::from(height) / f64::from(width)).round() as u32;
-    Some(Run::new().add_image(Pic::new(&png).size(target_width, target_height)))
+    let (width, height) = (f64::from(width), f64::from(height));
+    let scale = (f64::from(twips_to_emu(ctx.usable_twips)) / width)
+        .min(f64::from(twips_to_emu(room)) / height);
+    Some(Run::new().add_image(Pic::new(&png).size(
+        (width * scale).round() as u32,
+        (height * scale).round() as u32,
+    )))
 }

@@ -32,7 +32,7 @@ fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Explorer>) {
         let labels = Arc::new(Labels::builtin().unwrap());
         let estate = Estate::load(Source::default(), &labels).unwrap();
         crate::init(cx, labels);
-        let (window, frame) = gpui_kit::open_window(
+        gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                     Default::default(),
@@ -41,18 +41,16 @@ fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Explorer>) {
                 ..Default::default()
             },
             cx,
-            |window, cx| {
+            move |window, cx| {
                 Appearance::Light.apply(window, cx);
                 let search = cx.new(|cx| InputState::new(window, cx));
                 let explorer = cx.new(|cx| Explorer::new(estate, search, window, cx));
                 cx.new(|_| EstateFrame(explorer))
             },
         )
-        .unwrap();
-        (window, frame.read(cx).0.clone())
     });
-    cx.run_until_parked();
-    window
+    let (window, frame) = crate::shell::tests::opened(cx, window);
+    (window, cx.update(|cx| frame.read(cx).0.clone()))
 }
 
 #[gpui_kit::test]
