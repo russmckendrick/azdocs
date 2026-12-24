@@ -35,12 +35,12 @@ python3 docs/reference/tools/build_design_sheet.py --check
   sidebar is a neutral fill. Neither is ever a coloured bar.
 - **One filled button on each surface.** The rest are quiet pills or links.
 - **Nothing below 11px**, and no numbering on figures or headings. A picture of a page,
-  such as a cover in Publish, is a picture: its text is as small as the page is.
+  such as a cover in Reports & IaC, is a picture: its text is as small as the page is.
 - **Dark is tuned, not inverted.** Read a token; never write a colour in Rust.
 
 ## Frame
 
-The sidebar holds five places, Overview, Estate, Review, Publish and Snapshots, then
+The sidebar holds five places, Overview, Estate, Review, Reports & IaC and Snapshots, then
 Settings, with the tenant at the foot. It is 212px wide and folds to icons, at 64px,
 or 99px on macOS so that the window controls still fit with an even margin.
 
@@ -51,6 +51,11 @@ sidebar row, a toolbar button or a second menu.
 
 The smallest window is 960 × 590. The four Snapshots views, a long tenant name and
 the collection warning must all fit there.
+
+There is no largest window. A page fills whatever it is given, and spends the room on
+its content: more rows in each list on the Overview, larger covers and pictures, taller
+charts. Do not put a maximum width on a page. Only text to be read in lines, and a form,
+keep one.
 
 ### What is behind the sidebar
 
@@ -138,7 +143,7 @@ Size and weight carry the hierarchy first, then the two text levels.
 - **Lines** are half a point wide. A line between rows starts where their text starts.
 - **Depth**: a card has a hairline edge and a very soft shadow in light, and no shadow
   in dark. Only floating panels and menus have a stronger one, and the covers in
-  Publish, which are sheets of paper on the canvas.
+  Reports & IaC and website pictures, which are sheets on the canvas.
 - **Motion** takes 120 to 180ms with `cubic-bezier(.2,.8,.2,1)`, and the reduced-motion
   setting removes it.
 
@@ -151,11 +156,27 @@ Size and weight carry the hierarchy first, then the two text levels.
   brings them back. Every bar and cell is a filter, and its number is what a click
   gives. A chart leaves out its own filter, so the other choices stay in view. Text
   starts under the heading, and the numbers of a column share one right edge.
-- **Publish** shows what you will get before what you can set. The left side is pictures
+- **Reports & IaC** shows what you will get before what you can set. The left side is pictures
   of the real thing, a cover or the first lines of the code, large enough to choose by
   looking. The chosen one has a ring in `--az-primary` and its name under it. The right
   side is one column of options that ends with where to save and the one filled button.
   The covers are drawn by the library that writes the files, so do not draw another.
+- **The timeline** is how a snapshot is chosen, so each stop is a button as tall as the
+  drawing. Stops stand apart by the time between them. It has one line, for resources, and
+  one stack of bars, for findings by severity. The drawing has half the page and never
+  more: a taller one says nothing new. The other half is the open snapshot, a card for
+  each kind of change with its count, its name and as many names as fit. A new finding is
+  red and a resolved one green. The list of queries has a view of its own.
+  Bars take half of the room between two stops, so they widen with the window. The text,
+  figures and icons of both halves grow with it too, more slowly, from the sizes under
+  [Type](#type) up to 1.8 times those. They never get smaller. A single
+  snapshot has no line to draw and nothing to compare: it stands at a quarter of the width
+  beside a dashed place for the next, over cards of what it holds.
+- **What was collected** has one small mark for each query, so a gap is seen before
+  anything is opened. Failures come first, already open.
+- **The gallery** shows websites as pictures under the same ring as the covers, with the
+  facts and actions of the chosen one in the column on the right. It uses the largest
+  tiles that still show every website at once.
 - **Lists** have inset, rounded rows on the sheet. The Azure icon is 20px, with the
   name and a second line beside it. On a selected row every colour turns white.
 - **Inspectors** have the icon, name and type centred at the top, then grouped panels
@@ -169,7 +190,8 @@ Size and weight carry the hierarchy first, then the two text levels.
 - **Stored values**, such as JSON and ARM ids, are monospace on a quiet track.
 - **Tooltips** name icon buttons and cut-off text. Nothing essential is only there.
 - **Collection** shows what is really happening: the stage, queries done, rows and
-  failures.
+  failures. The page is laid out the same before, during and after, so that what will be
+  read fills in where it was announced.
 - **Empty and error states** say what happened and whether the data is still usable.
   They have no illustrations.
 

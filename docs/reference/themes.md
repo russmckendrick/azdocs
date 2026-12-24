@@ -13,7 +13,7 @@ theme = "azure"
 
 `azure` is the default when `theme` is omitted, and the one theme that ships with
 azdocs. Add another when an organisation needs its own document system. The desktop's
-Publish page draws the real covers in the theme, and shows a **Style** picker once
+Reports & IaC page draws the real covers in the theme, and shows a **Style** picker once
 there is more than one.
 
 Built-in themes live in `data/themes/` and are embedded in the binary. Drop

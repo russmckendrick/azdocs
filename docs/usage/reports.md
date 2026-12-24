@@ -20,7 +20,7 @@ Chromium, no Pandoc, no Office). Everything lands under `./output/` by default:
 | `csv` | `output/inventory.csv`, `output/findings.csv`, `output/queries/<category>/<query>.csv`, `output/governance-*.csv`, `output/posture/<dataset>.csv` | Flat exports: every recorded query row, the governance analysis and each operational evidence table, uncapped |
 
 The desktop app shows each of these as its real cover under
-[Publish](desktop.md).
+[Reports & IaC](desktop.md).
 
 Use `--tenant <reference-or-tenant-id>` to select the estate. Explicit snapshot
 IDs remain usable offline without credentials; a supplied tenant selection
@@ -42,7 +42,7 @@ comparisons and group studies are drawn from what is in scope.
 - `--severity <level>` keeps findings at that severity or higher; a
   `--severity high` PDF is a findings-led brief. Resources are untouched.
 
-The desktop's **Publish** page offers the same three controls.
+The desktop's **Reports & IaC** page offers the same three controls.
 
 ## Changes since the previous snapshot
 
@@ -142,7 +142,7 @@ for each report.
 `[branding]` supplies the company name, title, brand colour, logo and footer. Themes
 are TOML data, so an organisation can add its own document system, including A4 and
 widescreen cover artwork. Select a theme with `[branding] theme`, for one run with
-`--theme <name>`, or on the desktop's Publish page, which shows a **Style** picker
+`--theme <name>`, or on the desktop's Reports & IaC page, which shows a **Style** picker
 once there is more than one. See [reference/themes.md](../reference/themes.md).
 
 ## The docs tree

@@ -912,6 +912,15 @@ pub(crate) fn card_button(id: impl Into<ElementId>, cx: &App) -> Button {
         .h_auto()
 }
 
+/// Blue text with an arrow: the way to another view.
+pub(crate) fn link(id: &'static str, cx: &App) -> Button {
+    Button::new(id)
+        .ghost()
+        .small()
+        .text_color(palette(cx).accent)
+        .icon(Icon::new(IconName::ArrowUpRight))
+}
+
 /// The head of an inspector: what it describes, centred over its panels.
 pub(crate) fn masthead(icon: impl IntoElement, title: &str, kind: &str, cx: &App) -> Div {
     v_flex()

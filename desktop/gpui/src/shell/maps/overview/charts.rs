@@ -18,7 +18,7 @@ fn share_label(n: usize, total: usize) -> String {
 
 impl Maps {
     /// The ring and what its colours count.
-    pub(super) fn severity(&self, b: &Summary, cx: &App) -> Div {
+    pub(super) fn severity(&self, b: &Summary, size: f32, cx: &App) -> Div {
         let w = words(cx);
         let total = self.estate.findings.len();
         let mut slices = Vec::new();
@@ -61,13 +61,13 @@ impl Maps {
             slices,
             total.to_string(),
             &w.desktop.nav.findings,
-            10.5,
+            size,
             cx,
         );
         h_flex().flex_none().gap_4().child(ring).child(legend)
     }
 
-    pub(super) fn composition(&self, base: Div, summary: &Summary, cx: &App) -> Div {
+    pub(super) fn composition(&self, base: Div, summary: &Summary, most: usize, cx: &App) -> Div {
         let p = palette(cx);
         let w = words(cx);
         let owner = self.owner.clone();
@@ -92,7 +92,7 @@ impl Maps {
         let Some(&(_, peak)) = summary.types.first() else {
             return types.child(quiet(w.desktop.overview.dashboard.empty.clone(), p));
         };
-        for &(ix, n) in &summary.types {
+        for &(ix, n) in summary.types.iter().take(most) {
             let r = &self.estate.rows[ix];
             let name = r.kind.clone();
             let owner = self.owner.clone();

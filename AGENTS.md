@@ -130,7 +130,7 @@ anywhere on a theme's name.** User overrides live in
   as page background (every cover strategy); DOCX rasterises it into a page-anchored picture in
   the cover's first body paragraph (never a header — Word greys headers out on
   screen) and `docx/mod.rs` flips that anchor to `behindDoc`.
-- `report/preview.rs` draws the covers the desktop's Publish page shows. It uses the
+- `report/preview.rs` draws the covers the desktop's Reports & IaC page shows. It uses the
   export's own words, artwork and figures, but repeats the placing: change a cover, change
   it there too.
 - Figure colours are theme data as well: `bar`/`bar_track`, `[palette.series]`
@@ -172,6 +172,9 @@ writes it to a file. Full guide: [docs/reference/sample-estate.md](docs/referenc
   `prefix`. Names follow the Cloud Adoption Framework; a test checks them.
 - A query using KQL the offline reader lacks fails `tests/sample_kql_test.rs`. Extend
   the reader to match Azure; do not simplify the query for it.
+- `data/sample/websites/` holds Contoso's website pictures and what they are made from:
+  `content.toml` (every page's words) and `page.html` (the look). Edit those, then run
+  `cli/tests/sample_websites.rs` (`#[ignore]`d) to photograph them again.
 - In the app `Estate::path` is `None` for the sample. Never let it photograph
   websites: the addresses are made up and may belong to someone.
 

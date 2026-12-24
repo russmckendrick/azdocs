@@ -39,6 +39,7 @@ flowchart TD
 | Maps | Pure-function tests over a synthetic 1,000-resource estate: drawn + folded + aggregated always equals total, deterministic output, fan-out folding, scope filters counted | `src/topology/mod.rs` |
 | Desktop window | GPUI's test platform: opens the workspaces, clicks, types and checks what is shown and laid out | `desktop/gpui/src/shell/tests.rs`, `desktop/gpui/src/explorer/tests.rs` |
 | The sample estate | Contoso rendered, then read back: names, references, addresses and history | `tests/sample_estate_test.rs`, `tests/sample_kql_test.rs`, `cli/tests/sample_command.rs` |
+| The sample's websites | Contoso's pages built from their content file, served locally and photographed again; needs a graphical session | `cli/tests/sample_websites.rs` (ignored by default) |
 | The program | The real executable: config output, and the MCP server spoken to in JSON-RPC | `cli/tests/config.rs`, `cli/tests/mcp.rs` |
 | Website capture | The real executable photographing a local site; needs a graphical session | `cli/tests/capture.rs` (ignored by default) |
 | Updates | Release answers, downloads and checksums against a local server, and replacing an unsigned app. Two ignored tests ask GitHub, and install a copy of a signed app named by `AZDOCS_SIGNED_APP` | `src/update.rs` |

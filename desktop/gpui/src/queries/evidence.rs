@@ -316,8 +316,7 @@ impl Render for Evidence {
             }
         } else {
             root = root
-                .max_w(px(960.))
-                .mx_auto()
+                .w_full()
                 .px_4()
                 .py_4()
                 .child(caption(&w.inventory.summaries, cx).px_3());

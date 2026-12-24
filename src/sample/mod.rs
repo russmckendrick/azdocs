@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use chrono::{DateTime, NaiveDate, NaiveTime, SecondsFormat, TimeDelta, Utc};
+use include_dir::{Dir, include_dir};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
@@ -21,7 +22,7 @@ use crate::collect::{self, ingest, websites};
 use crate::config::AuditConfig;
 use crate::error::SampleError;
 use crate::model::diff::flatten;
-use crate::model::websites::WebsiteEvidence;
+use crate::model::websites::{CapturedWebsite, EndpointStatus, WebsiteEndpoint, WebsiteEvidence};
 use crate::model::{QueryRun, Snapshot, SnapshotStatus, normalize_arm_id};
 use crate::querypack::{QueryKind, QueryPack};
 use crate::store::Store;
@@ -31,6 +32,10 @@ use kql::{Row, Tables};
 
 const CONTOSO: &str = include_str!("../../data/sample/contoso.toml");
 const SERVICES: &str = include_str!("../../data/sample/services.toml");
+
+/// A picture of each of Contoso's websites, named after its host. They are of
+/// pages served from a developer's machine: nobody ever visits the addresses.
+static PICTURES: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/data/sample/websites/pictures");
 
 /// Half past seven: collections run before anyone is at work.
 const TAKEN_AT: NaiveTime = match NaiveTime::from_hms_opt(7, 30, 0) {
@@ -452,8 +457,41 @@ impl Sample {
         let evidence = website_evidence(tables, taken);
         let endpoints = websites::discover(&store.resources(&snapshot.id)?, &evidence);
         store.save_website_inventory(&snapshot.id, &endpoints, &evidence)?;
+        for (url, capture) in pictures(&endpoints, taken) {
+            store.save_website_capture(&snapshot.id, &url, &capture)?;
+        }
         Ok(snapshot.id)
     }
+}
+
+/// What the app would have photographed after collecting: one picture for each
+/// address, a few seconds apart. A host azdocs has no picture of has none.
+fn pictures(
+    endpoints: &[WebsiteEndpoint],
+    taken: DateTime<Utc>,
+) -> BTreeMap<String, CapturedWebsite> {
+    let mut captures = BTreeMap::new();
+    let ready = endpoints
+        .iter()
+        .filter(|endpoint| endpoint.status == EndpointStatus::Ready);
+    for endpoint in ready {
+        let (Some(host), Some(url)) = (&endpoint.hostname, &endpoint.url) else {
+            continue;
+        };
+        let Some(picture) = PICTURES.get_file(format!("{host}.png")) else {
+            continue;
+        };
+        let after = TimeDelta::seconds(90 + 4 * captures.len() as i64);
+        captures
+            .entry(url.clone())
+            .or_insert_with(|| CapturedWebsite {
+                final_url: url.clone(),
+                captured_at: (taken + after).to_rfc3339(),
+                renderer: "WebKit".to_owned(),
+                png: picture.contents().to_vec(),
+            });
+    }
+    captures
 }
 
 /// What a collection asks Front Door for besides Resource Graph: one answer

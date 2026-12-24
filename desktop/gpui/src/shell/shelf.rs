@@ -1,4 +1,4 @@
-//! What the two Publish views share: a picture to pick an export by, and the
+//! What the two Reports & IaC views share: a picture to pick an export by, and the
 //! column of choices beside the pictures.
 use super::*;
 use gpui_kit::component::button::ButtonCustomVariant;
@@ -40,7 +40,7 @@ pub(super) fn framed(picture: impl IntoElement, corner: f32, active: bool, cx: &
 /// The press of a whole picture. It lies over the picture and not around it: a
 /// button clips what it holds, and that would cut the shadow off.
 pub(super) fn press(
-    id: &'static str,
+    id: impl Into<ElementId>,
     corner: f32,
     active: bool,
     label: String,

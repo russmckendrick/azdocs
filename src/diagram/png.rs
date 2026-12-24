@@ -40,6 +40,21 @@ pub fn from_svg_transparent(svg: &str, scale: f32) -> Result<Vec<u8>, DiagramErr
     render(svg, scale, false)
 }
 
+/// A picture made smaller, for a list that shows many at once. `None` when the
+/// bytes are not a picture; one that is already narrow enough comes back as it is.
+pub fn thumbnail(png: &[u8], width: u32) -> Option<Vec<u8>> {
+    let picture = image::load_from_memory(png).ok()?;
+    if picture.width() <= width {
+        return Some(png.to_vec());
+    }
+    let mut small = std::io::Cursor::new(Vec::new());
+    picture
+        .thumbnail(width, u32::MAX)
+        .write_to(&mut small, image::ImageFormat::Png)
+        .ok()?;
+    Some(small.into_inner())
+}
+
 fn render(svg: &str, scale: f32, paper_background: bool) -> Result<Vec<u8>, DiagramError> {
     render_with(svg, scale, paper_background, fontdb())
 }
@@ -75,6 +90,20 @@ fn render_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thumbnail_keeps_the_shape_and_never_grows_a_picture() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"/>"##;
+        let png = from_svg(svg, 1.0).unwrap();
+        let size = |png: &[u8]| {
+            let image = image::load_from_memory(png).unwrap();
+            (image.width(), image.height())
+        };
+
+        assert_eq!(size(&thumbnail(&png, 160).unwrap()), (160, 100));
+        assert_eq!(thumbnail(&png, 640).unwrap(), png);
+        assert!(thumbnail(b"not a picture", 160).is_none());
+    }
 
     #[test]
     fn from_svg_renders_text_svg_into_nonempty_png() {

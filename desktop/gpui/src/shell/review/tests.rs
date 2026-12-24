@@ -150,7 +150,7 @@ fn unit_changes_distinguish_a_removed_tag_from_a_false_setting(cx: &mut TestAppC
         win.click(("change", i), cx);
         assert!(win.find("evidence-tab").visible());
         go(&shell, Route::Timeline, win, cx);
-        assert!(win.find("query-health").visible());
+        assert!(win.find(("snapshot-row", 0usize)).visible());
         go(&shell, Route::Changes, win, cx);
         assert_eq!(r.read(cx).selected, Some(i));
         assert!(win.find(("change", i)).visible());
@@ -282,15 +282,13 @@ fn unit_dashboard_severity_filters_keep_other_counts_in_scope(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-fn unit_query_health_opens_expanded_from_dashboard(cx: &mut TestAppContext) {
+fn unit_query_health_opens_from_the_dashboard(cx: &mut TestAppContext) {
     let (window, shell) = open(cx, 960.);
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
         win.click("dashboard-health", cx);
-        let review = shell.read(cx).workspace.as_ref().unwrap().reviews[3].read(cx);
-        assert_eq!(shell.read(cx).route, Route::Timeline);
-        assert!(review.health);
-        assert!(win.find("query-health").visible());
+        assert_eq!(shell.read(cx).route, Route::Collected);
+        assert!(win.find(("query-category", 0usize)).visible());
     })
     .unwrap();
 }

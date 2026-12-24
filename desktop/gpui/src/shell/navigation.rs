@@ -286,7 +286,8 @@ impl Shell {
                 .rounded(px(10.))
                 .px_2()
                 .accessibility_label(format!("{} · {}", g.snapshot_menu, snap.date))
-                .tooltip(format!("{} · {status}", g.snapshot_menu))
+                // The toolbar shortens the date when there are many views.
+                .tooltip(format!("{} · {status}", snap.date))
                 .child(
                     v_flex()
                         .min_w_0()
@@ -302,18 +303,24 @@ impl Shell {
                         )
                         .child(
                             h_flex()
+                                .max_w_full()
+                                .min_w_0()
                                 .gap_1()
                                 .text_xs()
                                 .text_color(p.secondary)
                                 .child(
-                                    dot(if complete { p.success } else { p.warning }).size(px(6.)),
+                                    dot(if complete { p.success } else { p.warning })
+                                        .flex_none()
+                                        .size(px(6.)),
                                 )
-                                .child(div().truncate().child(if self.loading.is_some() {
-                                    w.desktop.shell.loading_title.clone()
-                                } else {
-                                    snap.date.clone()
-                                }))
-                                .child(Icon::new(IconName::ChevronDown).size(px(10.))),
+                                .child(div().min_w_0().truncate().child(
+                                    if self.loading.is_some() {
+                                        w.desktop.shell.loading_title.clone()
+                                    } else {
+                                        snap.date.clone()
+                                    },
+                                ))
+                                .child(Icon::new(IconName::ChevronDown).flex_none().size(px(10.))),
                         ),
                 ),
             menu,

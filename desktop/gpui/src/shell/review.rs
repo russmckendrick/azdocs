@@ -100,7 +100,6 @@ pub(super) struct Review {
     groups: Vec<(String, Vec<usize>)>,
     requested: Option<usize>,
     applied: SharedString,
-    health: bool,
     drill: Drill,
     facts: Vec<Facts>,
     charts: Charts,
@@ -343,7 +342,6 @@ impl Review {
             totals: Default::default(),
             badge_counts: Default::default(),
             focus: cx.focus_handle().tab_stop(true),
-            health: false,
             drill: Drill::default(),
             facts: vec![],
             charts: Charts::new(route),
@@ -383,7 +381,7 @@ impl Review {
             .collect()
     }
     pub(super) fn activate(&mut self, cx: &mut Context<Self>) {
-        if self.base.is_some() || self.pending.is_some() || self.route == Route::Timeline {
+        if self.base.is_some() || self.pending.is_some() {
             return;
         }
         if self.route == Route::Changes {
@@ -456,13 +454,10 @@ impl Review {
         }));
         cx.notify();
     }
-    pub(super) fn show_health(&mut self, cx: &mut Context<Self>) {
-        self.health = true;
-        cx.notify();
-    }
     pub(super) fn show_changes(
         &mut self,
         base: &str,
+        category: Option<String>,
         filter: Option<String>,
         win: &mut Window,
         cx: &mut Context<Self>,
@@ -471,6 +466,10 @@ impl Review {
             self.fetch(base.to_owned(), cx);
         }
         self.show_badge(None, filter, win, cx);
+        if category.is_some() {
+            self.category = category;
+            self.apply(cx);
+        }
     }
 
     pub(super) fn show_badge(
@@ -1251,9 +1250,6 @@ impl Render for Review {
         let d = &w.desktop;
         let c = &w.common.columns;
         let mut page = v_flex().flex_1().min_w_0().min_h_0().bg(p.sheet);
-        if self.route == Route::Timeline {
-            return page.child(self.history(cx));
-        }
         let changes = self.route == Route::Changes;
         let gov = self.route == Route::Governance;
         if changes {
@@ -1366,7 +1362,6 @@ impl Render for Review {
 
 pub(super) struct ReviewState {
     base: Option<String>,
-    health: bool,
     drill: Drill,
     query: SharedString,
     subscription: Option<usize>,
@@ -1382,7 +1377,6 @@ impl Review {
     pub(super) fn review_state(&self, cx: &App) -> ReviewState {
         ReviewState {
             base: self.base.clone(),
-            health: self.health,
             drill: self.drill.clone(),
             query: self.input.read(cx).value(),
             subscription: self.subscription,
@@ -1407,7 +1401,6 @@ impl Review {
         self.apply_state(state, cx);
     }
     fn apply_state(&mut self, state: ReviewState, cx: &mut Context<Self>) {
-        self.health = state.health;
         self.subscription = state.subscription;
         self.filter = state.filter;
         self.category = state.category;

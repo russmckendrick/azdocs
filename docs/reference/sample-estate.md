@@ -12,6 +12,7 @@ It is described in two data files. No Rust changes are needed to edit them.
 |---|---|
 | [`data/sample/contoso.toml`](../../data/sample/contoso.toml) | What the company has, where, and how that changed |
 | [`data/sample/services.toml`](../../data/sample/services.toml) | What Azure returns for each service unless the estate says otherwise |
+| [`data/sample/websites/content.toml`](../../data/sample/websites/content.toml) | What each of its websites says |
 
 ```mermaid
 flowchart LR
@@ -107,6 +108,28 @@ error, so a rename cannot quietly undo part of the story.
 
 `[[records]]` holds rows of Resource Graph's other tables: policy, Defender,
 role assignments, Advisor, backup and service health.
+
+## Websites
+
+Each web address in the estate has a page: the public site, the shop in three
+currencies, its staging slots, and the development and test sites. The words are in
+`content.toml`, one `[[pages]]` entry for each address. `page.html`, beside it, draws
+them in the desktop app's own colours, which it reads from `tokens.css`.
+
+The sample carries a picture of each in `data/sample/websites/pictures/`. After changing
+the words or the look, photograph them again on a Mac, or on Windows or Linux with a
+desktop session:
+
+```sh
+cargo test -p azdocs-cli --features app --test sample_websites -- --ignored
+```
+
+It builds the pages, serves them from this machine and photographs them with
+`azdocs capture-host`, as the app does for a real estate. No page is ever published, and
+nothing asks the real addresses, which may belong to someone.
+
+A new web address in `contoso.toml` needs a page too. The tests fail until it has a
+picture.
 
 ## Names
 

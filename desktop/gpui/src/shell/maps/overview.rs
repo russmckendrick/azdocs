@@ -21,7 +21,12 @@ impl Shell {
     }
 
     /// The findings by check, or those of one.
-    fn open_check(&mut self, check: Option<&str>, win: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::shell) fn open_check(
+        &mut self,
+        check: Option<&str>,
+        win: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.show(Route::Findings, win, cx);
         if let Some(ws) = &self.workspace {
             ws.reviews[0].update(cx, |r, cx| r.show_check(check, win, cx));
@@ -97,7 +102,7 @@ impl Maps {
 }
 
 pub(in crate::shell::maps) use model::State;
-use model::{Comparison, Summary, resource};
+use model::{Comparison, Fit, Summary, resource};
 
 impl Maps {
     pub(in crate::shell::maps) fn prepare_overview(&mut self, cx: &mut Context<Self>) {
@@ -149,13 +154,6 @@ fn title(name: &str) -> Div {
             .child(name.to_owned()),
     )
 }
-fn link(id: &'static str, cx: &App) -> Button {
-    Button::new(id)
-        .ghost()
-        .small()
-        .text_color(palette(cx).accent)
-        .icon(Icon::new(IconName::ArrowUpRight))
-}
 fn quiet(text: impl Into<SharedString>, p: Palette) -> Div {
     div()
         .min_w_0()
@@ -182,8 +180,29 @@ impl Maps {
         let Some(b) = &self.brief.summary else {
             return empty(&d.shell.loading_title, "", cx);
         };
+        let rem = win.rem_size();
+        let seen = win.viewport_size();
         // Room for the findings and the map side by side.
-        let wide = win.viewport_size().width >= win.rem_size() * 86.;
+        let wide = seen.width >= rem * 86.;
+        let others = b.checks.len() > Fit::LEAST.priority;
+        let panels = 3 + usize::from(!b.shares.is_empty()) + usize::from(others);
+        // All in one row once there is room for it. Before that four go two and
+        // two, not three and one.
+        let across = if (seen.width / rem / 24.) as usize > panels {
+            panels
+        } else if wide && panels != 4 {
+            3
+        } else {
+            2
+        };
+        let lines = panels.div_ceil(across);
+        // About what the page needs at its least, in rems.
+        let least = if wide { 34. } else { 56. } + 14. * lines as f32;
+        let fit = Fit::new(
+            (seen.height - Shell::BAR) / rem - least,
+            lines,
+            b.checks.len(),
+        );
         let owner = self.owner.clone();
         let coverage = &d.overview.dashboard;
         let runs = self.estate.runs.len();
@@ -233,7 +252,15 @@ impl Maps {
                         cx.notify()
                     })),
             );
-        let row = || h_flex().items_stretch().gap_3().flex_none();
+        // The rows share whatever height is left, so a bigger window has bigger
+        // panels and not an empty foot.
+        let row = |share: f32| {
+            h_flex()
+                .items_stretch()
+                .gap_3()
+                .flex_shrink_0()
+                .flex_grow(share)
+        };
         let regions = self.regions.iter().take_while(|(_, n)| *n > 0).count();
         let map = panel(cx).min_h(rems(16.)).child(heading(
             &coverage.regions,
@@ -242,32 +269,30 @@ impl Maps {
                 .on_click(self.show_action(Route::Regions)),
         ));
         let map = map.child(self.world(false, cx).rounded(px(8.)));
-        let findings = self.findings_summary(b, cx);
+        let findings = self.findings_summary(b, fit, cx);
         let mut lists = vec![];
         if !b.shares.is_empty() {
-            lists.push(self.subscriptions(b, cx));
+            lists.push(self.subscriptions(b, fit, cx));
         }
-        lists.push(self.group_summary(b, cx));
-        lists.push(self.coverage(b, cx));
-        lists.push(self.connected(b, cx));
-        if b.checks.len() > b.priority.len() {
-            lists.push(self.other_checks(b, cx));
+        lists.push(self.group_summary(b, fit, cx));
+        lists.push(self.coverage(b, fit, cx));
+        lists.push(self.connected(b, fit, cx));
+        if others {
+            lists.push(self.other_checks(b, fit, cx));
         }
-        // Four go two and two, not three and one.
-        let across = if wide && lists.len() != 4 { 3 } else { 2 };
         let mut lists = lists.into_iter().peekable();
         let mut body = v_flex()
-            .mx_auto()
             .w_full()
-            .max_w(rems(98.))
+            .min_h(seen.height - Shell::BAR)
             .px_4()
-            .py_2()
+            .pt_2()
+            .pb_4()
             .gap_3()
             .child(tenant)
             .map(|v| {
                 if wide {
                     v.child(
-                        row()
+                        row(1.)
                             .child(findings.flex_none().w(relative(0.58)))
                             .child(map),
                     )
@@ -276,9 +301,9 @@ impl Maps {
                         .child(map.flex_none().h(rems(16.)))
                 }
             })
-            .child(self.resources_summary(b, wide, cx));
+            .child(self.resources_summary(b, fit, wide, cx));
         while lists.peek().is_some() {
-            body = body.child(row().children(lists.by_ref().take(across)));
+            body = body.child(row(1.).children(lists.by_ref().take(across)));
         }
         v_flex().flex_1().min_w_0().min_h_0().bg(p.canvas).child(
             div()
@@ -291,7 +316,7 @@ impl Maps {
     }
 
     /// The one place for findings: how many, how bad and which to open first.
-    fn findings_summary(&self, b: &Summary, cx: &App) -> Div {
+    fn findings_summary(&self, b: &Summary, fit: Fit, cx: &App) -> Div {
         let p = palette(cx);
         let w = words(cx);
         let o = &w.desktop.overview;
@@ -323,7 +348,7 @@ impl Maps {
                     ))
                 }),
         );
-        for &ix in &b.priority {
+        for &ix in b.priority.iter().take(fit.priority) {
             first = first.child(self.priority(ix, b, cx));
         }
         card.child(
@@ -331,7 +356,7 @@ impl Maps {
                 .flex_1()
                 .items_center()
                 .gap_5()
-                .child(self.severity(b, cx))
+                .child(self.severity(b, fit.ring, cx))
                 .child(first),
         )
     }
@@ -450,7 +475,7 @@ impl Maps {
 
     /// The one place for the number of resources, what they are, and what came
     /// and went.
-    fn resources_summary(&self, b: &Summary, wide: bool, cx: &App) -> Div {
+    fn resources_summary(&self, b: &Summary, fit: Fit, wide: bool, cx: &App) -> Div {
         let p = palette(cx);
         let o = &words(cx).desktop.overview;
         let e = &self.estate;
@@ -525,7 +550,7 @@ impl Maps {
             .flex_1()
             .min_w_0()
             .child(total)
-            .child(self.composition(part(), b, cx));
+            .child(self.composition(part(), b, fit.types, cx));
         let card = panel(cx).flex_none();
         if !b.has_baseline {
             return card.child(now);
@@ -601,11 +626,11 @@ impl Maps {
             )
     }
 
-    fn subscriptions(&self, b: &Summary, cx: &App) -> Div {
+    fn subscriptions(&self, b: &Summary, fit: Fit, cx: &App) -> Div {
         let e = &self.estate;
         let w = words(cx);
         let mut col = panel(cx).gap_1().child(title(&w.gpui.by_subscription));
-        for s in &b.shares {
+        for s in b.shares.iter().take(fit.list) {
             let ix = s.subscription;
             let findings = &w.desktop.overview.atlas.findings;
             let note = fill(
@@ -647,7 +672,7 @@ impl Maps {
         col
     }
 
-    fn connected(&self, b: &Summary, cx: &App) -> Div {
+    fn connected(&self, b: &Summary, fit: Fit, cx: &App) -> Div {
         let e = &self.estate;
         let w = words(cx);
         let n = e.edges.len();
@@ -667,7 +692,7 @@ impl Maps {
                 ),
                 palette(cx),
             ));
-        for &(ix, links) in &b.busiest {
+        for &(ix, links) in b.busiest.iter().take(fit.list) {
             let r = &e.rows[ix];
             let owner = self.owner.clone();
             col = col.child(
@@ -690,7 +715,7 @@ impl Maps {
     }
 
     /// The checks that the findings at the top do not already show.
-    fn other_checks(&self, b: &Summary, cx: &App) -> Div {
+    fn other_checks(&self, b: &Summary, fit: Fit, cx: &App) -> Div {
         let e = &self.estate;
         let w = words(cx);
         let n = b.checks.len();
@@ -707,9 +732,10 @@ impl Maps {
             let name = &e.findings[c.finding].query_name;
             !b.priority
                 .iter()
+                .take(fit.priority)
                 .any(|&ix| e.findings[ix].query_name == *name)
         };
-        for c in b.checks.iter().filter(shown).take(model::TOP) {
+        for c in b.checks.iter().filter(shown).take(fit.list) {
             let f = &e.findings[c.finding];
             let key = f.query_name.clone();
             let owner = self.owner.clone();
@@ -759,12 +785,15 @@ impl Maps {
         let go = |filter: Option<String>| {
             let owner = self.owner.clone();
             let base = diff.base.clone();
+            // The counts are of resources, so the list one opens is too.
+            let category = filter.as_ref().map(|_| w.common.columns.resources.clone());
             move |_: &ClickEvent, win: &mut Window, cx: &mut App| {
                 let _ = owner.update(cx, |s, cx| {
                     s.show(Route::Changes, win, cx);
                     if let Some(ws) = &s.workspace {
-                        ws.reviews[2]
-                            .update(cx, |r, cx| r.show_changes(&base, filter.clone(), win, cx))
+                        ws.reviews[2].update(cx, |r, cx| {
+                            r.show_changes(&base, category.clone(), filter.clone(), win, cx)
+                        })
                     }
                 });
             }
@@ -849,7 +878,7 @@ impl Maps {
         col
     }
 
-    fn coverage(&self, b: &Summary, cx: &App) -> Div {
+    fn coverage(&self, b: &Summary, fit: Fit, cx: &App) -> Div {
         let p = palette(cx);
         let e = &self.estate;
         let w = words(cx);
@@ -921,7 +950,7 @@ impl Maps {
                     .child(o.dashboard.tags_note.clone()),
             );
         }
-        for &ix in &b.gaps {
+        for &ix in b.gaps.iter().take(fit.gaps) {
             let r = &e.rows[ix];
             let owner = self.owner.clone();
             let gap = r
@@ -981,11 +1010,11 @@ impl Maps {
         col
     }
 
-    fn group_summary(&self, b: &Summary, cx: &App) -> Div {
+    fn group_summary(&self, b: &Summary, fit: Fit, cx: &App) -> Div {
         let e = &self.estate;
         let o = &words(cx).desktop.overview;
         let mut col = panel(cx).gap_1().child(title(&o.resource_groups));
-        for &ix in &b.groups {
+        for &ix in b.groups.iter().take(fit.list) {
             let g = &e.groups[ix];
             let sub = e
                 .subscriptions

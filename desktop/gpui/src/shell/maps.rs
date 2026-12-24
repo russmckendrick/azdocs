@@ -683,19 +683,13 @@ impl Maps {
         }
         v_flex().flex_1().min_w_0().child(
             div().id("dashboard").flex_1().overflow_y_scrollbar().child(
-                v_flex()
-                    .mx_auto()
-                    .w_full()
-                    .max_w(rems(98.))
-                    .px_5()
-                    .py_4()
-                    .child(
-                        h_flex()
-                            .items_start()
-                            .gap(px(14.))
-                            .child(subs)
-                            .child(groups),
-                    ),
+                v_flex().w_full().px_5().py_4().child(
+                    h_flex()
+                        .items_start()
+                        .gap(px(14.))
+                        .child(subs)
+                        .child(groups),
+                ),
             ),
         )
     }

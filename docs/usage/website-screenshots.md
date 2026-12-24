@@ -7,16 +7,17 @@ failures are separate from Azure's complete/partial collection outcome.
 
 ## Capture and review
 
-Open a resource's **Website screenshots** section to preview saved images.
-**View full image** opens a keyboard-accessible image viewer; Escape closes it
-and returns focus to the preview. **Save PNG** writes the original 1440 × 900
+**Snapshots › Website screenshots** is a gallery of every website in the open snapshot,
+with the ones that have no picture under those that do. Select a picture for its address,
+capture time and resource. **View full image**, or a double-click, enlarges it; the arrows
+step to the next one and Escape closes it. **Save PNG** writes the original 1440 × 900
 image using the system save dialog. **Refresh screenshot** replaces an image
-only after a successful capture.
+only after a successful capture. A resource's own **Website screenshots** section shows
+the same pictures.
 
-The **Collect snapshot** button opens a dialog with a new Azure collection action.
-Its **Website screenshots** section offers **Capture all websites**, **Retry missing or failed**
-and **Cancel screenshots** for the selected snapshot. You can close the dialog
-while work continues and reopen it to check progress. Requests are sequential, with a 30-second deadline per URL,
+**Capture all websites** and **Retry missing or failed** are at the foot of the gallery,
+for the open snapshot. **Collect snapshot** can do the same at the end of a collection.
+You can leave either page while work continues. Requests are sequential, with a 30-second deadline per URL,
 document readiness and a two-second settling period. Live feedback shows completed queries, stored rows, collection stages, elapsed time,
 and the current URL with saved/failed/remaining counts. The completion summary
 stays in the dialog until the next collection. The capture time can be later
@@ -71,4 +72,5 @@ was captured, and websites without a picture are listed. Excel has a Websites sh
 
 Exporters read stored evidence only; they never contact Azure or websites.
 The CLI has no capture command, but it can export screenshots saved by the desktop.
-The sample estate lists its websites but cannot photograph them. The addresses are made up.
+The sample estate has pictures of a mock-up of each website. The addresses are made up, so
+the app will not photograph them. See [the sample estate](../reference/sample-estate.md#websites).

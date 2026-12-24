@@ -1,4 +1,4 @@
-//! The pictures on the Publish page. Each is drawn by the library from what the
+//! The pictures on the Reports & IaC page. Each is drawn by the library from what the
 //! export itself would say, so what is picked is what is written.
 use super::*;
 use azdocs::diagram::{DiagramScope, png};
@@ -10,7 +10,7 @@ use azdocs::report::{
 };
 use std::collections::HashMap;
 
-/// Pixels to a unit of a drawing. A page is 794 units wide and a sheet 1200.
+/// Pixels to a unit of a drawing, before `Sitter::detail`. A page is 794 units wide and a sheet 1200.
 const PAGE_SCALE: f32 = 0.8;
 const SLIDE_SCALE: f32 = 1.0;
 const SHEET_SCALE: f32 = 0.75;
@@ -57,6 +57,7 @@ pub(super) struct Sitter {
     severity: Option<SeverityArg>,
     depth: ReportDepth,
     branding: BrandingContext,
+    detail: f32,
 }
 
 impl Sitter {
@@ -65,6 +66,7 @@ impl Sitter {
         doc: &ConfigDocument,
         job: &jobs::Export,
         theme: Option<String>,
+        detail: u8,
     ) -> Option<Self> {
         let (subscription, group) = job.scope(e);
         let mut config = doc
@@ -101,6 +103,7 @@ impl Sitter {
                 ReportDepth::Overview
             },
             branding,
+            detail: f32::from(detail),
         })
     }
 
@@ -141,7 +144,10 @@ impl Sitter {
                         kind,
                         subject,
                     );
-                    Some(((item, paper), png::from_svg(&svg, scale).ok()?))
+                    Some((
+                        (item, paper),
+                        png::from_svg(&svg, scale * self.detail).ok()?,
+                    ))
                 })
                 .collect::<Vec<_>>()
         };
@@ -176,7 +182,7 @@ impl Sitter {
         [(Preset::Data, data), (Preset::Diagram, diagram)]
             .into_iter()
             .filter_map(|(item, svg)| {
-                let png = png::from_svg(&svg.ok()?, SHEET_SCALE).ok()?;
+                let png = png::from_svg(&svg.ok()?, SHEET_SCALE * self.detail).ok()?;
                 Some(((item, Paper::Pdf), png))
             })
             .collect()
@@ -200,11 +206,9 @@ impl Tools {
             self.drawing = None;
             return;
         }
-        let Some(sitter) = self
-            .document
-            .as_ref()
-            .and_then(|doc| Sitter::new(&self.estate, doc, &self.export, self.theme()))
-        else {
+        let Some(sitter) = self.document.as_ref().and_then(|doc| {
+            Sitter::new(&self.estate, doc, &self.export, self.theme(), self.detail)
+        }) else {
             return;
         };
         let sitter = Arc::new(sitter);
@@ -247,7 +251,7 @@ mod tests {
         let sample = Estate::load(Source::default(), &labels).unwrap();
         assert_eq!(sample.path, None);
         let doc = ConfigDocument::parse("", None).unwrap();
-        let sitter = Sitter::new(&sample, &doc, &jobs::Export::default(), None).unwrap();
+        let sitter = Sitter::new(&sample, &doc, &jobs::Export::default(), None, 1).unwrap();
 
         let drawn: Vec<_> = sitter.sheets().into_iter().map(|(of, _)| of).collect();
 

@@ -700,7 +700,29 @@ impl Tools {
             })
     }
 
-    fn collect_ready(&self) -> bool {
+    /// Moves an older configuration's secret to where secrets belong.
+    pub(super) fn migrate(&self, cx: &Context<Self>) -> Button {
+        plain("migrate")
+            .label(words(cx).desktop.settings.editor["migrate"].clone())
+            .on_click(cx.listener(|s, _, win, cx| {
+                let Some(doc) = s.document.clone() else {
+                    return;
+                };
+                s.run(
+                    words(cx).desktop.settings.editor["saving"].clone(),
+                    Job::Save,
+                    win,
+                    cx,
+                    move |w, _, _| {
+                        let (values, secrets) =
+                            doc.migration("default", &w.desktop.settings.editor["tenant"])?;
+                        jobs::save(&doc, values, secrets, true)
+                    },
+                );
+            }))
+    }
+
+    pub(super) fn collect_ready(&self) -> bool {
         self.document
             .as_ref()
             .and_then(|d| d.values.tenants.get(self.tenant.as_ref()?))
@@ -783,11 +805,7 @@ impl Tools {
         let t = &d.settings;
         let a = &t.editor;
         let mut side = v_flex().flex_none().w(px(224.)).gap_0p5().p_2p5();
-        let mut heading = match self.pane {
-            Pane::Collection => &d.shell.collect,
-            Pane::Websites => &w.common.websites.title,
-            _ => &t.appearance,
-        };
+        let mut heading = &t.appearance;
         for (pane, name, icon) in [
             (Pane::Appearance, &t.appearance, IconName::Monitor),
             (Pane::Connection, &a["tenants"], IconName::KeyRound),
@@ -1102,113 +1120,11 @@ impl Tools {
                 ));
         } else if self.pane == Pane::About {
             body = body.child(self.about(cx));
-        } else if self.pane == Pane::Websites {
-            body = body.child(self.websites(cx));
         } else if let Some(doc) = &self.document {
             if doc.has_legacy() {
-                body = body.child(a["legacy_detail"].clone()).child(
-                    plain("migrate")
-                        .label(a["migrate"].clone())
-                        .on_click(cx.listener(|s, _, win, cx| {
-                            let Some(doc) = s.document.clone() else {
-                                return;
-                            };
-                            s.run(
-                                words(cx).desktop.settings.editor["saving"].clone(),
-                                Job::Save,
-                                win,
-                                cx,
-                                move |w, _, _| {
-                                    let (values, secrets) = doc.migration(
-                                        "default",
-                                        &w.desktop.settings.editor["tenant"],
-                                    )?;
-                                    jobs::save(&doc, values, secrets, true)
-                                },
-                            );
-                        })),
-                );
-            } else if self.pane == Pane::Collection && !self.collect_ready() {
                 body = body
-                    .child(if self.tenant.is_some() {
-                        w.gpui.inactive_credential.clone()
-                    } else {
-                        w.gpui.collection_setup.clone()
-                    })
-                    .when(!doc.values.tenants.is_empty(), |v| {
-                        v.child(self.select_tenant(cx))
-                    })
-                    .child(
-                        primary("setup-tenant")
-                            .self_start()
-                            .label(a["setup"].clone())
-                            .on_click(cx.listener(|s, _, win, cx| {
-                                s.go(Route::Settings, Some(Pane::Connection), win, cx)
-                            })),
-                    );
-            } else if self.pane == Pane::Collection {
-                body = body
-                    .child(self.select_tenant(cx))
-                    .child(note(&w.gpui.collect_detail, cx));
-                if let Ok(config) = doc.resolve(self.tenant.as_deref()) {
-                    let scope = if config.collect.subscriptions.is_empty() {
-                        d.inventory.all_visible.clone()
-                    } else {
-                        config.collect.subscriptions.join(", ")
-                    };
-                    body = body.child(
-                        group(cx)
-                            .py_2p5()
-                            .gap_3()
-                            .child(field(&a["scope"], &scope, cx))
-                            .child(field(
-                                &t.database,
-                                &config.storage.db_path.display().to_string(),
-                                cx,
-                            )),
-                    );
-                }
-                body = body
-                    .child(
-                        group(cx).py_2p5().child(
-                            Checkbox::new("auto-capture")
-                                .checked(self.auto_capture)
-                                .disabled(self.running())
-                                .label(w.gpui.capture_after.clone())
-                                .on_change(cx.listener(|s, checked, _, cx| {
-                                    s.auto_capture = *checked;
-                                    cx.notify();
-                                })),
-                        ),
-                    )
-                    .child(
-                        primary("start-collection")
-                            .self_start()
-                            .disabled(self.running() || self.tenant.is_none())
-                            .label(d.shell.collect.clone())
-                            .on_click(cx.listener(|s, _, win, cx| {
-                                let Some(doc) = s.document.clone() else {
-                                    return;
-                                };
-                                let tenant = s.tenant.clone();
-                                let auto = s.auto_capture;
-                                s.run(
-                                    words(cx).desktop.shell.preparing_collection.clone(),
-                                    Job::Collection,
-                                    win,
-                                    cx,
-                                    move |w, cancel, progress| {
-                                        jobs::collect(
-                                            doc.resolve(tenant.as_deref())?,
-                                            &w,
-                                            cancel,
-                                            &progress,
-                                            auto,
-                                        )
-                                    },
-                                );
-                            })),
-                    );
+                    .child(a["legacy_detail"].clone())
+                    .child(self.migrate(cx).self_start());
             } else if self.pane == Pane::Connection {
                 body = body.child(self.connection(doc, cx));
             } else {

@@ -19,10 +19,13 @@ impl Route {
                 Self::Estate => has(&w.gpui.estate_inventory) || has(&w.common.columns.resources),
                 Self::Explore => has(&n.topology) || has(&w.gpui.connections),
                 Self::Governance => has(&n.governance),
-                Self::Exports => has(&n.exports),
-                Self::Iac => w.gpui.iac_presets.values().any(|v| has(&v.label)),
+                Self::Exports => has(&n.exports) || has(&w.gpui.publish_before),
+                Self::Iac => {
+                    has(&w.gpui.publish_before)
+                        || w.gpui.iac_presets.values().any(|v| has(&v.label))
+                }
                 Self::Timeline => has(&w.gpui.show_history),
-                Self::Queries => has(&n.inventory),
+                Self::Collected => has(&w.gpui.collected_data) || has(&n.inventory),
                 _ => false,
             }
     }

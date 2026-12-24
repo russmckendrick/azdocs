@@ -1,0 +1,222 @@
+# What Contoso's websites say, one page for each address in contoso.toml.
+# `page.html`, beside this file, draws them in the desktop app's colours. After
+# changing either, photograph the pages again:
+#
+#   cargo test -p azdocs-cli --features app --test sample_websites -- --ignored
+#
+# The addresses are made up, so the pages are only ever served from this machine.
+
+company = "Contoso"
+footer = "Contoso Corporation, Paris"
+
+# Where each currency puts its sign.
+[currencies]
+GBP = "£"
+USD = "$"
+SGD = "S$"
+
+# ---------------------------------------------------------------- the web shop
+
+# Every shop page has this frame and these products. A product's `art` is a
+# drawing in page.html, and its `tone` a category colour from tokens.css.
+[shop]
+title = "Contoso Shop"
+search = "Search 100,000 products"
+menu = ["Motors", "Sensors", "Valves", "Power", "Lighting", "Spare parts"]
+account = "Sign in"
+basket = "Basket"
+add = "Add to basket"
+heading = "Popular this week"
+all = "See all products"
+
+[[shop.products]]
+name = "Pressure gauge PG-4"
+detail = "0 to 16 bar, stainless steel"
+art = "gauge"
+tone = "compute"
+price = { GBP = "48.00", USD = "62.00", SGD = "84.00" }
+
+[[shop.products]]
+name = "Servo motor SM-180"
+detail = "750 W with absolute encoder"
+art = "motor"
+tone = "networking"
+price = { GBP = "412.00", USD = "529.00", SGD = "715.00" }
+
+[[shop.products]]
+name = "Smart valve SV-2"
+detail = "Two-way, Bluetooth and Modbus"
+art = "valve"
+tone = "databases"
+price = { GBP = "129.00", USD = "165.00", SGD = "224.00" }
+
+[[shop.products]]
+name = "Air quality sensor AS-9"
+detail = "Carbon dioxide and humidity"
+art = "sensor"
+tone = "networking"
+price = { GBP = "86.50", USD = "111.00", SGD = "150.00" }
+
+[[shop.products]]
+name = "Power cell PC-12"
+detail = "12 V, 100 Ah, lithium"
+art = "battery"
+tone = "storage"
+price = { GBP = "240.00", USD = "309.00", SGD = "417.00" }
+
+[[shop.products]]
+name = "Control panel CP-7"
+detail = "7-inch touchscreen, IP65"
+art = "panel"
+tone = "compute"
+price = { GBP = "365.00", USD = "469.00", SGD = "634.00" }
+
+[[shop.products]]
+name = "Bench lamp BL-1"
+detail = "Dimmable, 1,200 lumens"
+art = "lamp"
+tone = "storage"
+price = { GBP = "59.00", USD = "76.00", SGD = "102.00" }
+
+[[shop.products]]
+name = "Drive gear set DG-3"
+detail = "Hardened steel, three ratios"
+art = "gear"
+tone = "databases"
+price = { GBP = "74.00", USD = "95.00", SGD = "128.00" }
+
+# ------------------------------------------------------------------- the pages
+
+# `layout` is `company`, `shop` or `environment`.
+
+[[pages]]
+host = "www.contoso.com"
+layout = "company"
+menu = ["Products", "Industries", "Sustainability", "Careers", "About us"]
+action = "Visit the shop"
+headline = "Made to keep the world moving"
+lead = "Contoso designs, builds and supports the motors, sensors and controls behind factories, hospitals and homes."
+primary = "Explore our products"
+secondary = "Find an office"
+art = ["gear", "gauge", "motor", "sensor"]
+figures = [
+  { value = "100,000", label = "products made and supported" },
+  { value = "6", label = "continents with a Contoso office" },
+  { value = "24/7", label = "support in every region" },
+]
+stories = [
+  { kind = "Factory", title = "A quieter line in São Paulo", text = "New drive gears cut noise on the floor by a third." },
+  { kind = "Research", title = "Sensors that report their own wear", text = "The AS-9 tells you a month before it needs changing." },
+  { kind = "People", title = "Apprentices build their first motor", text = "Forty new starters finished their first term in Paris." },
+]
+
+[[pages]]
+host = "shop.contoso.com"
+layout = "shop"
+region = "United Kingdom"
+currency = "GBP"
+offer = "Free next-day delivery on orders over £50"
+offer_detail = "Order by 6 pm, Monday to Friday."
+
+[[pages]]
+host = "app-web-prod-uks-001.azurewebsites.net"
+layout = "shop"
+region = "United Kingdom"
+currency = "GBP"
+offer = "Free next-day delivery on orders over £50"
+offer_detail = "Order by 6 pm, Monday to Friday."
+
+[[pages]]
+host = "app-web-prod-eus2-001.azurewebsites.net"
+layout = "shop"
+region = "United States"
+currency = "USD"
+offer = "Free two-day shipping on orders over $75"
+offer_detail = "To every state, from our Atlanta warehouse."
+
+[[pages]]
+host = "app-web-prod-sea-001.azurewebsites.net"
+layout = "shop"
+region = "Singapore"
+currency = "SGD"
+offer = "Free delivery across Singapore over S$100"
+offer_detail = "Same day when you order before noon."
+
+# The slots have the next release, so they show something the live shop does not.
+
+[[pages]]
+host = "app-web-prod-uks-001-staging.azurewebsites.net"
+layout = "shop"
+region = "United Kingdom"
+currency = "GBP"
+notice = "Staging. This is the next release, and orders placed here are not sent."
+offer = "New: click and collect in two hours"
+offer_detail = "From 40 Contoso trade counters."
+
+[[pages]]
+host = "app-web-prod-eus2-001-staging.azurewebsites.net"
+layout = "shop"
+region = "United States"
+currency = "USD"
+notice = "Staging. This is the next release, and orders placed here are not sent."
+offer = "New: pick up in store in two hours"
+offer_detail = "From 25 Contoso trade counters."
+
+[[pages]]
+host = "app-web-prod-sea-001-staging.azurewebsites.net"
+layout = "shop"
+region = "Singapore"
+currency = "SGD"
+notice = "Staging. This is the next release, and orders placed here are not sent."
+offer = "New: collect from your nearest counter"
+offer_detail = "Ready in two hours at six counters."
+
+[[pages]]
+host = "app-web-test-uks-001.azurewebsites.net"
+layout = "environment"
+badge = "Test"
+title = "Contoso Shop, test"
+lead = "The release being tested. The data here is made up and is replaced every night."
+list = "Last test run"
+summary = "7 of 8 passed"
+rows = [
+  { name = "Search and filters", result = "Passed", state = "success" },
+  { name = "Add to basket", result = "Passed", state = "success" },
+  { name = "Checkout with a card", result = "Passed", state = "success" },
+  { name = "Checkout with an invoice", result = "Passed", state = "success" },
+  { name = "Prices in every currency", result = "Passed", state = "success" },
+  { name = "Order confirmation email", result = "Slow", state = "warning" },
+  { name = "Returns and refunds", result = "Passed", state = "success" },
+  { name = "Screen reader labels", result = "Passed", state = "success" },
+]
+facts = [
+  { name = "Release", value = "Next" },
+  { name = "Region", value = "UK South" },
+  { name = "Orders", value = "Not sent" },
+  { name = "Payments", value = "Test cards" },
+]
+primary = "Open the test shop"
+
+[[pages]]
+host = "app-web-dev-uks-001.azurewebsites.net"
+layout = "environment"
+badge = "Development"
+title = "Contoso Shop, development"
+lead = "The latest build from the main branch. Expect things to be broken."
+list = "Features being built"
+summary = "3 of 6 switched on"
+rows = [
+  { name = "Click and collect", result = "On", state = "success" },
+  { name = "Product assistant", result = "On", state = "success" },
+  { name = "Saved baskets", result = "On", state = "success" },
+  { name = "Trade accounts", result = "Off", state = "neutral" },
+  { name = "Repair bookings", result = "Off", state = "neutral" },
+  { name = "New search ranking", result = "Off", state = "neutral" },
+]
+facts = [
+  { name = "Branch", value = "main" },
+  { name = "Region", value = "UK South" },
+  { name = "Database", value = "Shared, development" },
+  { name = "Logging", value = "Verbose" },
+]
+primary = "Open the development shop"

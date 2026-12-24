@@ -1,10 +1,12 @@
 mod about;
 mod activities;
+mod collect;
 mod jobs;
 pub(super) use activities::ActivityBar;
 use activities::Job;
 pub(crate) use activities::{has_active_job, has_unsaved_settings};
 mod covers;
+mod gallery;
 mod publish;
 mod settings;
 use super::*;
@@ -109,7 +111,7 @@ impl Paper {
         &w.desktop.exports.formats[self.id()]
     }
 }
-type Progress = async_channel::Sender<String>;
+type Progress = async_channel::Sender<collect::Step>;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Completion {
     Done,
@@ -124,15 +126,8 @@ enum Outcome {
     Files(Vec<PathBuf>),
     Collected(Source, String, Completion),
     Stopped(String),
-    Sites(Vec<Site>),
-    Preview(Vec<u8>),
+    Sites(Vec<gallery::Site>),
     Capture(String, Completion),
-}
-struct Site {
-    url: String,
-    status: String,
-    ready: bool,
-    saved: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pane {
@@ -155,6 +150,8 @@ pub(super) struct Tools {
     themes: Vec<covers::Style>,
     pictures: covers::Pictures,
     drawing: Option<Task<()>>,
+    /// How finely the pictures are drawn, for the size they are shown at.
+    detail: u8,
     configured: String,
     document: Option<Arc<ConfigDocument>>,
     tenant: Option<String>,
@@ -174,9 +171,17 @@ pub(super) struct Tools {
     feedback: String,
     error: bool,
     files: Vec<PathBuf>,
-    sites: Vec<Site>,
-    preview: Option<Arc<Image>>,
+    sites: Vec<gallery::Site>,
+    /// The address that is picked in the gallery.
+    site: Option<String>,
+    thumbnails: gallery::Thumbnails,
+    shrinking: Option<Task<()>>,
+    full: Option<gallery::Full>,
     auto_capture: bool,
+    /// The queries of a collection by category.
+    plan: Vec<(String, usize)>,
+    /// The collection that is running.
+    live: Option<collect::Live>,
     pub(super) glass: Entity<SliderState>,
     _glass_events: [Subscription; 2],
     _updates: Subscription,
@@ -221,6 +226,7 @@ impl Tools {
             themes: vec![],
             pictures: covers::Pictures::new(),
             drawing: None,
+            detail: 1,
             configured: String::new(),
             document: None,
             tenant: None,
@@ -241,8 +247,13 @@ impl Tools {
             error: false,
             files: vec![],
             sites: vec![],
-            preview: None,
+            site: None,
+            thumbnails: Default::default(),
+            shrinking: None,
+            full: None,
             auto_capture: false,
+            plan: vec![],
+            live: None,
             glass,
             _glass_events: glass_events,
             _updates: cx.observe(&Updates::shared(cx), |_, _, cx| cx.notify()),
@@ -271,6 +282,9 @@ impl Tools {
     }
     pub(super) fn activate(&mut self, route: Route, win: &mut Window, cx: &mut Context<Self>) {
         self.route = route;
+        if route == Route::Collect && self.plan.is_empty() {
+            self.plan = collect::plan();
+        }
         if self.document.is_none() && !self.running() {
             self.load(None, win, cx);
         }
@@ -351,6 +365,9 @@ impl Tools {
                 bar.start(kind, title.clone(), cancel.clone(), cx)
             });
         }
+        if kind == Job::Collection {
+            self.watch(cx);
+        }
         self.feedback = if kind == Job::Read {
             title
         } else {
@@ -376,7 +393,11 @@ impl Tools {
                 }
                 if this
                     .update(cx, |s, cx| {
-                        s.activity.update(cx, |bar, cx| bar.progress(msg, cx));
+                        if let (Some(at), Some(live)) = (msg.collecting, &mut s.live) {
+                            live.at = at;
+                            cx.notify();
+                        }
+                        s.activity.update(cx, |bar, cx| bar.progress(msg.text, cx));
                     })
                     .is_err()
                 {
@@ -386,6 +407,7 @@ impl Tools {
             let result = job.await;
             let _ = this.update_in(cx, |s, win, cx| {
                 s.busy = None;
+                s.live = None;
                 s.feedback.clear();
                 if kind != Job::Read {
                     s.activity.update(cx, |bar, cx| bar.finish(&result, cx));
@@ -451,10 +473,7 @@ impl Tools {
                             });
                         });
                     }
-                    Ok(Outcome::Sites(sites)) => s.sites = sites,
-                    Ok(Outcome::Preview(bytes)) => {
-                        s.preview = Some(Arc::new(Image::from_bytes(ImageFormat::Png, bytes)))
-                    }
+                    Ok(Outcome::Sites(sites)) => s.hang(sites, cx),
                     Ok(Outcome::Capture(_, _)) => {
                         if s.pane == Pane::Websites {
                             s.load_sites(win, cx);
@@ -503,195 +522,25 @@ impl Tools {
         })
         .detach();
     }
+}
 
-    fn load_sites(&mut self, win: &mut Window, cx: &mut Context<Self>) {
-        let estate = self.estate.clone();
-        self.preview = None;
-        self.run(
-            words(cx).common.websites.preparing.clone(),
-            Job::Read,
-            win,
-            cx,
-            move |_, _, _| Ok(Outcome::Sites(sites(&estate)?)),
-        );
-    }
-    fn capture(
-        &mut self,
-        retry: bool,
-        url: Option<String>,
-        win: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(path) = self.estate.path.clone() else {
-            return;
-        };
-        let id = self.estate.snapshot().id.clone();
-        self.run(
-            words(cx).common.websites.capture_preview.clone(),
-            Job::Capture,
-            win,
-            cx,
-            move |w, cancel, _| {
-                let (message, status) = jobs::capture(&path, &id, retry, url, &cancel, &w)?;
-                Ok(Outcome::Capture(message, status))
-            },
-        );
-    }
-    fn websites(&self, cx: &Context<Self>) -> Div {
-        let t = &words(cx).common.websites;
-        let quiet = palette(cx).secondary;
-        let mut view = v_flex()
-            .gap_4()
-            .child(div().text_color(quiet).child(t.detail.clone()));
-        if self.sites.is_empty() {
-            return if self.running() {
-                view
-            } else {
-                view.child(group(cx).py_2p5().child(t.empty.clone()))
-            };
-        }
-        view = view.child(
-            h_flex()
-                .gap_3()
-                .child(
-                    plain("all-sites")
-                        .disabled(self.running() || !self.sites.iter().any(|site| site.ready))
-                        .label(t.capture_all.clone())
-                        .on_click(cx.listener(|s, _, win, cx| s.capture(false, None, win, cx))),
-                )
-                .child(
-                    plain("retry-sites")
-                        .disabled(self.running() || self.estate.path.is_none())
-                        .label(t.retry_all.clone())
-                        .on_click(cx.listener(|s, _, win, cx| s.capture(true, None, win, cx))),
-                ),
-        );
-        if let Some(image) = &self.preview {
-            view = view.child(
-                group(cx)
-                    .py_2()
-                    .gap_1()
-                    .child(
-                        Button::new("close-preview")
-                            .self_end()
-                            .small()
-                            .ghost()
-                            .label(t.close.clone())
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.preview = None;
-                                cx.notify()
-                            })),
-                    )
-                    .child(
-                        img(image.clone())
-                            .w_full()
-                            .h(rems(19.))
-                            .object_fit(ObjectFit::Contain),
-                    ),
-            );
-        }
-        let sites = self.sites.iter().enumerate().map(|(ix, site)| {
-            let url = site.url.clone();
-            let name = url.clone();
-            let save_url = url.clone();
-            h_flex()
-                .gap_2()
-                .py_2()
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .child(div().truncate().child(site.url.clone()))
-                        .child(caption(&site.status, cx)),
-                )
-                .when(site.ready, |v| {
-                    v.child(
-                        plain(("capture", ix))
-                            .disabled(self.running())
-                            .tooltip(site.url.clone())
-                            .label(if site.saved {
-                                t.refresh.clone()
-                            } else {
-                                t.capture.clone()
-                            })
-                            .on_click(cx.listener(move |s, _, win, cx| {
-                                s.capture(false, Some(url.clone()), win, cx)
-                            })),
-                    )
-                })
-                .when(site.saved, |v| {
-                    v.child(
-                        plain(("view", ix))
-                            .label(t.view.clone())
-                            .on_click(cx.listener(move |s, _, win, cx| {
-                                let url = name.clone();
-                                let e = s.estate.clone();
-                                s.run(
-                                    words(cx).common.websites.preview_loading.clone(),
-                                    Job::Read,
-                                    win,
-                                    cx,
-                                    move |w, _, _| Ok(Outcome::Preview(png(&e, &url, &w)?)),
-                                );
-                            })),
-                    )
-                    .child(
-                        plain(("save", ix))
-                            .label(t.save.clone())
-                            .on_click(cx.listener(move |s, _, win, cx| {
-                                let ask = cx.prompt_for_new_path(
-                                    std::path::Path::new("."),
-                                    Some("website.png"),
-                                );
-                                let e = s.estate.clone();
-                                let url = save_url.clone();
-                                cx.spawn_in(win, async move |this, cx| {
-                                    if let Ok(Ok(Some(path))) = ask.await {
-                                        let _ = this.update_in(cx, |s, win, cx| {
-                                            s.run(
-                                                words(cx).common.websites.preparing.clone(),
-                                                Job::Save,
-                                                win,
-                                                cx,
-                                                move |w, _, _| {
-                                                    std::fs::write(path, png(&e, &url, &w)?)?;
-                                                    Ok(Outcome::Message(
-                                                        w.common.websites.saved.clone(),
-                                                    ))
-                                                },
-                                            )
-                                        });
-                                    }
-                                })
-                                .detach();
-                            })),
-                    )
-                })
-                .into_any_element()
-        });
-        view.child(group(cx).child(rows(sites, (0., 0.), cx)))
-    }
-}
-fn png(e: &Estate, url: &str, w: &Labels) -> anyhow::Result<Vec<u8>> {
-    let msg = &w.common.websites.no_image;
-    Store::open_read_only(e.path.as_ref().context(msg.clone())?)?
-        .with_tenant(Some(&e.snapshot().tenant))
-        .website_png(&e.snapshot().id, url)?
-        .context(msg.clone())
-}
 impl Render for Tools {
     fn render(&mut self, win: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
-        let mut view =
-            v_flex()
-                .min_h_0()
-                .flex_1()
-                .min_w_0()
-                .child(if self.route == Route::Exports {
-                    self.exports(cx)
-                } else {
-                    self.settings(win, cx)
-                });
+        let mut view = v_flex()
+            .min_h_0()
+            .flex_1()
+            .min_w_0()
+            .child(match self.route {
+                Route::Exports => {
+                    self.sharpen(win, cx);
+                    self.exports(win, cx)
+                }
+                // Unsaved settings come first, and ask there what to do.
+                Route::Collect if self.pane == Pane::Collection => self.collection(win, cx),
+                Route::Websites if self.pane == Pane::Websites => self.websites(win, cx),
+                _ => self.settings(win, cx),
+            });
         if !self.feedback.is_empty() {
             view = view.child(
                 h_flex()
@@ -720,36 +569,6 @@ impl Render for Tools {
     }
 }
 
-/// The snapshot's web addresses, and what is known of each.
-fn sites(e: &Estate) -> anyhow::Result<Vec<Site>> {
-    let snap = e.snapshot();
-    let store = Store::open_read_only(&e.database)?.with_tenant(Some(&snap.tenant));
-    let captures = store.website_captures(&snap.id, false)?;
-    Ok(store
-        .website_endpoints(&snap.id)?
-        .into_iter()
-        .map(|site| {
-            let url = site.url.unwrap_or(site.resource_name);
-            let prior = captures.iter().find(|c| c.url == url);
-            Site {
-                // The sample's addresses are made up, so whoever has one of
-                // them is a stranger.
-                ready: e.path.is_some()
-                    && site.status == azdocs::model::websites::EndpointStatus::Ready,
-                saved: prior.is_some_and(|c| c.captured_at.is_some()),
-                status: prior
-                    .map(|c| {
-                        c.error
-                            .clone()
-                            .unwrap_or_else(|| c.status.as_str().to_owned())
-                    })
-                    .unwrap_or_else(|| site.status.as_str().to_owned()),
-                url,
-            }
-        })
-        .collect())
-}
-
 #[cfg(test)]
 mod tests {
     use crate::shell::{Route, tests::go};
@@ -760,7 +579,7 @@ mod tests {
         use crate::data::{Estate, Source};
         let labels = azdocs::labels::Labels::builtin().unwrap();
         let sample = Estate::load(Source::default(), &labels).unwrap();
-        let listed = super::sites(&sample).unwrap();
+        let listed = super::gallery::sites(&sample).unwrap();
         assert!(!listed.is_empty());
         assert!(listed.iter().all(|site| !site.ready));
 
@@ -770,7 +589,12 @@ mod tests {
             snapshot: None,
         };
         let theirs = Estate::load(source, &labels).unwrap();
-        assert!(super::sites(&theirs).unwrap().iter().any(|site| site.ready));
+        assert!(
+            super::gallery::sites(&theirs)
+                .unwrap()
+                .iter()
+                .any(|site| site.ready)
+        );
     }
 
     #[gpui_kit::test]

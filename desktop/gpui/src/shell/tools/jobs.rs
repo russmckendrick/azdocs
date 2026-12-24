@@ -1,3 +1,4 @@
+use super::collect::{Collecting, Stage, Step};
 use super::*;
 use azdocs::{
     cli::{DiagramArgs, DiagramFormat, DiagramType, ReportArgs},
@@ -167,6 +168,15 @@ pub(super) fn collect(
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
+    let at = std::cell::RefCell::new(Collecting::default());
+    let say = |text: String, stage: Stage| {
+        let mut at = at.borrow_mut();
+        at.stage = stage;
+        let _ = progress.try_send(Step {
+            text,
+            collecting: Some(at.clone()),
+        });
+    };
     let snap = runtime.block_on(async {
         let store = Store::open(&path)?;
         let client = Arc::new(commands::arg_client(&config, provider));
@@ -184,19 +194,28 @@ pub(super) fn collect(
                 cancel: cancel.clone(),
             },
             |p| {
-                let _ = progress.try_send(format!(
+                let text = format!(
                     "{}  {} / {}  ·  {}  {}",
                     w.common.websites.query_progress,
                     p.completed,
                     p.total,
                     w.common.websites.rows_count,
                     p.rows
-                ));
+                );
+                *at.borrow_mut() = Collecting {
+                    stage: Stage::Inventory,
+                    done: p.completed,
+                    total: p.total,
+                    rows: p.rows,
+                    failed: p.failed,
+                    latest: p.latest_query,
+                };
+                say(text, Stage::Inventory);
             },
         )
         .await?;
         if summary.status.is_usable() && !cancel.is_cancelled() {
-            let _ = progress.try_send(w.common.websites.discovering.clone());
+            say(w.common.websites.discovering.clone(), Stage::Discovery);
             let rows = store.resources(&summary.snapshot_id)?;
             let evidence = collect::websites::WebsiteManagement::new(
                 commands::token_provider(&config)?,
@@ -234,7 +253,7 @@ pub(super) fn collect(
     );
     let mut status = Completion::Done;
     if auto_capture && !cancel.is_cancelled() {
-        let _ = progress.try_send(w.common.websites.capture_preview.clone());
+        say(w.common.websites.capture_preview.clone(), Stage::Pictures);
         let (summary, capture_status) = capture(&path, &snap.snapshot_id, false, None, &cancel, w)
             .unwrap_or_else(|e| (e.to_string(), Completion::Warning));
         msg.push(' ');

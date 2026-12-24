@@ -124,6 +124,8 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.png]
 opt-level = 2
+[profile.dev.package.image]
+opt-level = 2
 
 # Print reports compose hundreds of resources and figures. Keep the embedded
 # compiler's layout, evaluation and memoization hot paths usable in local builds,

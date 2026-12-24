@@ -24,6 +24,10 @@ are cut from the Unreleased section at tag time; see
   data, desktops and six snapshots. The desktop app opens it when there is no database,
   and exports reports and diagrams from it. `azdocs sample` writes it as a database. It is
   described in two files, so new Azure services are easy to add.
+- A timeline in **Snapshots**. It draws resources and findings over time, and selecting a
+  date opens that snapshot, with cards naming what changed since the one before.
+- A gallery of website screenshots, with each one full size to step through. Contoso's
+  websites have pictures too.
 - **Show on map** wherever the desktop app names a resource. It opens the group,
   selects the resource and brings it into view.
 - **Focus mode** gives the map the whole window and keeps only the connections of
@@ -54,8 +58,13 @@ are cut from the Unreleased section at tag time; see
 - The draw.io workbook opens on an index that links to every sheet. It has new sheets for
   private links and security groups, a link to each resource group in the portal, and
   clearer network and resource group drawings.
-- **Publish** in the desktop app shows the real covers of your reports, and pictures of
+- **Reports & IaC** in the desktop app shows the real covers of your reports, and pictures of
   the workbook and diagrams, to choose from.
+- **Snapshots** in the desktop app is redrawn. **What was collected** replaces Collected
+  data: every query in one list, failures first, each leading to its rows. **Collect
+  snapshot** shows what will be read, then fills in as it is.
+- The Overview and Reports & IaC fill a large window. The Overview shows more of each
+  list, and the covers get bigger.
 - **Infrastructure as Code** in the desktop app shows the code on each cover, how many
   resources need a general fallback, and a list of what to resolve before you deploy.
 - `azdocs report --format all` includes PowerPoint.
@@ -64,7 +73,7 @@ are cut from the Unreleased section at tag time; see
   they share. It is in the app icons, reports and draw.io files.
 - The desktop app is now native, drawn with GPUI, and replaces the Tauri version.
   Snapshots, configuration and stored secrets carry over.
-- The desktop app has five places, Overview, Estate, Review, Publish and Snapshots,
+- The desktop app has five places, Overview, Estate, Review, Reports & IaC and Snapshots,
   each with its views in one bar.
 - The desktop app has a new, native look: a see-through sidebar, one toolbar in
   place of the title bar, view bar and status bar, the system typeface, and light
@@ -108,6 +117,9 @@ are cut from the Unreleased section at tag time; see
 
 ### Fixed
 
+- The two high-severity checks for network rules open to the internet missed any rule
+  with a single address or port, because Azure sends an empty list beside it. Collect a
+  new snapshot to see what they find; saved ones keep their findings.
 - Writing a report could end the program on Windows, which gave it a smaller stack
   than macOS and Linux do.
 - Website screenshots could fail on Linux before the page had begun to load.

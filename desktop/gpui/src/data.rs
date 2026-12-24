@@ -11,6 +11,7 @@ use azdocs::{
     report::posture::EvidenceTable,
     store::Store,
 };
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -71,11 +72,14 @@ pub(crate) struct Snapshot {
 #[derive(Clone)]
 pub(crate) struct Observation {
     pub id: String,
+    pub created: DateTime<Utc>,
     pub date: String,
     pub status: String,
     pub notes: Option<String>,
     pub resources: u64,
     pub findings: u64,
+    /// The findings again by severity, worst first.
+    pub severity: [u64; 4],
     pub subscriptions: u64,
 }
 
@@ -227,6 +231,7 @@ impl Estate {
                 provenance: r.provenance.and_then(|v| serde_json::to_value(v).ok()),
             })
             .collect();
+        let severity = store.severity_counts()?;
         let history = entries
             .iter()
             .filter(|v| {
@@ -234,11 +239,13 @@ impl Estate {
             })
             .map(|v| Observation {
                 id: v.snapshot.id.clone(),
+                created: v.snapshot.created_at,
                 date: v.snapshot.created_at.format("%d %b %Y · %H:%M").to_string(),
                 status: v.snapshot.status.as_str().to_owned(),
                 notes: v.snapshot.notes.clone(),
                 resources: v.resources,
                 findings: v.findings,
+                severity: severity.get(&v.snapshot.id).copied().unwrap_or_default(),
                 subscriptions: v.subscriptions,
             })
             .collect();
@@ -335,6 +342,17 @@ impl Estate {
 
     pub fn snapshot(&self) -> &Snapshot {
         &self.snapshots[self.current]
+    }
+
+    /// Where the open snapshot stands in `history`, which is newest first.
+    pub(crate) fn position(&self) -> usize {
+        let id = &self.snapshot().id;
+        self.history.iter().position(|o| o.id == *id).unwrap_or(0)
+    }
+
+    /// The snapshot before the open one, which its changes are counted from.
+    pub(crate) fn previous(&self) -> Option<&Observation> {
+        self.history.get(self.position() + 1)
     }
 
     pub(crate) fn subscription_scope(&self, id: &str) -> Option<&Branch> {

@@ -26,8 +26,8 @@ azdocs --config acme.toml app   # another configuration
 With no snapshot yet, the app starts on **Settings › Tenants**. Add a tenant, test
 the connection, save, and choose **Collect snapshot**. The other places show a sample
 estate without any of that: Contoso, with six snapshots over five months. You can export its reports and diagrams
-too. Only website screenshots need an estate of your own, because Contoso's addresses are
-made up.
+too. Its website screenshots are pictures of a mock-up, because Contoso's addresses are
+made up. The app never tries to photograph them.
 
 ## Find your way around
 
@@ -39,8 +39,8 @@ shows them in the middle of the toolbar, and reopens the view you used last.
 | **Overview** | One page | See what needs attention, what you have and what changed |
 | **Estate** | List, Map, Regions | Browse resources and how they connect |
 | **Review** | Findings, Tags, Changes | Work through the audit results |
-| **Publish** | Reports and diagrams, Infrastructure as Code | Write files from the snapshot |
-| **Snapshots** | Timeline, Collect snapshot, Collected data, Website screenshots | Collect, compare dates and read the stored rows |
+| **Reports & IaC** | Reports and diagrams, Infrastructure as Code | Write files from the snapshot |
+| **Snapshots** | Timeline, What was collected, Website screenshots, Collect snapshot | Choose a snapshot, read its stored rows and collect a new one |
 
 The toolbar names the place, with the date of the open snapshot under it. Select
 that to open another snapshot, open this one in a second window, or collect a new
@@ -61,7 +61,7 @@ shortcuts** lists the same keys.
 
 | Key | Action |
 |---|---|
-| 1 through 5 | Overview, Estate, Review, Publish, Snapshots |
+| 1 through 5 | Overview, Estate, Review, Reports & IaC, Snapshots |
 | Comma | Settings |
 | K | Find anything |
 | O | Choose a database |
@@ -77,7 +77,7 @@ look at first, beside a map of the regions in use. Below are the resources, thei
 most common types and what changed since the previous snapshot. The last rows cover
 each subscription, the largest groups, tag coverage, the most connected resources
 and the other failing checks. A tenant with one subscription has no subscription
-list. Select anything to open the matching records, or the query count to review
+list. A bigger window shows more of each list. Select anything to open the matching records, or the query count to review
 collection coverage. **Snapshot details** covers the collection.
 
 For counts over time, open **Snapshots › Timeline**.
@@ -160,8 +160,19 @@ choice about updates in `gpui-updates`.
   keys are in Settings.
 - In **Changes**, choose a baseline. Select a resource to see dated values
   side by side or switch to findings, relationships, groups or subscriptions.
-- In **Timeline**, open an earlier snapshot, follow the resource count and
-  check which queries succeeded.
+- In **Timeline**, choose a snapshot by selecting its place on the timeline. It opens
+  at once, and you stay on the page. The line is the number of resources, the bars are
+  the findings by severity, and a warning sign marks a collection with gaps. The cards
+  below name what was added, changed and removed since the snapshot before, and which
+  findings are new or resolved. Select a card to read its whole list. The first snapshot
+  has nothing before it, so its cards show what it holds. With only one, the timeline
+  keeps a place for the next, which opens **Collect snapshot**.
+- In **What was collected**, see every query, whether it worked and how many rows it
+  brought back. A category with a failure is open and comes first.
+- In **Website screenshots**, look through the saved pictures. Select one for its
+  address, time and resource, and open it full size to step through the rest.
+- In **Collect snapshot**, see what a collection will read before you start it, and
+  follow the same page while it runs.
 - In **Reports and diagrams**, pick an export by its cover. The covers are the real
   ones, with your company name, scope and dates; the Excel and draw.io pictures show
   your estate. Choose PDF, Word or PowerPoint, and turn on **Include everything** for
@@ -216,8 +227,10 @@ elsewhere toggles individual rows. **Copy rows** includes column names,
 group, location, finding and relationship counts, and the display ID in
 tab-separated form. Only visible matches are copied, in the current sort order.
 
-In **Collected data**, open the operational summaries or inspect a stored row.
-Use the category button to search for a category or query.
+In **What was collected**, open the operational summaries, or select a query to read its
+rows. The search box finds a category or a query. Queries that Review or the resource
+list already shows open there instead. On the page of one query, the menu at the top
+moves to another, and **What was collected** or Escape goes back.
 When the recorded join field resolves to a resource, open its record and
 expand the collected evidence. The provenance control shows the recorded
 source when available. Escape closes provenance first, then row details.

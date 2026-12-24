@@ -1,4 +1,4 @@
-//! The Publish page: what can be exported, shown as what it will look like, and
+//! The Reports & IaC page: what can be exported, shown as what it will look like, and
 //! beside it how to export the one that is picked.
 use super::*;
 use crate::shell::shelf::{
@@ -12,7 +12,7 @@ use gpui_kit::component::switch::Switch;
 const CORNER: f32 = 5.;
 
 impl Tools {
-    pub(super) fn exports(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn exports(&self, win: &Window, cx: &Context<Self>) -> Div {
         let p = palette(cx);
         h_flex()
             .flex_1()
@@ -25,14 +25,33 @@ impl Tools {
                         .id("export-gallery")
                         .size_full()
                         .overflow_y_scrollbar()
-                        .child(self.gallery(cx)),
+                        .child(self.gallery(win, cx)),
                 ),
             )
             .child(div().flex_none().w(HAIR).bg(p.line))
             .child(self.options(cx))
     }
 
-    fn gallery(&self, cx: &Context<Self>) -> Div {
+    /// How wide the shelves are. They fill the page, until a cover would be taller
+    /// than the window that it is chosen in.
+    fn shelf_width(win: &Window) -> f32 {
+        let seen = win.viewport_size();
+        let room = seen.width.as_f32() - 212. - 304. - 48.;
+        let tallest = (seen.height.as_f32() - 172.).max(280.);
+        room.min(tallest * preview::PAGE * 3. + 24.).max(300.)
+    }
+
+    /// Draws the pictures again when they are shown much larger or smaller than
+    /// they were drawn for.
+    pub(super) fn sharpen(&mut self, win: &Window, cx: &mut Context<Self>) {
+        let detail = if Self::shelf_width(win) > 1000. { 2 } else { 1 };
+        if self.detail != detail {
+            self.detail = detail;
+            self.draw(cx);
+        }
+    }
+
+    fn gallery(&self, win: &Window, cx: &Context<Self>) -> Div {
         let t = &words(cx).desktop.exports;
         let shelf = |title: &str, items: Div| {
             v_flex()
@@ -74,7 +93,7 @@ impl Tools {
             .children(Preset::WORKBOOKS.map(|item| self.tile(item, preview::SHEET, cx).flex_1()));
         v_flex()
             .w_full()
-            .max_w(px(1000.))
+            .max_w(px(Self::shelf_width(win) + 48.))
             .mx_auto()
             .px_6()
             .py_5()

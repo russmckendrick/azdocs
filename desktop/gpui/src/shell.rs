@@ -12,6 +12,7 @@ impl Global for Appearance {}
 mod pacing;
 mod review;
 mod shelf;
+mod timeline;
 mod tools;
 use crate::glass::Glass;
 use crate::{
@@ -49,18 +50,14 @@ enum Route {
     Exports,
     Iac,
     Timeline,
+    Collected,
     Collect,
     Queries,
     Websites,
     Settings,
 }
 /// The views kept by a [`review::Review`], in the order of `Workspace::reviews`.
-const REVIEWS: [Route; 4] = [
-    Route::Findings,
-    Route::Governance,
-    Route::Changes,
-    Route::Timeline,
-];
+const REVIEWS: [Route; 3] = [Route::Findings, Route::Governance, Route::Changes];
 
 impl Route {
     fn workspace(self) -> Self {
@@ -88,7 +85,8 @@ struct Workspace {
     estate: Arc<Estate>,
     explorer: Entity<Explorer>,
     queries: Entity<Queries>,
-    reviews: [Entity<review::Review>; 4],
+    reviews: [Entity<review::Review>; 3],
+    timeline: Entity<timeline::Timeline>,
     maps: Entity<maps::Maps>,
     iac: Entity<iac::IacWorkspace>,
     tools: Entity<tools::Tools>,
@@ -295,14 +293,16 @@ impl Shell {
                         let _query_resource = cx.subscribe_in(
                             &queries,
                             window,
-                            |s, _, event: &queries::QueryResource, win, cx| {
-                                let row = s
-                                    .workspace
-                                    .as_ref()
-                                    .and_then(|ws| ws.estate.row_index(&event.id));
+                            |s, _, event: &queries::Leave, win, cx| {
+                                let queries::Leave::Resource { id, map } = event else {
+                                    s.show(Route::Collected, win, cx);
+                                    return;
+                                };
+                                let row =
+                                    s.workspace.as_ref().and_then(|ws| ws.estate.row_index(id));
                                 match row {
-                                    Some(ix) if event.map => s.show_on_map(ix, win, cx),
-                                    _ => s.open_resource(&event.id, win, cx),
+                                    Some(ix) if *map => s.show_on_map(ix, win, cx),
+                                    _ => s.open_resource(id, win, cx),
                                 }
                             },
                         );
@@ -324,9 +324,24 @@ impl Shell {
                         }
                         this.history = History::default();
                         this.finding = false;
-                        if this.workspace.is_some() {
+                        // The Timeline is where a snapshot is chosen, so choosing
+                        // one there must not lead away from it.
+                        if this.workspace.is_some()
+                            && !matches!(this.route, Route::Timeline | Route::Collected)
+                        {
                             this.route = Route::Overview;
                         }
+                        let before = this.workspace.as_ref().map(|ws| ws.timeline.clone());
+                        let timeline = cx.new(|c| {
+                            let before = before.as_ref().map(|v| v.read(c).kept());
+                            timeline::Timeline::new(
+                                estate.clone(),
+                                owner.clone(),
+                                before,
+                                window,
+                                c,
+                            )
+                        });
 
                         this.workspace = Some(Workspace {
                             _query_resource,
@@ -343,6 +358,7 @@ impl Shell {
                                     )
                                 })
                             }),
+                            timeline,
                             maps,
                             iac: cx.new(|c| iac::IacWorkspace::new(estate.clone(), window, c)),
                             _inventory_changes,
@@ -378,7 +394,10 @@ impl Shell {
                         }
                     }
                     Err(error) => {
-                        this.error = Some(format!("{}: {error}", words(cx).gpui.open_failed))
+                        this.error = Some(format!("{}: {error}", words(cx).gpui.open_failed));
+                        if let Some(ws) = &this.workspace {
+                            ws.timeline.update(cx, |t, cx| t.stay(cx));
+                        }
                     }
                 }
                 cx.notify();
@@ -550,7 +569,10 @@ impl Shell {
                     ws.tools.update(cx, |v, cx| v.activate(route, window, cx))
                 }
                 Route::Iac => ws.iac.update(cx, |v, cx| v.activate(cx)),
-                Route::Findings | Route::Governance | Route::Changes | Route::Timeline => {}
+                Route::Timeline | Route::Collected => ws
+                    .timeline
+                    .update(cx, |t, cx| t.activate(route == Route::Collected, cx)),
+                Route::Findings | Route::Governance | Route::Changes => {}
             }
         }
         cx.notify();
@@ -559,12 +581,19 @@ impl Shell {
     fn open_collection(&mut self, win: &mut Window, cx: &mut Context<Self>) {
         self.show(Route::Collect, win, cx);
     }
-    /// Which queries worked, on the timeline.
+    /// Which queries worked, with those that did not at the top.
     fn show_health(&mut self, win: &mut Window, cx: &mut Context<Self>) {
-        self.show(Route::Timeline, win, cx);
+        self.show(Route::Collected, win, cx);
+    }
+    /// The rows that a query stored, or the summaries of all that was collected.
+    fn show_rows(&mut self, query: Option<&str>, win: &mut Window, cx: &mut Context<Self>) {
         if let Some(ws) = &self.workspace {
-            ws.reviews[3].update(cx, |r, cx| r.show_health(cx));
+            ws.queries.update(cx, |q, cx| match query {
+                Some(name) => q.open(name, win, cx),
+                None => q.open_summaries(cx),
+            });
         }
+        self.show(Route::Queries, win, cx);
     }
     fn body(&self, cx: &Context<Self>) -> Div {
         let w = words(cx);
@@ -583,7 +612,7 @@ impl Shell {
                 Route::Findings => ws.reviews[0].clone().into_any_element(),
                 Route::Governance => ws.reviews[1].clone().into_any_element(),
                 Route::Changes => ws.reviews[2].clone().into_any_element(),
-                Route::Timeline => ws.reviews[3].clone().into_any_element(),
+                Route::Timeline | Route::Collected => ws.timeline.clone().into_any_element(),
                 Route::Iac => ws.iac.clone().into_any_element(),
                 Route::Settings | Route::Exports | Route::Collect | Route::Websites => {
                     ws.tools.clone().into_any_element()
@@ -725,8 +754,14 @@ impl Render for Shell {
                     if let Some(ws) = &s.workspace {
                         ws.queries.update(cx, |q, cx| q.close(cx))
                     }
+                } else if s.route == Route::Queries {
+                    s.show(Route::Collected, w, cx)
                 } else if s.route == Route::Settings {
                     s.leave_settings(w, cx)
+                } else if s.route == Route::Websites
+                    && let Some(ws) = &s.workspace
+                    && ws.tools.update(cx, |t, cx| t.close_picture(cx))
+                {
                 } else if let Some(ws) = &s.workspace {
                     if let Some(ix) = s.route.review() {
                         ws.reviews[ix].update(cx, |r, cx| r.close(cx));

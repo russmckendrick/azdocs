@@ -1,4 +1,4 @@
-use super::{Comparison, Estate, Labels, Route, Source, Summary};
+use super::{Comparison, Estate, Fit, Labels, Route, Source, Summary};
 use crate::shell::tests::{open, open_at};
 use gpui_kit::{AppContext, TestAppContext, test::TestWindowExt};
 use std::sync::Arc;
@@ -40,6 +40,7 @@ fn unit_review_ranks_checks_connections_and_subscriptions() {
     let names = review
         .priority
         .iter()
+        .take(Fit::LEAST.priority)
         .map(|&ix| &estate.findings[ix].query_name)
         .collect::<std::collections::HashSet<_>>();
     assert_eq!(names.len(), 2);
@@ -203,25 +204,25 @@ fn unit_overview_shows_every_panel_without_a_toggle(cx: &mut TestAppContext) {
         }
         let ws = shell.read(cx).workspace.as_ref().unwrap();
         let summary = Summary::new(&ws.estate, crate::theme::words(cx));
-        for &ix in &summary.priority {
+        for &ix in summary.priority.iter().take(Fit::LEAST.priority) {
             assert!(win.find(("priority", ix)).visible());
         }
-        for share in &summary.shares {
+        for share in summary.shares.iter().take(Fit::LEAST.list) {
             assert!(
                 win.find(("brief-subscription", share.subscription))
                     .visible()
             );
         }
-        for &ix in &summary.groups {
+        for &ix in summary.groups.iter().take(Fit::LEAST.list) {
             assert!(win.find(("brief-group", ix)).visible());
         }
-        for &(ix, _) in &summary.types {
+        for &(ix, _) in summary.types.iter().take(Fit::LEAST.types) {
             assert!(win.find(("dashboard-type", ix)).visible());
         }
         for &ix in &summary.gaps {
             assert!(win.find(("brief-gap", ix)).visible());
         }
-        for &(ix, _) in &summary.busiest {
+        for &(ix, _) in summary.busiest.iter().take(Fit::LEAST.list) {
             assert!(win.find(("brief-connected", ix)).visible());
         }
         for check in &summary.checks[2..] {
@@ -240,6 +241,33 @@ fn unit_overview_shows_every_panel_without_a_toggle(cx: &mut TestAppContext) {
         ] {
             assert!(win.find(id).visible(), "{id} is not on the Overview");
         }
+    })
+    .unwrap();
+}
+
+#[test]
+fn unit_a_bigger_window_shows_more_and_leaves_checks_for_their_list() {
+    let least = Fit::new(-20., 2, 29);
+    assert_eq!((least.priority, least.types, least.list), (2, 5, 3));
+    let big = Fit::new(60., 1, 29);
+    assert!(big.priority > 2 && big.types > 5 && big.list > 3);
+    assert_eq!(Fit::new(60., 1, 5).priority, 2);
+}
+
+/// The page has no width or height at which it stops.
+#[gpui_kit::test]
+fn unit_overview_fills_a_very_large_window(cx: &mut TestAppContext) {
+    let (window, _) = open_at(cx, 3000., 1700.);
+    cx.update_window(window, |_, win, cx| win.render_frame(cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        assert!(win.find("details").bounds().right() > gpui_kit::px(2900.));
+        let checks = win.find("brief-checks").bounds();
+        let governance = win.find("brief-governance").bounds();
+        assert_eq!(checks.top(), governance.top(), "one line of lists");
+        assert!(checks.right() > gpui_kit::px(2900.));
     })
     .unwrap();
 }

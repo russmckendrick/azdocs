@@ -1,5 +1,6 @@
 //! Snapshot-wide review. Keep the comparison off the UI thread.
 use super::*;
+use crate::data::Observation;
 use azdocs::{labels::Labels, model::Finding, store::Store};
 use std::collections::HashSet;
 
@@ -30,24 +31,11 @@ pub(super) struct Comparison {
     pub(super) rows: [Delta; 3],
 }
 impl Comparison {
-    fn baseline(e: &Estate) -> Option<&str> {
-        let snap = e.snapshot();
-        e.snapshots
-            .iter()
-            .skip(e.current + 1)
-            .find(|s| s.tenant == snap.tenant)
-            .map(|s| s.id.as_str())
-    }
     pub(super) fn load(e: &Estate) -> anyhow::Result<Option<Self>> {
         let snap = e.snapshot();
-        let Some(base) = Self::baseline(e) else {
+        let Some(Observation { id: base, date, .. }) = e.previous() else {
             return Ok(None);
         };
-        let date = e
-            .history
-            .iter()
-            .find(|v| v.id == base)
-            .map_or_else(|| base.to_owned(), |v| v.date.clone());
         let mut rows: [Delta; 3] = Default::default();
         let diff = Store::open_read_only(&e.database)?
             .with_tenant(Some(&snap.tenant))
@@ -63,16 +51,55 @@ impl Comparison {
             rows[2].add(&r.id)
         }
         Ok(Some(Self {
-            base: base.into(),
-            date,
+            base: base.clone(),
+            date: date.clone(),
             rows,
         }))
     }
 }
 
-/// How many rows a list on the Overview shows before it leaves the rest to the
-/// view it links to.
-pub(super) const TOP: usize = 3;
+/// The most rows that any list on the Overview keeps, for the largest window.
+const MOST: usize = 14;
+
+/// How much of each list is shown. The smallest window has the first few, and a
+/// bigger one has more of them before it leaves the rest to the view they link to.
+#[derive(Clone, Copy)]
+pub(super) struct Fit {
+    pub(super) priority: usize,
+    pub(super) types: usize,
+    pub(super) list: usize,
+    pub(super) gaps: usize,
+    /// The severity ring, in rems.
+    pub(super) ring: f32,
+}
+
+impl Fit {
+    pub(super) const LEAST: Self = Self {
+        priority: 2,
+        types: 5,
+        list: 3,
+        gaps: 2,
+        ring: 10.5,
+    };
+
+    /// `spare` is the height the page has left at its least, in rems, and `lines`
+    /// is how many lines of lists share it.
+    pub(super) fn new(spare: f32, lines: usize, checks: usize) -> Self {
+        let least = Self::LEAST;
+        // What a part gets of the spare height, over the height of a row in it.
+        let more = |share: f32, row: f32| (spare.max(0.) * share / row) as usize;
+        let each = 0.35 / lines.max(1) as f32;
+        // The other checks keep their own list, so some are left for it.
+        let distinct = checks.saturating_sub(least.list).max(least.priority);
+        Self {
+            priority: (least.priority + more(0.45, 4.4)).min(distinct),
+            types: least.types + more(0.2, 2.),
+            list: least.list + more(each, 3.4),
+            gaps: least.gaps + more(each, 4.2),
+            ring: (least.ring + spare.max(0.) * 0.2).min(18.),
+        }
+    }
+}
 
 pub(super) struct Check {
     /// Its first finding, for the severity and the name.
@@ -88,7 +115,7 @@ pub(super) struct Share {
 }
 
 pub(super) struct Summary {
-    /// Up to two findings to look at first, of different checks if it can be.
+    /// The findings to look at first, of different checks if it can be.
     pub(super) priority: Vec<usize>,
     /// Every failing check, worst and then most frequent first.
     pub(super) checks: Vec<Check>,
@@ -139,7 +166,7 @@ fn priority(e: &Estate) -> Vec<usize> {
     let (mut first, repeats): (Vec<_>, Vec<_>) =
         (0..e.findings.len()).partition(|&ix| seen.insert(e.findings[ix].query_name.as_str()));
     first.extend(repeats);
-    first.truncate(2);
+    first.truncate(MOST);
     first
 }
 
@@ -177,7 +204,7 @@ fn shares(e: &Estate) -> Vec<Share> {
         let sub = &e.subscriptions[s.subscription];
         (std::cmp::Reverse(s.resources), &sub.name, &sub.id)
     });
-    shares.truncate(TOP);
+    shares.truncate(MOST);
     shares
 }
 
@@ -225,7 +252,7 @@ impl Summary {
             let g = &e.groups[ix];
             (std::cmp::Reverse(g.members.len()), &g.name, &g.id)
         });
-        groups.truncate(TOP);
+        groups.truncate(MOST);
         let mut kinds = BTreeMap::new();
         let mut gaps = Vec::new();
         let mut partial_gaps = false;
@@ -241,14 +268,14 @@ impl Summary {
                 .map(|&i| &e.findings[i])
                 .any(|f| f.query_name == "missing_required_tags");
             partial_gaps |= r.tagged() && missing;
-            if gaps.len() < 2 && (!r.tagged() || missing) {
+            if gaps.len() < MOST && (!r.tagged() || missing) {
                 gaps.push(ix)
             }
         }
         let mut types: Vec<_> = kinds.into_values().collect();
         types.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
         let kinds = types.len();
-        types.truncate(5);
+        types.truncate(MOST);
         let mut busiest: Vec<_> = e
             .rows
             .iter()
@@ -260,7 +287,7 @@ impl Summary {
             let r = &e.rows[ix].resource;
             (std::cmp::Reverse(n), &r.name, &r.id)
         });
-        busiest.truncate(TOP);
+        busiest.truncate(MOST);
         let note = e
             .history
             .iter()
@@ -273,7 +300,7 @@ impl Summary {
             busiest,
             shares: shares(e),
             note,
-            has_baseline: Comparison::baseline(e).is_some(),
+            has_baseline: e.previous().is_some(),
             types,
             kinds,
             successful: e.runs.iter().filter(|r| r.error.is_none()).count(),

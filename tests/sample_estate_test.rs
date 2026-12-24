@@ -3,8 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::Ipv4Addr;
+use std::path::Path;
 use std::sync::OnceLock;
 
+use azdocs::model::websites::EndpointStatus;
 use azdocs::model::{EdgeKind, Resource, Severity, SnapshotStatus};
 use azdocs::sample::Sample;
 use azdocs::store::Store;
@@ -204,6 +206,52 @@ fn contoso_websites_all_have_an_address_when_newest() {
         "{sites:#?}"
     );
     assert!(sites.iter().all(|site| site.hostname.is_some()));
+}
+
+/// The content file, the pictures and the estate each name the websites, so a
+/// renamed app would otherwise lose its picture without a word.
+#[test]
+fn contoso_websites_each_have_a_page_and_a_picture() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/sample/websites");
+    let content = std::fs::read_to_string(folder.join("content.toml")).unwrap();
+    let content: toml::Table = toml::from_str(&content).unwrap();
+    let pages: BTreeSet<String> = content["pages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|page| page["host"].as_str().unwrap().to_owned())
+        .collect();
+    let pictures: BTreeSet<String> = std::fs::read_dir(folder.join("pictures"))
+        .unwrap()
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .map(|name| name.strip_suffix(".png").unwrap_or(&name).to_owned())
+        .collect();
+    let (store, snapshots) = contoso();
+    let mut hosts = BTreeSet::new();
+    for id in &snapshots {
+        let ready: BTreeSet<_> = store
+            .website_endpoints(id)
+            .unwrap()
+            .into_iter()
+            .filter(|site| site.status == EndpointStatus::Ready)
+            .map(|site| (site.url.unwrap(), site.hostname.unwrap()))
+            .collect();
+        let captured: BTreeSet<_> = store
+            .website_captures(id, true)
+            .unwrap()
+            .into_iter()
+            .map(|capture| {
+                let size = image::load_from_memory(&capture.png).unwrap();
+                assert_eq!((size.width(), size.height()), (1440, 900));
+                capture.url
+            })
+            .collect();
+        assert_eq!(captured, ready.iter().map(|(url, _)| url.clone()).collect());
+        hosts.extend(ready.into_iter().map(|(_, host)| host));
+    }
+
+    assert_eq!(pages, hosts);
+    assert_eq!(pictures, hosts);
 }
 
 #[test]

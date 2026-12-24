@@ -170,22 +170,24 @@ fn unit_rows_fill_inventory_and_open_inspector_when_clicked(cx: &mut TestAppCont
 #[gpui_kit::test]
 fn unit_find_opens_a_view_by_a_former_name_when_confirmed(cx: &mut TestAppContext) {
     let (window, shell) = open(cx, 1100.);
-    cx.update_window(window, |_, win, cx| {
-        win.render_frame(cx);
-        win.click("find", cx);
-        win.render_frame(cx);
-        assert!(win.find(("find-view", Route::Overview as usize)).visible());
-        win.input("query", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, win, cx| win.press("enter", cx))
+    for (former, route) in [("query", Route::Collected), ("publish", Route::Exports)] {
+        cx.update_window(window, |_, win, cx| {
+            win.render_frame(cx);
+            win.click("find", cx);
+            win.render_frame(cx);
+            assert!(win.find(("find-view", Route::Overview as usize)).visible());
+            win.input(former, cx);
+        })
         .unwrap();
-    cx.run_until_parked();
-    cx.update(|cx| {
-        assert_eq!(shell.read(cx).route, Route::Queries);
-        assert!(!shell.read(cx).finding);
-    });
+        cx.run_until_parked();
+        cx.update_window(window, |_, win, cx| win.press("enter", cx))
+            .unwrap();
+        cx.run_until_parked();
+        cx.update(|cx| {
+            assert_eq!(shell.read(cx).route, route, "{former}");
+            assert!(!shell.read(cx).finding);
+        });
+    }
 }
 
 #[gpui_kit::test]
@@ -306,7 +308,8 @@ fn unit_every_view_renders_and_marks_its_tab(cx: &mut TestAppContext) {
                 Route::Findings | Route::Governance | Route::Changes => {
                     assert!(win.find("review-search").visible())
                 }
-                Route::Timeline => assert!(win.find("query-health").visible()),
+                Route::Timeline => assert!(win.find(("snapshot-row", 0usize)).visible()),
+                Route::Collected => assert!(win.find(("query-category", 0usize)).visible()),
                 Route::Collect => assert!(win.find("setup-tenant").visible()),
                 Route::Websites => assert!(win.try_find("load-config").is_none()),
                 _ => {}
@@ -358,7 +361,10 @@ fn unit_toolbar_keeps_title_views_and_find_apart_at_minimum_size(cx: &mut TestAp
             let title = win.find("snapshot").bounds();
             let find = win.find("find").bounds();
             // The test platform's font is wider than any the app uses.
-            assert!(title.size.width > px(32.), "{views:?} hide the title");
+            assert!(
+                title.size.width > px(32.),
+                "{views:?} hide the title: {title:?}"
+            );
             assert!(find.right() <= px(960.));
             if views.len() > 1 {
                 let first = win.find(views[0].id()).bounds();
@@ -452,8 +458,17 @@ fn unit_query_grid_opens_record_and_switches_category(cx: &mut TestAppContext) {
         win.render_frame(cx);
         win.click(("query-row", 0usize), cx);
         win.click("close-row", cx);
-        win.click("query-directory", cx);
-        win.click(("query-category", 1usize), cx);
+        win.press("escape", cx);
+        assert_eq!(shell.read(cx).route, Route::Collected);
+        win.render_frame(cx);
+        let queries = &shell.read(cx).workspace.as_ref().unwrap().estate.inventory;
+        let (name, _) = queries
+            .values()
+            .flatten()
+            .map(|name| (name.clone(), ()))
+            .next_back()
+            .unwrap();
+        shell.update(cx, |s, cx| s.show_rows(Some(&name), win, cx));
     })
     .unwrap();
     cx.run_until_parked();
@@ -793,9 +808,13 @@ fn unit_query_selection_survives_drill_through_and_later_query_change(cx: &mut T
         assert!(win.find("copy-id").visible());
         go(&shell, Route::Queries, win, cx);
         win.click("close-row", cx);
+        win.press("escape", cx);
+        win.render_frame(cx);
         win.click("summaries", cx);
-        win.press("secondary-[", cx);
-        win.press("secondary-[", cx);
+        // The list, the closed row and the resource lie between.
+        for _ in 0..4 {
+            win.press("secondary-[", cx);
+        }
         assert!(win.find("query-open-resource").visible());
     })
     .unwrap();

@@ -76,11 +76,52 @@ pub struct UpdateLabels {
     pub homebrew: String,
 }
 
+/// Snapshots › Collect snapshot in the desktop app.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CollectPageLabels {
+    pub queries: String,
+    pub succeeded: String,
+    pub off: String,
+    pub tenant: String,
+    pub inventory: String,
+    pub discovery: String,
+    pub pictures: String,
+}
+
+/// Snapshots › Website screenshots in the desktop app.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GalleryPageLabels {
+    pub previous: String,
+    pub next: String,
+    pub attempted: String,
+    pub sample: String,
+}
+
+/// Snapshots › Timeline in the desktop app.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimelinePageLabels {
+    pub older: String,
+    pub newer: String,
+    pub collected: String,
+    pub queries: Plural,
+    pub failed: Plural,
+    pub nothing_changed: String,
+    pub next: String,
+    pub next_detail: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GpuiLabels {
+    pub timeline_page: TimelinePageLabels,
+    pub collect_page: CollectPageLabels,
+    pub gallery_page: GalleryPageLabels,
     pub updates: UpdateLabels,
     pub publish: String,
+    pub publish_before: String,
     pub snapshots: String,
     pub places: String,
     pub timeline: String,
@@ -1680,7 +1721,6 @@ pub struct DesktopEstateLabels {
     pub first_page: String,
     pub last_page: String,
     pub query_search: String,
-    pub query_categories: String,
     pub toggle_navigation: String,
     pub filter_type: String,
     pub filter_location: String,
@@ -1902,7 +1942,6 @@ pub struct DesktopOverviewLabels {
     pub tag_coverage: String,
     pub relationships: String,
     pub types_caption: String,
-    pub growth_aria: String,
     pub growth_caption: String,
     pub location_not_stored: String,
     pub regions_caption: String,
@@ -2071,7 +2110,6 @@ pub struct DesktopHistoryLabels {
     pub changed: String,
     pub removed: String,
     pub no_older: String,
-    pub health: String,
     pub health_summary: String,
     pub run_detail: String,
     pub fields: String,
@@ -2081,8 +2119,6 @@ pub struct DesktopHistoryLabels {
     pub relationships_added: String,
     pub relationships_removed: String,
     pub no_field_changes: String,
-    pub trend: String,
-    pub trend_note: String,
     pub compare_failed: String,
     /// Keyed by change kind (`added`, `changed`, `removed`).
     pub kinds: std::collections::BTreeMap<String, String>,
@@ -2105,7 +2141,6 @@ pub struct DesktopInventoryLabels {
     pub pack_unreadable: String,
     pub pack_failed: String,
     pub collected_stamp: String,
-    pub collected_value: String,
     pub empty_title: String,
     pub empty_detail: String,
     pub categories_aria: String,
@@ -2626,7 +2661,6 @@ pub struct WebsiteLabels {
     pub discovering: String,
     pub capture_window: String,
     pub capture_preview: String,
-    pub preview_loading: String,
     pub captured_at: String,
     pub attempted_at: String,
     pub final_url: String,

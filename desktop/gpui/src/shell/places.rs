@@ -31,9 +31,9 @@ impl Place {
             Self::Publish => &[Route::Exports, Route::Iac],
             Self::Snapshots => &[
                 Route::Timeline,
-                Route::Collect,
-                Route::Queries,
+                Route::Collected,
                 Route::Websites,
+                Route::Collect,
             ],
             Self::Settings => &[Route::Settings],
         }
@@ -83,8 +83,19 @@ impl Route {
             Self::Estate | Self::Explore | Self::Regions => Place::Estate,
             Self::Findings | Self::Governance | Self::Changes => Place::Review,
             Self::Exports | Self::Iac => Place::Publish,
-            Self::Timeline | Self::Collect | Self::Queries | Self::Websites => Place::Snapshots,
+            Self::Timeline | Self::Collected | Self::Queries | Self::Collect | Self::Websites => {
+                Place::Snapshots
+            }
             Self::Settings => Place::Settings,
+        }
+    }
+
+    /// The view it is a part of. The rows of one query are a page of the list of
+    /// queries, which is where they are opened from.
+    pub(super) fn view(self) -> Self {
+        match self {
+            Self::Queries => Self::Collected,
+            _ => self,
         }
     }
 
@@ -101,6 +112,7 @@ impl Route {
             Self::Iac => "iac",
             Self::Timeline => "timeline",
             Self::Collect => "collect",
+            Self::Collected => "collected",
             Self::Queries => "queries",
             Self::Websites => "websites",
             Self::Settings => "settings-view",
@@ -122,6 +134,7 @@ impl Route {
             Self::Iac => (&w.gpui.export_iac_title, IconName::Terminal),
             Self::Timeline => (&w.gpui.timeline, IconName::Clock),
             Self::Collect => (&w.desktop.shell.collect, IconName::RefreshCw),
+            Self::Collected => (&w.gpui.timeline_page.collected, IconName::Database),
             Self::Queries => (&w.gpui.collected_data, IconName::Database),
             Self::Websites => (&w.common.websites.title, IconName::Monitor),
             Self::Settings => (&n.settings, IconName::Settings),
@@ -147,7 +160,10 @@ impl Shell {
 
     pub(super) fn step_view(&mut self, delta: isize, win: &mut Window, cx: &mut Context<Self>) {
         let views = self.route.place().views();
-        let at = views.iter().position(|r| *r == self.route).unwrap_or(0) as isize;
+        let at = views
+            .iter()
+            .position(|r| *r == self.route.view())
+            .unwrap_or(0) as isize;
         let next = (at + delta).rem_euclid(views.len() as isize) as usize;
         self.workspace_route(views[next], win, cx);
     }
@@ -343,8 +359,12 @@ impl Shell {
                 Route::Changes => changes,
                 _ => None,
             };
-            segment(route.id(), self.route == route, cx)
-                .when(tight, |b| b.px_2().text_size(rems(0.8)))
+            segment(route.id(), self.route.view() == route, cx)
+                .when(tight, |b| {
+                    // Four names only just fit in the smallest window.
+                    let side = if views.len() > 3 { 5. } else { 8. };
+                    b.px(px(side)).text_size(rems(0.8))
+                })
                 .accessibility_label(name.to_owned())
                 .child(h_flex().gap_1p5().child(name.to_owned()).when_some(
                     total.filter(|n| *n > 0),
