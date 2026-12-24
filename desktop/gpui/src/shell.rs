@@ -6,7 +6,7 @@ mod navigation;
 mod places;
 use history::History;
 use places::Place;
-pub(crate) use tools::has_active_job;
+pub(crate) use tools::{has_active_job, has_unsaved_settings};
 impl Global for Appearance {}
 #[cfg(feature = "dev-stats")]
 mod pacing;
@@ -17,6 +17,7 @@ use crate::{
     components::*,
     data::{Estate, Source},
     theme::{Appearance, GlassOpacity, Words, palette, words},
+    updates::{Notice, Updates},
     *,
 };
 use explorer::Explorer;
@@ -160,6 +161,18 @@ impl Shell {
                 cx.notify();
             }),
             cx.observe_global::<GlassOpacity>(|_, cx| cx.notify()),
+            cx.observe(&Updates::shared(cx), |_, _, cx| cx.notify()),
+            cx.subscribe(&Updates::shared(cx), |s, _, notice: &Notice, cx| {
+                // About already says where an update has got to.
+                let shown = s.route == Route::Settings
+                    && s.workspace
+                        .as_ref()
+                        .is_some_and(|ws| ws.tools.read(cx).shows_about())
+                    && Updates::shared(cx).read(cx).phase.text(cx) == notice.0;
+                if !shown {
+                    s.tell(notice.0.clone(), cx)
+                }
+            }),
             cx.observe_window_appearance(window, |this, window, cx| {
                 if this.appearance == Appearance::System {
                     this.appearance.apply(window, cx);
@@ -410,6 +423,25 @@ impl Shell {
             "gpui-glass",
             &level.map(|v| v.to_string()).unwrap_or_default(),
         );
+    }
+
+    /// On unless it was turned off.
+    pub(crate) fn looks_for_updates() -> bool {
+        !std::fs::read_to_string(Self::preference("gpui-updates")).is_ok_and(|v| v.trim() == "off")
+    }
+    fn remember_updates(on: bool) {
+        Self::store("gpui-updates", if on { "on" } else { "off" });
+    }
+
+    fn show_about(&mut self, win: &mut Window, cx: &mut Context<Self>) {
+        // About says the same, with a button.
+        self.notice = None;
+        self.show(Route::Settings, win, cx);
+        match &self.workspace {
+            Some(ws) => ws.tools.update(cx, |t, cx| t.show_about(win, cx)),
+            // Settings needs an open database. An update may be what opens it.
+            None => cx.open_url(azdocs::update::RELEASES),
+        }
     }
     fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let selection = cx.prompt_for_paths(PathPromptOptions {
@@ -672,6 +704,11 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|s, _: &ShowSettings, w, cx| s.open_place(Place::Settings, w, cx)),
             )
+            .on_action(cx.listener(|s, _: &ShowAbout, w, cx| s.show_about(w, cx)))
+            .on_action(cx.listener(|s, _: &CheckForUpdates, w, cx| {
+                Updates::shared(cx).update(cx, |u, cx| u.look(true, cx));
+                s.show_about(w, cx);
+            }))
             .on_action(cx.listener(|s, _: &NextView, w, cx| s.step_view(1, w, cx)))
             .on_action(cx.listener(|s, _: &PreviousView, w, cx| s.step_view(-1, w, cx)))
             .on_action(cx.listener(|s, _: &SearchResources, w, cx| {

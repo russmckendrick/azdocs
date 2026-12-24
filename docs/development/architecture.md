@@ -68,6 +68,7 @@ flowchart LR
 | `src/topology/` | View-ready relationship graphs for the desktop maps: estate lanes, group drill-in with folding, ×N aggregation, ghost stubs for other groups and bounded neighbourhoods, with honest drawn/folded/aggregated counts. `groups.rs` decides group membership |
 | `src/iac/` | Bicep, Terraform and Azure CLI emitters |
 | `cli/src/` | `main.rs` picks the mode and runs commands; `app/` opens the window and hosts website capture; `mcp/` is the protocol, the questions (`estate.rs`) and the exports (`export.rs`) |
+| `src/update.rs` | Finding a newer release on GitHub, checking its disk image and replacing a Mac app. Used by the desktop app only |
 | `src/config.rs`, `src/config/` | Resolved runtime settings, versioned editable documents, inheritance, atomic conflict-checked TOML edits and native secret-store abstraction (`deny_unknown_fields`) |
 | `src/auth/` | `TokenProvider`, cached OAuth2 credentials flow and shared advisory Azure RBAC diagnostics |
 | `src/arg/` | ARG client: `$skipToken` pagination, 429 backoff, quota-header pacing |

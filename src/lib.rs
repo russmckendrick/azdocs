@@ -17,3 +17,4 @@ pub mod report;
 pub mod store;
 pub mod topology;
 pub mod tui;
+pub mod update;

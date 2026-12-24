@@ -793,6 +793,7 @@ impl Tools {
             (Pane::Defaults, &a["defaults"], IconName::Settings),
             (Pane::Shortcuts, &t.shortcuts, IconName::Command),
             (Pane::Diagnostics, &w.gpui.diagnostics, IconName::Database),
+            (Pane::About, &t.about, IconName::Info),
         ] {
             if self.pane == pane {
                 heading = name;
@@ -803,7 +804,15 @@ impl Tools {
                     .w_full()
                     .px_2()
                     .accessibility_label(name.clone())
-                    .child(navigation_label(icon, name))
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .child(navigation_label(icon, name).flex_1().min_w_0())
+                            .when(
+                                pane == Pane::About && Updates::shared(cx).read(cx).phase.waiting(),
+                                |v| v.child(dot(on_row(self.pane == pane, p.accent, cx))),
+                            ),
+                    )
                     .on_click(cx.listener(move |s, _, win, cx| {
                         if s.pane != pane {
                             s.request(Pending::Pane(pane), win, cx);
@@ -1090,6 +1099,8 @@ impl Tools {
                     group(cx).child(rows(places, (0., 0.), cx)),
                     cx,
                 ));
+        } else if self.pane == Pane::About {
+            body = body.child(self.about(cx));
         } else if self.pane == Pane::Websites {
             body = body.child(self.websites(cx));
         } else if let Some(doc) = &self.document {

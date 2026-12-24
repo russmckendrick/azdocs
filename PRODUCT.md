@@ -16,7 +16,8 @@ One read-only collection through Azure Resource Graph becomes a durable local
 SQLite snapshot. Exploring saved evidence, tracing relationships and exporting
 diagrams and reports all run against that snapshot offline. Desktop collection
 can also capture website images; collecting or refreshing that evidence needs
-network access.
+network access. The desktop app also asks GitHub whether there is a new version,
+unless that is turned off; the command and the MCP server never do.
 
 That single decision is the product. It makes the output reproducible, makes it
 diffable against last month's collection, and means the tool needs nothing more

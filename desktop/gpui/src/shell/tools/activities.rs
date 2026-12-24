@@ -54,6 +54,16 @@ pub(crate) fn has_active_job(cx: &mut App) -> bool {
     true
 }
 
+/// Whether any window has changes in Settings that were not saved.
+pub(crate) fn has_unsaved_settings(cx: &App) -> bool {
+    bars(cx).any(|bar| {
+        bar.read(cx).owner.upgrade().is_some_and(|shell| {
+            let workspace = shell.read(cx).workspace.as_ref();
+            workspace.is_some_and(|ws| ws.tools.read(cx).dirty(cx))
+        })
+    })
+}
+
 /// Owned by the window so a source change doesn't lose completed outputs.
 pub(in crate::shell) struct ActivityBar {
     owner: WeakEntity<Shell>,

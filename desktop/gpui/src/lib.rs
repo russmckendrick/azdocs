@@ -9,6 +9,7 @@ mod queries;
 mod record;
 mod shell;
 mod theme;
+mod updates;
 mod work;
 
 use anyhow::Context as _;
@@ -34,6 +35,8 @@ actions!(
         ShowPublish,
         ShowSnapshots,
         ShowSettings,
+        ShowAbout,
+        CheckForUpdates,
         NextView,
         PreviousView,
         ClosePanel
@@ -50,6 +53,7 @@ fn init(cx: &mut App, labels: Arc<Labels>) {
     gpui_kit::init(cx);
     cx.set_app_identity(APP_ID, &labels.gpui.title);
     cx.set_global(Words(labels));
+    updates::Updates::create(cx);
     let shortcut = |key, action| {
         KeyBinding::load(key, action, None, false, None, cx)
             .expect("static azdocs shortcuts are validated in UI tests")
@@ -79,6 +83,9 @@ fn init(cx: &mut App, labels: Arc<Labels>) {
     cx.bind_keys(bindings);
     let w = words(cx);
     let menu = Menu::new(w.gpui.brand.clone()).items([
+        MenuItem::action(w.gpui.updates.about_menu.clone(), ShowAbout),
+        MenuItem::action(w.gpui.updates.check_menu.clone(), CheckForUpdates),
+        MenuItem::separator(),
         MenuItem::action(w.desktop.shell.open_data.clone(), OpenData),
         MenuItem::action(w.gpui.find_anything.clone(), SearchResources),
         MenuItem::separator(),
@@ -147,6 +154,7 @@ pub fn run(launch: Launch) -> anyhow::Result<()> {
                 eprintln!("{error}");
             }
             init(cx, labels);
+            updates::Updates::start(Shell::looks_for_updates(), cx);
             let bounds = Bounds::centered(None, size(px(1380.), px(850.)), cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {

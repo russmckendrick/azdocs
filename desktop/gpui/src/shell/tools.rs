@@ -1,8 +1,9 @@
+mod about;
 mod activities;
 mod jobs;
 pub(super) use activities::ActivityBar;
 use activities::Job;
-pub(crate) use activities::has_active_job;
+pub(crate) use activities::{has_active_job, has_unsaved_settings};
 mod settings;
 mod specimen;
 use super::*;
@@ -93,6 +94,7 @@ enum Pane {
     Websites,
     Shortcuts,
     Diagnostics,
+    About,
 }
 
 pub(super) struct Tools {
@@ -126,6 +128,7 @@ pub(super) struct Tools {
     auto_capture: bool,
     pub(super) glass: Entity<SliderState>,
     _glass_events: [Subscription; 2],
+    _updates: Subscription,
 }
 impl Tools {
     pub(super) fn new(
@@ -189,6 +192,7 @@ impl Tools {
             auto_capture: false,
             glass,
             _glass_events: glass_events,
+            _updates: cx.observe(&Updates::shared(cx), |_, _, cx| cx.notify()),
         }
     }
     pub(super) fn blocks_close(&self, cx: &mut App) -> bool {
@@ -250,6 +254,14 @@ impl Tools {
     }
     pub(super) fn start_setup(&mut self) {
         self.pane = Pane::Connection;
+    }
+    pub(super) fn shows_about(&self) -> bool {
+        self.pane == Pane::About
+    }
+    pub(super) fn show_about(&mut self, win: &mut Window, cx: &mut Context<Self>) {
+        if self.pane != Pane::About {
+            self.request(settings::Pending::Pane(Pane::About), win, cx);
+        }
     }
     pub(super) fn tenants(&mut self, win: &mut Window, cx: &mut Context<Self>) {
         if self.pane != Pane::Connection {

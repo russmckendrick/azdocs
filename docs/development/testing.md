@@ -40,6 +40,7 @@ flowchart TD
 | Desktop window | GPUI's test platform: opens the workspaces, clicks, types and checks what is shown and laid out | `desktop/gpui/src/shell/tests.rs`, `desktop/gpui/src/explorer/tests.rs` |
 | The program | The real executable: config output, and the MCP server spoken to in JSON-RPC | `cli/tests/config.rs`, `cli/tests/mcp.rs` |
 | Website capture | The real executable photographing a local site; needs a graphical session | `cli/tests/capture.rs` (ignored by default) |
+| Updates | Release answers, downloads and checksums against a local server, and replacing an unsigned app. Two ignored tests ask GitHub, and install a copy of a signed app named by `AZDOCS_SIGNED_APP` | `src/update.rs` |
 
 What to check by eye on a map is in the
 [map contract](desktop-relationships.md#tests-and-review).

@@ -19,7 +19,8 @@ azdocs --version
 
 On an Apple silicon Mac this installs the signed and notarized app and links the
 command inside it, with its manual page and shell completions. On Intel Macs and
-Linux it installs the command alone. `brew upgrade --cask azdocs` updates it.
+Linux it installs the command alone. `brew upgrade --cask azdocs` updates it. A Mac app
+installed from the disk image can [update itself](desktop.md#about-and-updates).
 
 ### Moving from 0.4 or earlier
 
@@ -119,8 +120,8 @@ per file as a release is downloaded, so even a signed installer can show
 **Windows protected your PC** for a few days after a release, and an
 unsigned one always does. Verify the download's checksum (or its attestation with
 `gh attestation verify`), then choose **More info › Run anyway**. The
-installed app itself never contacts anything but Azure and the websites you
-ask it to capture.
+installed app itself never contacts anything but Azure, the websites you
+ask it to capture and, for [new versions](desktop.md#about-and-updates), GitHub.
 
 On Windows, download the MSI together with its matching `.sha256` file, verify
 it with `Get-FileHash` as in the example above, then run it. It adds azdocs to

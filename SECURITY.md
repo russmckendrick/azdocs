@@ -39,6 +39,10 @@ duplicate versions and registries), and release archives carry a signed build-pr
   potentially sensitive website images. They are not encrypted by azdocs.
   Protect the database, its WAL/SHM files, backups and exported reports using
   operating-system permissions and your organisation's storage controls.
+- The desktop app asks GitHub for new versions, unless that is turned off. The
+  request carries no version, tenant or estate details. A Mac app replaces itself
+  only when asked, with a download that matches its published checksum, is signed by
+  the same developer and is accepted by macOS.
 - Desktop website capture visits discovered URLs using the machine's network
   access, including VPN access. Capture uses a separate session without your
   browser cookies or Azure credentials. Saved images may contain login or

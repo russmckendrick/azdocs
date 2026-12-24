@@ -227,6 +227,10 @@ runtime, because the window and the webview each need the main thread.
 - **The MCP server never reaches Azure, the secret store or a delete.** An assistant
   can be steered by text in the estate it reads. Adding a tool that acts is a product
   decision (see PRODUCT.md), not a convenience.
+- **Updates** are the desktop app's only. `src/update.rs` finds, checks and installs a
+  release; `desktop/gpui/src/updates.rs` holds where that has got to. It finds files by
+  the names `release.yml` gives them, so a renamed disk image or checksum stops updates
+  for everyone already on an older version. Never loosen a check in `check_app`.
 - **Website capture** is `azdocs capture-host`, started by the window. Keep
   `desktop/capture` free of azdocs types, so it can be type-checked for other
   systems on its own.

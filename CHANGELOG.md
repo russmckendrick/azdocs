@@ -26,6 +26,10 @@ are cut from the Unreleased section at tag time; see
 - The estate map and Regions can be saved as an SVG, still or animated.
 - Charts in **Review**, beside the list. Findings, Tags and Changes each show how
   much, what and where, and selecting a bar or a cell filters the list.
+- **Settings › About**, with the version, links, licences and updates. The app asks
+  GitHub for a new version when it opens and once a day, unless you turn that off. A
+  Mac app from the disk image can then replace itself, Homebrew copies show the
+  command, and Windows and Linux open the download page.
 
 ### Changed
 

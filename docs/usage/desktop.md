@@ -5,7 +5,8 @@
 The desktop app explores the same SQLite snapshots as the command and the
 terminal browser. It is the same program: `azdocs app` in a terminal opens the
 window, and so does the app icon. Browsing never contacts Azure. Collection,
-connection tests and website capture do, and only when you ask.
+connection tests and website capture do, and only when you ask. The app also asks
+GitHub for [new versions](#about-and-updates), which you can turn off.
 
 **Every resource in scope is represented on the map**: drawn as its own node,
 folded into its host (network cards and disks into their VM, children into
@@ -135,7 +136,8 @@ browser and stays still for people who ask for reduced motion.
 Use **View options** (anchored at the top right) for the minimap, path
 motion and shortcut help. The appearance pane offers reduced motion for the
 session. Theme choice is stored separately in `gpui-theme` beside the
-default azdocs configuration, and the glass opacity in `gpui-glass`.
+default azdocs configuration, the glass opacity in `gpui-glass` and the
+choice about updates in `gpui-updates`.
 
 ## Workspaces
 
@@ -261,5 +263,26 @@ and exported files. macOS asks for permission before the first one. Notification
 - Exports use saved evidence only, with your report branding, themes, fonts and
   [labels](../reference/labels.md). An export cannot be interrupted once a
   document has started.
+
+## About and updates
+
+**Settings › About** has the version, links, licences and updates. On macOS it is also
+in the app's menu, with **Check for Updates…**.
+
+An installed copy asks GitHub for a new version a few seconds after it opens and once
+a day. Turn that off with **Look for updates automatically**. The request says nothing
+about you or your estate, and nothing is downloaded until you choose to. A new version
+is announced once above the workspace, and leaves a dot on Settings.
+
+| Installed from | Updates with |
+|---|---|
+| Homebrew | `brew upgrade --cask azdocs`, which About shows and can copy |
+| The macOS disk image | **Install update**, then **Restart** |
+| The Windows installer, DEB package or an archive | **Open the download page**, then install as before |
+
+Before a Mac app replaces itself, it checks the download against its published
+checksum, that it is the right version of azdocs signed by the same developer as the
+copy you have, and that macOS would open it. If anything is wrong, the app you have
+stays. **Restart** waits for a running job, and for unsaved changes in Settings.
 
 Next: [Snapshots](snapshots.md)

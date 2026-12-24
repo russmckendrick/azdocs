@@ -222,6 +222,10 @@ impl Shell {
                     azdocs::labels::fill(&nav.high_findings_badge, &[("count", &high)])
                 );
             }
+            let update = place == Place::Settings && Updates::shared(cx).read(cx).phase.waiting();
+            if update {
+                hint = format!("{hint} · {}", words(cx).gpui.updates.waiting);
+            }
             let icon = Icon::new(icon).size(px(17.)).text_color(p.sidebar_icon);
             let button = plain(place.id())
                 .bg(if active {
@@ -233,13 +237,14 @@ impl Shell {
                 .h(px(30.))
                 .rounded(px(8.))
                 .toggled(active)
-                .tooltip(hint)
-                .accessibility_label(name.to_owned())
+                .tooltip(hint.clone())
+                .accessibility_label(if update { hint } else { name.to_owned() })
                 .on_click(cx.listener(move |s, _, win, cx| s.open_place(place, win, cx)));
             if compact {
                 return button.w(px(44.)).self_center().px_0().child(
-                    div().relative().child(icon).when(alerts, |v| {
-                        v.child(dot(p.danger).absolute().top(px(-3.)).right(px(-5.)))
+                    div().relative().child(icon).when(alerts || update, |v| {
+                        let tone = if alerts { p.danger } else { p.accent };
+                        v.child(dot(tone).absolute().top(px(-3.)).right(px(-5.)))
                     }),
                 );
             }
@@ -260,6 +265,7 @@ impl Shell {
                             })
                             .child(name.to_owned()),
                     )
+                    .when(update, |v| v.child(dot(p.accent)))
                     .when(alerts, |v| {
                         v.child(
                             div()

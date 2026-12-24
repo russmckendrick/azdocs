@@ -214,6 +214,8 @@ mod tests {
     /// Every placeholder the code fills. A `{cnt}` typo in the built-in file
     /// fails here rather than printing itself.
     const KNOWN_PLACEHOLDERS: &[&str] = &[
+        "size",
+        "reason",
         "base",
         "base_date",
         "delta",

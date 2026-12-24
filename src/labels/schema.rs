@@ -36,9 +36,50 @@ pub struct Labels {
     pub gpui: GpuiLabels,
 }
 
+/// Settings › About, and the app's updates.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateLabels {
+    pub about_menu: String,
+    pub check_menu: String,
+    pub tagline: String,
+    pub source: String,
+    pub releases: String,
+    pub problem: String,
+    pub licences: String,
+    pub legal: String,
+    pub heading: String,
+    pub automatic: String,
+    pub automatic_hint: String,
+    pub not_installed: String,
+    pub translocated: String,
+    pub idle: String,
+    pub checking: String,
+    pub latest: String,
+    pub available: String,
+    pub found: String,
+    pub waiting: String,
+    pub downloading: String,
+    pub megabytes: String,
+    pub installing: String,
+    pub ready: String,
+    pub check_failed: String,
+    pub install_failed: String,
+    pub unsaved: String,
+    pub look: String,
+    pub install: String,
+    pub again: String,
+    pub restart: String,
+    pub copy_command: String,
+    pub open_download: String,
+    pub notes: String,
+    pub homebrew: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GpuiLabels {
+    pub updates: UpdateLabels,
     pub publish: String,
     pub snapshots: String,
     pub places: String,
