@@ -1,4 +1,5 @@
 //! Each review keeps its own filter and scroll position across workspace changes.
+mod charts;
 mod filters;
 mod history;
 mod inspector;
@@ -14,6 +15,7 @@ use azdocs::{
     model::{rows::cell_to_string, short_name},
     store::Store,
 };
+use charts::{Charts, Dim, Facts, Key};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -69,6 +71,8 @@ struct Drill {
     tag: TagFilter,
     marking: bool,
     pane: Tab,
+    /// What was chosen on the charts, beside the filters with a control of their own.
+    facets: Vec<(Dim, Key)>,
 }
 
 pub(super) struct Review {
@@ -98,6 +102,10 @@ pub(super) struct Review {
     applied: SharedString,
     health: bool,
     drill: Drill,
+    facts: Vec<Facts>,
+    charts: Charts,
+    /// Room for a column of its own that says where an entry is.
+    roomy: bool,
 }
 
 fn findings(e: &Estate, w: &Labels) -> Vec<Entry> {
@@ -449,6 +457,9 @@ impl Review {
             focus: cx.focus_handle().tab_stop(true),
             health: false,
             drill: Drill::default(),
+            facts: vec![],
+            charts: Charts::new(route),
+            roomy: false,
             groups: Vec::new(),
             requested: None,
             applied: SharedString::default(),
@@ -525,7 +536,8 @@ impl Review {
                     r.index();
                     *totals.entry(r.category.clone()).or_insert(0usize) += 1;
                 }
-                Ok::<_, anyhow::Error>((rows, totals))
+                let facts = charts::facts(&e, &rows, route);
+                Ok::<_, anyhow::Error>((rows, totals, facts))
             })
         });
         self.pending = Some(cx.spawn(async move |this, cx| {
@@ -539,7 +551,8 @@ impl Review {
                     });
                 }
                 match result {
-                    Ok((rows, totals)) => {
+                    Ok((rows, totals, facts)) => {
+                        s.facts = facts;
                         s.totals = totals;
                         s.entries = rows;
                         if let Some(state) = restore
@@ -585,6 +598,7 @@ impl Review {
     ) {
         self.input.update(cx, |v, cx| v.set_value("", win, cx));
         self.drill = Drill::default();
+        self.selected = None;
         self.requested = None;
         self.subscription = sub;
         self.category = None;
@@ -670,9 +684,6 @@ impl Review {
     fn apply(&mut self, cx: &mut Context<Self>) {
         self.applied = self.input.read(cx).value();
         let needle = self.applied.trim().to_lowercase();
-        let category = self.category.as_ref().or_else(|| {
-            (self.route == Route::Changes).then_some(&words(cx).common.columns.resources)
-        });
         // A selected bar filters the results, never the other bars. Count during the
         // same pass as search so switching filters always gives the advertised total.
         let mut counts = BTreeMap::<&str, usize>::new();
@@ -680,22 +691,13 @@ impl Review {
             .entries
             .iter()
             .enumerate()
-            .filter(|(ix, r)| {
-                self.in_subscription(r)
-                    && self
-                        .drill
-                        .subject
-                        .as_ref()
-                        .is_none_or(|id| r.id.as_ref() == Some(id))
-                    && self.matches_tag(*ix)
-                    && category.is_none_or(|v| v == &r.category)
-                    && r.search.contains(&needle)
-            })
+            .filter(|(ix, _)| self.passes(*ix, &needle, &[Dim::Badge], cx))
             .inspect(|(_, r)| *counts.entry(&r.badge).or_default() += 1)
             .filter(|(_, r)| self.filter.as_ref().is_none_or(|v| v == &r.badge))
             .map(|(ix, _)| ix)
             .collect();
         self.badge_counts = counts.into_iter().map(|(k, n)| (k.to_owned(), n)).collect();
+        self.count_charts(&needle, cx);
         self.groups.clear();
         if self.grouping() != Grouping::Individual {
             let mut keys = BTreeMap::new();
@@ -743,7 +745,10 @@ impl Review {
         } else {
             Tab::Evidence
         };
-        self.selected = if self.route != Route::Governance && !self.grouped() {
+        // Someone who works through the list goes on to its first entry. Someone who
+        // works with the charts keeps them.
+        let follow = self.selected.is_some() || !self.charts.shown || self.drill.subject.is_some();
+        self.selected = if follow && self.route != Route::Governance && !self.grouped() {
             self.visible.first().copied()
         } else {
             None
@@ -973,7 +978,7 @@ impl Review {
             .aria_label(format!("{} · {} · {}", r.badge, r.title, r.subtitle))
             .aria_selected(selected)
             .w_full()
-            .h(px(if governance { 50. } else { 54. }))
+            .h(px(46.))
             .px(px(14.))
             .gap_2()
             .rounded(px(9.))
@@ -996,9 +1001,10 @@ impl Review {
                 .find(|s| s.id == g.subscription)
                 .map_or(g.subscription.as_str(), |s| s.name.as_str());
             let tags = row.resource.tags.as_ref().and_then(Value::as_object);
-            let missing_chip = r.details.first().map(|(_, missing)| {
+            let missing = record::missing_tags(&self.estate, row);
+            let missing_chip = (!missing.is_empty()).then(|| {
                 chip(
-                    format!("{}: {missing}", w.desktop.governance.gaps),
+                    format!("{}: {}", w.desktop.governance.gaps, missing.join(", ")),
                     on_row(selected, p.danger_text, cx),
                 )
             });
@@ -1055,9 +1061,11 @@ impl Review {
                 } else {
                     humanize(&r.category)
                 };
+                let group = self.estate.groups[row.group].name.as_str();
                 [
                     r.subtitle.as_str(),
-                    self.estate.groups[row.group].name.as_str(),
+                    // It has a column of its own when there is room.
+                    if self.roomy { "" } else { group },
                     context.as_str(),
                 ]
                 .into_iter()
@@ -1100,24 +1108,55 @@ impl Review {
                 })
                 .child(
                     h_flex()
-                        .gap_2()
-                        .w(px(if self.route == Route::Changes {
-                            128.
-                        } else {
-                            76.
-                        }))
+                        .w(px(
+                            if self.route != Route::Findings && self.steps(cx).start > 0 {
+                                142.
+                            } else if self.route == Route::Changes {
+                                84.
+                            } else {
+                                68.
+                            },
+                        ))
                         .flex_none()
-                        .child(dot(on_row(selected, self.color(&r.badge, cx), cx)))
                         .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(r.badge.clone()),
+                            chip(
+                                r.badge.clone(),
+                                on_row(selected, ink(self.color(&r.badge, cx), cx), cx),
+                            )
+                            .font_weight(FontWeight::SEMIBOLD),
                         ),
                 )
-                .child(lines(&r.title, &subtitle, selected, cx));
+                // Every row keeps the room, so that the columns line up.
+                .child(div().size(px(20.)).flex_none().children(icon.or_else(|| {
+                    r.id.as_deref()
+                        .and_then(|id| self.estate.subscription_scope(id))
+                        .map(|_| art(&subscription_art()))
+                })))
+                .child(lines(&r.title, &subtitle, selected, cx))
+                .when(self.roomy, |v| {
+                    let facts = &self.facts[ix];
+                    let name = facts.group.map(|g| self.estate.groups[g].name.as_str());
+                    let sub = facts
+                        .branch
+                        .map(|b| self.estate.subscriptions[b].name.as_str());
+                    v.child(div().w(relative(0.26)).flex_none().child(lines(
+                        name.or(sub).unwrap_or_default(),
+                        if name.is_some() {
+                            sub.unwrap_or_default()
+                        } else {
+                            &w.gpui.chart_no_group
+                        },
+                        selected,
+                        cx,
+                    )))
+                });
         }
-        item.children(self.locate(("entry-map", ix), ix, selected, cx))
+        item.child(h_flex().w(px(28.)).flex_none().children(self.locate(
+            ("entry-map", ix),
+            ix,
+            selected,
+            cx,
+        )))
     }
     /// The way to the map, for an entry about a resource in this snapshot.
     fn locate(
@@ -1183,7 +1222,7 @@ impl Review {
             .aria_selected(here)
             .when(here, |v| v.bg(p.selection).text_color(p.on_fill))
             .when(!here, |v| v.hover(|v| v.bg(p.hover)))
-            .h(px(54.))
+            .h(px(46.))
             .px(px(14.))
             .gap_3()
             .rounded(px(9.))
@@ -1199,6 +1238,18 @@ impl Review {
                 here,
                 cx,
             ))
+            .when(self.roomy, |v| {
+                let most = self.groups.iter().map(|g| g.1.len()).max().unwrap_or(1);
+                v.child(
+                    meter(
+                        items.len() as f32 / most as f32,
+                        on_row(here, max_color, cx),
+                        cx,
+                    )
+                    .w(relative(0.2))
+                    .flex_none(),
+                )
+            })
             .when(self.grouping() == Grouping::Resource, |v| {
                 v.child(tally(items.len(), here, cx)).children(self.locate(
                     ("grouped-map", pos),
@@ -1310,6 +1361,7 @@ impl Review {
 }
 impl Render for Review {
     fn render(&mut self, win: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.roomy = win.viewport_size().width >= win.rem_size() * 80.;
         let p = palette(cx);
         let w = words(cx);
         let d = &w.desktop;
@@ -1362,6 +1414,7 @@ impl Render for Review {
         if self.pending.is_some() {
             return page.child(empty(&d.shell.loading_title, "", cx));
         }
+        let charts = self.charts_open();
         let mut middle = v_flex().flex_1().min_w_0().child(self.search_bar(cx));
         if gov {
             middle = middle.child(
@@ -1392,10 +1445,15 @@ impl Render for Review {
         } else {
             middle.child(self.list(cx))
         };
-        let panel = self
-            .selected
-            .map(|i| self.panel(i, cx))
-            .or_else(|| gov.then(|| self.governance_panel(cx)));
+        let panel = self.selected.map(|i| self.panel(i, cx)).or_else(|| {
+            charts.then(|| {
+                if gov {
+                    self.governance_panel(cx)
+                } else {
+                    self.dashboard(cx)
+                }
+            })
+        });
         page.child(
             h_flex()
                 .flex_1()
@@ -1408,7 +1466,7 @@ impl Render for Review {
                     v.child(
                         rail(
                             ("evidence", ix),
-                            if changes { 0.4 } else { 0.33 },
+                            if changes { 0.4 } else { 0.36 },
                             330.,
                             detail,
                         )

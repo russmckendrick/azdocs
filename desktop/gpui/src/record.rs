@@ -163,7 +163,7 @@ pub(crate) fn mention(e: &Estate, ix: usize, icon: &Arc<Image>, cx: &App) -> Div
         )
 }
 
-fn missing_tags(e: &Estate, row: &crate::data::Row) -> Vec<String> {
+pub(crate) fn missing_tags(e: &Estate, row: &crate::data::Row) -> Vec<String> {
     let mut keys = Vec::new();
     for &i in &row.issues {
         let f = &e.findings[i];

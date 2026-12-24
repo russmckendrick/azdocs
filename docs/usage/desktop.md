@@ -174,7 +174,15 @@ default azdocs configuration, and the glass opacity in `gpui-glass`.
 
 ## Follow an investigation
 
-Select a finding to read its structured evidence. **Raw JSON** expands
+The charts beside the list in **Review** are also its filters. In **Findings** they
+show severity, what needs attention by check, category or resource type, and where it
+is by resource group or subscription. Select a bar, a name or a single cell to narrow
+the list, and select it again to go back. **Tags** charts coverage by key and by
+subscription, and **Changes** charts what was added, changed or removed and where.
+**Charts** hides them to give the list the whole width.
+
+Select a finding to read its structured evidence, which takes the place of the charts
+until you close it. **Raw JSON** expands
 the original detail. Choose **Show on map** to see where the resource is, or **Explore
 connections** on the **Connections** tab for only what it touches.
 Back returns to the same finding, filters and inspector tab. Select

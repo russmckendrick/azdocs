@@ -117,6 +117,7 @@ face. The PDF has [its own fonts](themes.md#fonts).
 | Role | Size | Weight |
 |---|---:|---:|
 | Overview figure | 36 to 48px | 700 |
+| Figure in a ring | As large as clears the ring | 700 |
 | Count in a list on the Overview | 20px | 600 |
 | Page or tenant title | 20px | 600 to 700 |
 | Inspector title | 17px | 600 |
@@ -141,7 +142,12 @@ Size and weight carry the hierarchy first, then the two text levels.
 ## Components
 
 - **Overview cards** are for the Overview. Other places use lists, maps and grouped
-  panels, so that they stay dense.
+  panels, so that they stay dense. Review is the one exception, below.
+- **Review charts** are cards in the panel beside the list, never above it: the list
+  keeps its height. Selecting a row puts the inspector in their place, and closing it
+  brings them back. Every bar and cell is a filter, and its number is what a click
+  gives. A chart leaves out its own filter, so the other choices stay in view. Text
+  starts under the heading, and the numbers of a column share one right edge.
 - **Lists** have inset, rounded rows on the sheet. The Azure icon is 20px, with the
   name and a second line beside it. On a selected row every colour turns white.
 - **Inspectors** have the icon, name and type centred at the top, then grouped panels

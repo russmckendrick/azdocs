@@ -24,6 +24,8 @@ are cut from the Unreleased section at tag time; see
 - **Focus mode** gives the map the whole window and keeps only the connections of
   what is selected bright.
 - The estate map and Regions can be saved as an SVG, still or animated.
+- Charts in **Review**, beside the list. Findings, Tags and Changes each show how
+  much, what and where, and selecting a bar or a cell filters the list.
 
 ### Changed
 
@@ -44,6 +46,8 @@ are cut from the Unreleased section at tag time; see
   snapshot trend is only in Timeline now.
 - Connectors on the estate map go round cards and names and keep apart from each
   other, and linked cards sit closer together.
+- Lists in **Review** fit more rows. Each finding and change shows its resource group
+  and subscription in a column, and the filters take two rows.
 - **Find anything** searches views and resources together and replaces the
   workspace menu.
 - Collecting and website screenshots have moved from Settings to Snapshots.

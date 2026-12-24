@@ -444,6 +444,9 @@ fn unit_findings_can_toggle_evidence_and_dismiss_details(cx: &mut TestAppContext
     cx.run_until_parked();
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
+        assert!(win.find(("rank", 0usize)).visible());
+        win.click(("entry", 0usize), cx);
+        assert!(win.try_find(("rank", 0usize)).is_none());
         win.click("raw", cx);
         win.click("raw", cx);
         win.click("select-rows", cx);
@@ -451,6 +454,7 @@ fn unit_findings_can_toggle_evidence_and_dismiss_details(cx: &mut TestAppContext
         win.click("select-all", cx);
         win.click("close-evidence", cx);
         assert!(win.find("review-search").visible());
+        assert!(win.find(("rank", 0usize)).visible());
     })
     .unwrap();
 }
@@ -563,6 +567,7 @@ fn unit_back_restores_finding_evidence_after_opening_a_resource(cx: &mut TestApp
     cx.run_until_parked();
     cx.update_window(window, |_, win, cx| {
         win.render_frame(cx);
+        win.click(("entry", 0usize), cx);
         win.click("raw", cx);
         win.click("affected", cx);
     })

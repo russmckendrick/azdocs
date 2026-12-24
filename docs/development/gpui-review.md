@@ -36,7 +36,7 @@ the illustrative Contoso data.
 |---|---|
 | [Places and views](../../desktop/gpui/src/shell/places.rs) | Toggle the left sidebar, open a second window, cancel Find and use Back and Forward independently in each window. |
 | [Overview](../../desktop/gpui/src/shell/maps/overview.rs) | Check the page on a first snapshot, with one subscription and with no findings. Each figure appears once. Select a severity, a failing check or a resource type and check the filtered count. Open a priority finding and verify its exact occurrence. |
-| [Findings](../../desktop/gpui/src/shell/review.rs) | Group by resource or check, drill into occurrences and verify the marked set stays separate from the preview. |
+| [Findings](../../desktop/gpui/src/shell/review.rs) | Select bars and cells in the charts and compare each number with the list. Group by resource or check, drill into occurrences and verify the marked set stays separate from the preview. |
 | [Resource register](../../desktop/gpui/src/explorer/table.rs) | Resize columns, narrow a group, select a range and paste the TSV into a spreadsheet. |
 | [Map](../../desktop/gpui/src/shell/maps/explore.rs) | Follow a linked resource to the map, trace an edge via canvas click, inspect a resource in-place via the slide-in drawer, filter by legend family and use Back to restore the camera. |
 | [Regions](../../desktop/gpui/src/shell/maps/regions.rs) | Browse active, unmapped and unused Azure regions in the 3-column layout, hover pins in dense clusters, follow a paired region and drill into resource types. |

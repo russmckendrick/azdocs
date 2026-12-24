@@ -1,6 +1,5 @@
 use super::*;
 use gpui_kit::component::Disableable;
-use gpui_kit::component::chart::PieChart;
 
 fn share_label(n: usize, total: usize) -> String {
     const MIN: f64 = 0.1;
@@ -21,7 +20,6 @@ impl Maps {
     /// The ring and what its colours count.
     pub(super) fn severity(&self, b: &Summary, cx: &App) -> Div {
         let w = words(cx);
-        let p = palette(cx);
         let total = self.estate.findings.len();
         let mut slices = Vec::new();
         let mut legend = v_flex().flex_none().w(rems(8.5));
@@ -58,41 +56,14 @@ impl Maps {
                     .on_click(self.finding_action(Some(level))),
             );
         }
-        let chart = PieChart::new(slices)
-            .id("severity-ring")
-            .value(|s| s.0 as f32)
-            .color(|s| s.1)
-            .tooltip_name(|s| s.2.clone())
-            .inner_radius_ratio(0.68)
-            .pad_angle(0.03)
-            .appear(!cx.reduce_motion());
-        // As large as the hole takes.
-        let figure = match total {
-            0..1_000 => 2.6,
-            1_000..10_000 => 1.9,
-            10_000..100_000 => 1.5,
-            _ => 1.2,
-        };
-        let ring = div()
-            .relative()
-            .flex_none()
-            .size(rems(10.5))
-            .child(chart)
-            .child(
-                v_flex()
-                    .absolute()
-                    .inset_0()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .text_size(rems(figure))
-                            .line_height(rems(2.8))
-                            .font_weight(FontWeight::BOLD)
-                            .child(total.to_string()),
-                    )
-                    .child(quiet(w.desktop.nav.findings.clone(), p).text_xs()),
-            );
+        let ring = ring(
+            "severity-ring",
+            slices,
+            total.to_string(),
+            &w.desktop.nav.findings,
+            10.5,
+            cx,
+        );
         h_flex().flex_none().gap_4().child(ring).child(legend)
     }
 

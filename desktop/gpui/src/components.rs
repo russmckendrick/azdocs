@@ -4,6 +4,7 @@ use gpui_kit::{
     component::{
         ActiveTheme, Icon, Sizable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
+        chart::PieChart,
         h_flex,
         input::{Input, InputState},
         menu::{DropdownMenu, PopupMenuItem},
@@ -272,6 +273,77 @@ pub(crate) fn note(text: &str, cx: &App) -> Div {
         .child(text.to_owned())
 }
 
+/// The radius of a [`ring`] and of its hole, as shares of its width. The rest is
+/// room for the slice under the pointer, which lifts out.
+const RING: f32 = 0.46;
+const HOLE: f32 = 0.72;
+
+/// The largest text, in rems, that leaves a figure clear of the ring round it.
+fn figure_size(figure: &str, width: f32) -> f32 {
+    let hole = width * 2. * RING * HOLE;
+    // Bold figures are about 0.64 of their size wide, and a percent sign is 0.95.
+    let across: f32 = figure
+        .chars()
+        .map(|c| if c == '%' { 0.95 } else { 0.64 })
+        .sum();
+    (hole * 0.7 / across.max(0.64)).min(hole * 0.38)
+}
+
+/// Figures that all take the same width, so that a column of them lines up.
+pub(crate) fn figures(value: impl Into<SharedString>) -> Div {
+    div()
+        .font_features(FontFeatures(Arc::new(vec![("tnum".into(), 1)])))
+        .child(value.into())
+}
+
+/// A ring of counts round the figure they add up to.
+pub(crate) fn ring(
+    id: &'static str,
+    slices: Vec<(usize, Hsla, SharedString)>,
+    figure: String,
+    note: &str,
+    width: f32,
+    cx: &App,
+) -> Div {
+    let chart = PieChart::new(slices)
+        .id(id)
+        .value(|s| s.0 as f32)
+        .color(|s| s.1)
+        .tooltip_name(|s| s.2.clone())
+        .outer_radius(width * RING * cx.theme().font_size.as_f32())
+        .inner_radius_ratio(HOLE)
+        .pad_angle(0.03)
+        .appear(!cx.reduce_motion());
+    let text = figure_size(&figure, width);
+    div()
+        .relative()
+        .flex_none()
+        .size(rems(width))
+        .child(chart)
+        .child(
+            v_flex()
+                .absolute()
+                .inset_0()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .text_size(rems(text))
+                        .line_height(rems(text * 1.15))
+                        .font_weight(FontWeight::BOLD)
+                        .child(figure),
+                )
+                .child(
+                    div()
+                        .max_w(relative(0.6))
+                        .truncate()
+                        .text_xs()
+                        .text_color(palette(cx).secondary)
+                        .child(note.to_owned()),
+                ),
+        )
+}
+
 /// The number at the end of a [`row`].
 pub(crate) fn tally(value: usize, selected: bool, cx: &App) -> Div {
     div()
@@ -320,7 +392,7 @@ pub(crate) fn artwork(bytes: Vec<u8>) -> Arc<Image> {
     };
     Arc::new(Image::from_bytes(ImageFormat::Svg, bytes))
 }
-pub(crate) fn art(icon: &Arc<Image>) -> impl IntoElement {
+pub(crate) fn art(icon: &Arc<Image>) -> impl IntoElement + use<> {
     img(icon.clone())
         .size_5()
         .flex_none()
@@ -1050,6 +1122,22 @@ pub(crate) fn primary(id: &'static str) -> Button {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[::core::prelude::v1::test]
+    fn unit_ring_figure_stays_clear_of_the_ring() {
+        for width in [8., 10.5] {
+            let hole = width * 2. * RING * HOLE;
+            for figure in ["6", "55%", "100%", "1090", "12345", "123456"] {
+                let size = figure_size(figure, width);
+                let across = size * 0.64 * figure.chars().count() as f32;
+                assert!(across < hole * 0.8, "{figure} at {width}");
+                assert!(
+                    size * 15. >= 11.,
+                    "{figure} at {width} is too small to read"
+                );
+            }
+        }
+    }
 
     #[::core::prelude::v1::test]
     fn unit_json_highlighter_classifies_tokens_and_preserves_utf8_boundaries() {

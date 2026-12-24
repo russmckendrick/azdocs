@@ -1,4 +1,7 @@
-use super::{Grouping, Tab, TagFilter};
+use super::{
+    Grouping, Tab, TagFilter,
+    charts::{Dim, Key},
+};
 
 use crate::shell::{
     Route,
@@ -288,6 +291,170 @@ fn unit_query_health_opens_expanded_from_dashboard(cx: &mut TestAppContext) {
         assert_eq!(shell.read(cx).route, Route::Timeline);
         assert!(review.health);
         assert!(win.find("query-health").visible());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn unit_chart_counts_match_the_list_each_one_opens(cx: &mut TestAppContext) {
+    let (window, shell) = open(cx, 1380.);
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        go(&shell, Route::Findings, win, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        let r = shell.read(cx).workspace.as_ref().unwrap().reviews[0].clone();
+        let all = r.read(cx).entries.len();
+        for (ranking, place) in [
+            (Dim::Check, Dim::Group),
+            (Dim::Category, Dim::Branch),
+            (Dim::Kind, Dim::Group),
+        ] {
+            r.update(cx, |s, cx| {
+                s.charts.ranking = ranking;
+                s.charts.place = place;
+                s.apply(cx);
+                let options: Vec<_> = [(ranking, &s.charts.ranked), (place, &s.charts.places)]
+                    .into_iter()
+                    .flat_map(|(dim, slices)| {
+                        slices.iter().map(move |v| (dim, v.key.clone(), v.total()))
+                    })
+                    .collect();
+                for dim in [ranking, place] {
+                    let sum: usize = options.iter().filter(|o| o.0 == dim).map(|o| o.2).sum();
+                    assert_eq!(sum, all, "{dim:?} leaves none out");
+                }
+                for (dim, key, n) in options {
+                    s.set_facet(dim, key.clone(), true, cx);
+                    assert_eq!(s.visible.len(), n, "{dim:?} {key:?}");
+                    s.set_facet(dim, key, false, cx);
+                    assert_eq!(s.visible.len(), all);
+                }
+            });
+        }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn unit_chart_choice_keeps_the_others_in_view_and_can_be_removed(cx: &mut TestAppContext) {
+    let (window, shell) = open(cx, 1380.);
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        go(&shell, Route::Findings, win, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        let r = shell.read(cx).workspace.as_ref().unwrap().reviews[0].clone();
+        let all = r.read(cx).visible.len();
+        let checks = r.read(cx).charts.ranked.len();
+        assert!(checks > 1);
+        win.click(("rank", 0usize), cx);
+        assert!(r.read(cx).visible.len() < all);
+        assert_eq!(r.read(cx).charts.ranked.len(), checks);
+        win.render_frame(cx);
+        win.click(("facet", 0usize), cx);
+        assert_eq!(r.read(cx).visible.len(), all);
+        win.render_frame(cx);
+        win.click(("cell", 0usize), cx);
+        let s = r.read(cx);
+        assert_eq!(s.visible.len(), s.charts.places[0].counts[0]);
+        assert_eq!(
+            s.charts.places[0].counts[0],
+            s.badge_counts[&s.entries[0].badge]
+        );
+        win.click("review-charts", cx);
+        win.render_frame(cx);
+        assert!(win.try_find(("cell", 0usize)).is_none());
+        assert!(win.find("filter-high").visible());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn unit_changes_chart_opens_each_area_with_its_own_kinds(cx: &mut TestAppContext) {
+    let (window, shell) = open(cx, 1380.);
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        go(&shell, Route::Changes, win, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        let r = shell.read(cx).workspace.as_ref().unwrap().reviews[2].clone();
+        let areas: Vec<_> = r
+            .read(cx)
+            .charts
+            .ranked
+            .iter()
+            .map(|v| (v.key.clone(), v.total()))
+            .collect();
+        assert_eq!(
+            areas.iter().map(|a| a.1).sum::<usize>(),
+            r.read(cx).entries.len()
+        );
+        for (key, n) in areas {
+            let Key::Name(name) = &key else {
+                panic!("an area has a name")
+            };
+            assert_eq!(r.read(cx).totals[name], n);
+            r.update(cx, |s, cx| s.set_facet(Dim::Category, key, true, cx));
+            assert_eq!(r.read(cx).visible.len(), n);
+            win.render_frame(cx);
+        }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn unit_tag_charts_keep_every_action_and_can_be_hidden(cx: &mut TestAppContext) {
+    let (window, shell) = open(cx, 1380.);
+    cx.update_window(window, |_, win, cx| go(&shell, Route::Governance, win, cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        let r = shell.read(cx).workspace.as_ref().unwrap().reviews[1].clone();
+        for id in ["audit-gaps", "governance-findings", "filter-tagged"] {
+            assert!(win.try_find(id).is_some(), "{id}");
+        }
+        assert!(win.try_find(("branch-open", 0usize)).is_some());
+        win.click(("missing-key", 0usize), cx);
+        assert!(matches!(r.read(cx).drill.tag, TagFilter::Key(_, false)));
+        win.click("review-charts", cx);
+        assert!(win.try_find("audit-gaps").is_none());
+        assert!(win.find("filter-tagged").visible());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn unit_filter_keeps_the_side_someone_is_working_on(cx: &mut TestAppContext) {
+    let (window, shell) = open(cx, 960.);
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        go(&shell, Route::Findings, win, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        let r = shell.read(cx).workspace.as_ref().unwrap().reviews[0].clone();
+        win.click("filter-medium", cx);
+        assert!(r.read(cx).charts_open());
+        win.click(("entry", 2usize), cx);
+        assert!(!r.read(cx).charts_open());
+        win.click("filter-high", cx);
+        assert_eq!(r.read(cx).selected, Some(0));
+        win.click("review-charts", cx);
+        assert!(r.read(cx).charts_open());
+        assert_eq!(r.read(cx).visible, [0, 1]);
     })
     .unwrap();
 }
