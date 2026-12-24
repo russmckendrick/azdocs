@@ -31,7 +31,7 @@ selected identity, scope and permission diagnostic details.
 tenants; azdocs paces from quota headers and retries automatically. Lower
 `--concurrency` if it persists, or raise `max_attempts` / `max_delay_secs` in
 `[collect.retry]`. See [Collecting](collecting.md#throttling) and
-[Retries and timeouts](configuration.md#retries-and-timeouts).
+[Retries and timeouts](../reference/configuration-file.md#retries-and-timeouts).
 
 **`gave up after N attempts; last failure: …`** — a query hit the retry limit
 on transport errors or 5xx responses. The snapshot is `partial` and the query
@@ -40,7 +40,7 @@ can be re-run once the network is stable; `[collect.retry]` tunes the limit.
 **`AADSTS50059` / `AADSTS90002` against a Government or China tenant** — the
 profile is signing in to the public cloud. Set `cloud = "usgov"` or
 `cloud = "china"` on the tenant; see
-[Sovereign clouds](configuration.md#sovereign-clouds).
+[Sovereign clouds](../reference/configuration-file.md#sovereign-clouds).
 
 **`resource graph returned HTTP 400: BadRequest`** on a custom query — the
 KQL is invalid for ARG (the classic: naming a column `count`). Test with
@@ -68,7 +68,7 @@ The pack collects accessible control-plane configuration and service evidence:
 - RBAC assignments and role definitions are available through ARG, but the
   stored inventory is not a resolved effective-access graph or an Entra object
   directory. Live ARM permission diagnostics have their own
-  [coverage limits](permissions.md#how-it-decides-and-its-limits).
+  [coverage limits](permissions.md#what-it-cannot-tell-you).
 - Blob contents, Key Vault secret values, database contents and data-plane
   access checks are outside the collection scope.
 - Advisor recommendations contain estimated savings, not billed costs or

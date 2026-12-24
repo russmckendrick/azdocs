@@ -1,119 +1,96 @@
 # Collecting a snapshot
 
+[Usage](README.md) · [Connect to Azure](configuration.md) · [Snapshots](snapshots.md)
+
+A **snapshot** is a copy of your estate as it was at one moment: resources,
+settings, findings and how things connect. Everything else in azdocs works from
+snapshots, so collect again whenever you want newer information.
+
+## Collect
+
+In the desktop app, choose **Collect snapshot**. In a terminal:
+
 ```sh
 azdocs collect
 ```
 
-Runs the selected query pack, including user overrides, and stores the results
-as a new snapshot. With no filters, every loaded query runs; see the
-[query reference](../reference/queries.md) for the built-in catalogue:
+A small estate takes a minute or two; a large one takes longer.
 
 ```mermaid
 flowchart LR
-    signin[Sign in] --> check[Check permissions] --> query[Run the queries] --> link[Work out how<br/>resources connect] --> save[(Snapshot)]
+    signin[Sign in] --> check[Check permissions] --> query[Ask Azure] --> link[Work out how<br/>things connect] --> save[(Snapshot)]
 ```
 
-A typical run looks like this:
+azdocs reads only. It asks Azure Resource Graph, Azure's search service for your
+resources, a set of questions called the [query pack](../reference/queries.md).
+
+## Check the result
 
 ```sh
-azdocs check                               # can the identity see what you expect?
-azdocs collect --dry-run                   # which queries and subscriptions?
-azdocs collect --notes "quarter-end review"
-azdocs snapshots show latest               # rows, timings and errors per query
+azdocs snapshots show latest
 ```
 
-Choose a configured profile with `--tenant <reference>`. Collection performs the shared
-[permission preflight](permissions.md) before live execution. Authentication
-failures stop collection; broader-grant or incomplete-coverage warnings are
-advisory. Each snapshot belongs to the selected tenant in the shared database.
+| Status | Meaning | What to do |
+|---|---|---|
+| `complete` | Everything worked | Nothing |
+| `warnings` | Resources are complete, but some checks could not run | Read the errors; those checks say nothing either way |
+| `partial` | Some resources are missing | Look at the errors and collect again |
+| `failed` | Nothing usable | See [troubleshooting](troubleshooting.md) |
+| `cancelled` | You stopped it | Collect again when ready |
 
-Desktop collection then discovers website endpoints, supplements Front Door
-evidence through ARM, and captures website screenshots. This stage has separate
-progress and outcomes; the CLI does not capture websites. See
-[Website screenshots](website-screenshots.md).
+Reports and the app use the newest snapshot that is `complete`, `warnings` or
+`partial`. In the app, **Snapshots › What was collected** shows the same detail.
 
-## Scoping and tuning
+## Collect less
 
 ```sh
-azdocs collect --subscriptions <id>,<id>       # specific subscriptions
-azdocs collect --categories networking,security   # see the list below
-azdocs collect --queries all_resources         # only named queries
-azdocs collect --skip-queries orphaned_resources
-azdocs collect --concurrency 2                 # gentler on ARG quota
-azdocs collect --notes "pre-migration baseline"
-azdocs collect --dry-run                       # show the plan; contacts nothing
-azdocs collect --quiet --fail-on partial       # pipeline-friendly
+azdocs collect --dry-run                                 # show the plan, contact nothing
+azdocs collect --subscriptions <id>,<id>                 # some subscriptions
+azdocs collect --categories inventory,security           # some kinds of check
+azdocs collect --skip-queries orphaned_resources         # everything but one
+azdocs collect --notes "before the migration"            # label it
 ```
-
-`--subscriptions` values must be subscription UUIDs and `--concurrency` must be
-between 1 and 64, the same rules the config file enforces. A credential that
-can see no subscriptions stops before a snapshot is created.
 
 The categories are `ai`, `analytics`, `arc`, `avd`, `compliance`, `compute`,
 `cost`, `databases`, `governance`, `identity`, `integration`, `inventory`,
 `monitoring`, `networking`, `operations`, `resilience`, `security` and
-`storage`. `azdocs query list --category security` shows what each one runs.
+`storage`.
 
-Filters apply to the query pack; they do not automatically add dependency
-queries. For example, omitting `all_resources` leaves the typed resource inventory
-empty and limits derived relationships, required-tag checks and resource views.
-Omitting `subscriptions` or `resource_groups` also reduces stored scope metadata.
-For a full estate report, collect the complete pack.
+Always keep `inventory` in the list: it is the resources themselves. Without it
+the findings, diagrams and tag checks have nothing to refer to. For a full report,
+collect everything.
 
-## What Resource Graph cannot see
+## Required tags
 
-ARG indexes control-plane resources. Diagnostic settings, resource locks,
-budgets, SQL auditing and TDE, blob soft-delete, Key Vault contents and the
-full activity log are extension or data-plane objects it does not return, so no
-query in the pack can check them and no report should be read as proving them.
-See the [query reference](../reference/queries.md#blind-spots).
+azdocs flags resources and resource groups missing the tags you require, by
+default `environment` and `owner`. Change them in Settings, or in
+[the configuration file](../reference/configuration-file.md):
 
-## Required-tag audit scope
+```toml
+[audit]
+required_tags = ["environment", "owner", "costcenter"]
+tag_resource_groups = true    # the default
+tag_subscriptions = false     # the default
+```
 
-`[audit] required_tags` is checked on every resource, on every resource group
-(`tag_resource_groups`, default `true`) and optionally on subscriptions
-(`tag_subscriptions`, default `false`). Group and subscription findings carry
-the scope's ARM id and appear as estate-level findings in reports.
+An empty list turns the check off.
 
-## Snapshot status
+## What it cannot see
 
-| Status | Meaning |
-|---|---|
-| `complete` | Every query succeeded |
-| `warnings` | Inventory collected, but one or more finding checks failed; their evidence is unavailable |
-| `partial` | An inventory query failed or inventory rows could not be ingested; the rest of the data is usable |
-| `failed` | Everything failed, or the collect was abandoned and reconciled on a later open |
-| `cancelled` | Stopped on request (Ctrl-C, or the desktop's Cancel) before every query ran; what finished is kept |
-
-`complete`, `warnings` and `partial` snapshots resolve as `latest`. Per-query results
-(row counts, rows ingest could not shape, durations, errors) are recorded —
-inspect with `azdocs snapshots show <id>`. `--fail-on` decides which outcome
-makes the command exit non-zero; see the [CLI reference](cli.md#exit-codes).
+Resource Graph holds configuration, not contents. It does not show diagnostic
+settings, resource locks, budgets, SQL auditing and encryption, blob soft delete,
+what is inside a Key Vault, or the full activity log. No report should be read as
+proving anything about those. See [blind spots](../reference/queries.md#blind-spots).
 
 ## Throttling
 
-Resource Graph allows short bursts, then throttles. azdocs paces itself from
-the quota headers ARG returns and honours `Retry-After` on 429s, so
-`ARG throttled (429); backing off` warnings during collect are normal — the
-throttled query fails if it exhausts its retries. Other query errors can also
-produce warnings or a partial snapshot according to the missing evidence; if every selected query fails, the snapshot is failed.
+Azure limits how fast it can be asked. `throttled (429); backing off` messages are
+normal: azdocs slows down and tries again. On a very large estate,
+`--concurrency 2` asks more gently.
 
-Finding failures are never interpreted as passed checks. Their errors and exact
-queries remain in collection coverage and snapshot details. `--fail-on partial`
-retains strict behaviour and exits non-zero for warnings too. Existing snapshots
-keep the status recorded when they were collected.
+## Websites
 
-## Common recipes
-
-| You want to | Run |
-|---|---|
-| Collect one tenant of several | `azdocs --tenant acme collect` |
-| Refresh only the security checks | `azdocs collect --categories inventory,security` |
-| Keep each customer in its own database | `azdocs --db acme.db --tenant acme collect` |
-| Be gentle with a very large tenant | `azdocs collect --concurrency 2` |
-| Fail a pipeline if anything was missed | `azdocs collect --quiet --fail-on partial` |
-
-Keep `inventory` in a filtered run: without it there are no resources for the
-findings, diagrams and required-tag checks to refer to.
+A collection from the desktop app can also
+[photograph your websites](website-screenshots.md). The command does not.
 
 Next: [Explore it](desktop.md) or [export reports](reports.md)

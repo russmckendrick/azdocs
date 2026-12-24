@@ -1,30 +1,31 @@
 # Reports
 
-```text
-azdocs report --format md|html|csv|xlsx|pdf|docx|pptx|all [--report infrastructure|findings|full] [--everything]
-              [--theme <name>] [--snapshot <id|latest>] [--out <dir>]
-              [--subscription <id>] [--resource-group <name>] [--severity high|medium|low|info]
+[Usage](README.md) · [Diagrams](diagrams.md) · [Snapshots](snapshots.md)
+
+azdocs writes reports from a saved snapshot, on your computer. You do not need
+Office, a browser or a connection to Azure to make them.
+
+| Full | Infrastructure | Findings |
+|---|---|---|
+| ![Cover of the full report](../images/cover-full.png) | ![Cover of the infrastructure report](../images/cover-infrastructure.png) | ![Cover of the findings report](../images/cover-findings.png) |
+| Everything, in one document | What you have and how it connects | What to fix, most urgent first |
+
+## Make one
+
+In the desktop app, open **Reports & IaC**, pick a cover, choose **PDF**, **Word**
+or **PowerPoint**, and export.
+
+![Choosing a report in the desktop app](../images/app-reports.png)
+
+In a terminal:
+
+```sh
+azdocs report --format pdf                      # the full report
+azdocs report --format pdf --report findings    # just what to fix
+azdocs report --format all                      # every format
 ```
 
-Reports are generated from the stored snapshot — no network access, no
-external tools (PDF, Word, PowerPoint and Excel are written natively; no
-Chromium, no Pandoc, no Office). Everything lands under `./output/` by default:
-
-| Format | Output | Contents |
-|---|---|---|
-| `pdf`, `docx` | `output/report.pdf`, `output/report.docx` | One of three [printed reports](#the-three-reports), to share or to edit in Word |
-| `pptx` | `output/summary.pptx` | The main points of the same report as slides, to present or edit |
-| `xlsx` | `output/azdocs.xlsx` | An [Excel workbook](#the-excel-workbook) with every row, behind a first sheet of charts |
-| `html` | `output/report.html` + `output/docs-html/` | Single self-contained report (overview diagrams inlined as SVG) **and** a multi-page HTML site |
-| `md` | `output/docs/` | Markdown docs tree (works in any Git host or wiki) with overview and per-group diagrams as SVG plus Mermaid source under `docs/diagrams/` |
-| `csv` | `output/inventory.csv`, `output/findings.csv`, `output/queries/<category>/<query>.csv`, `output/governance-*.csv`, `output/posture/<dataset>.csv` | Flat exports: every recorded query row, the governance analysis and each operational evidence table, uncapped |
-
-The desktop app shows each of these as its real cover under
-[Reports & IaC](desktop.md).
-
-Use `--tenant <reference-or-tenant-id>` to select the estate. Explicit snapshot
-IDs remain usable offline without credentials; a supplied tenant selection
-enforces ownership. See [tenant history](snapshots.md#tenant-isolation).
+Files are written to `./output/`; change that with `--out`.
 
 ## Which one should I send?
 
@@ -37,7 +38,8 @@ enforces ownership. See [tenant history](snapshots.md#tenant-isolation).
 | A wiki or Git repository | `azdocs report --format md` |
 | A script or a data tool | `azdocs report --format csv` |
 
-Put your own name on any of them with [`[branding]`](configuration.md#branding):
+Put your own name on any of them under **Settings › Branding**, or with
+[`[branding]`](../reference/configuration-file.md#branding):
 
 ```toml
 [branding]
@@ -47,14 +49,32 @@ primary_color = "#0078d4"
 logo = "logo.png"
 ```
 
+## All the formats
+
+| Format | Output | Contents |
+|---|---|---|
+| `pdf`, `docx` | `output/report.pdf`, `output/report.docx` | One of three [printed reports](#the-three-reports), to share or to edit in Word |
+| `pptx` | `output/summary.pptx` | The main points of the same report as slides, to present or edit |
+| `xlsx` | `output/azdocs.xlsx` | An [Excel workbook](#the-excel-workbook) with every row, behind a first sheet of charts |
+| `html` | `output/report.html` + `output/docs-html/` | Single self-contained report (overview diagrams inlined as SVG) **and** a multi-page HTML site |
+| `md` | `output/docs/` | Markdown docs tree (works in any Git host or wiki) with overview and per-group diagrams as SVG plus Mermaid source under `docs/diagrams/` |
+| `csv` | `output/inventory.csv`, `output/findings.csv`, `output/queries/<category>/<query>.csv`, `output/governance-*.csv`, `output/posture/<dataset>.csv` | Flat exports: every recorded query row, the governance analysis and each operational evidence table, uncapped |
+
+Every option:
+
+```text
+azdocs report --format md|html|csv|xlsx|pdf|docx|pptx|all [--report infrastructure|findings|full] [--everything]
+              [--theme <name>] [--snapshot <id|latest>] [--out <dir>]
+              [--subscription <id>] [--resource-group <name>] [--severity high|medium|low|info]
+```
+
+With more than one tenant, add `--tenant <name>`; see
+[several tenants](snapshots.md#several-tenants).
+
 ## Scoping
 
-`--subscription`, `--resource-group` and `--severity` narrow every format to
-one part of the estate, the same way `azdocs diagram` does. The filter is
-applied once, right after the snapshot is read, so composition, figures,
-studies, findings, evidence tables and screenshots all describe the same
-subset. A scoped document describes its scope, not the estate: subscription
-comparisons and group studies are drawn from what is in scope.
+Report on one part of the estate. Everything in the document, including the
+figures and charts, then describes only that part.
 
 - `--subscription <id>` keeps one subscription. Findings that name no stored
   resource are kept when their id lies under that subscription.
@@ -200,20 +220,13 @@ aware) with the overview diagrams inlined as SVG, severity badges and
 client-side table filtering — suitable for email or SharePoint. `output/docs-html/`
 is the docs tree as static HTML with navigation.
 
-## Operational evidence and provenance
+## Where the figures come from
 
-Operational and compliance summaries are computed once from the snapshot and
-shared by Markdown, HTML/site, Excel, PDF, Word and PowerPoint. They distinguish source states,
-missing evaluations and evidence age without requesting new Azure data.
-
-Exports do not create a separate `query-provenance.json` file. Exact executed
-queries and settings, including failed attempts, remain in the snapshot database.
-HTML exposes expandable query definitions; Markdown/site adds a query-provenance
-page; Excel adds a provenance sheet. The PDF and Word reports summarise collection
-outcomes without printing query definitions.
-Old snapshots do not acquire invented provenance from today's query pack.
-
-See [operational evidence](../reference/operational-evidence.md) for Microsoft
-sources, retention windows and review thresholds.
+Every export reads one saved snapshot, so the figures in the PDF, the slides and
+the spreadsheet agree. Where Azure gave no answer, the report says so instead of
+assuming all is well. The exact questions asked are saved in the database, and
+shown in the HTML, Markdown and Excel exports. See
+[operational evidence](../reference/operational-evidence.md) for sources and how
+long Azure keeps them.
 
 Next: [Diagrams](diagrams.md)

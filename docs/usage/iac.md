@@ -14,6 +14,8 @@ flowchart LR
     ir --> azcli[azcli/<br/>deploy.sh · rg_*.sh]
 ```
 
+![Terraform for the sample estate, with what to resolve before deploying](../images/app-terraform.png)
+
 ## Quick start
 
 Export all three formats from the latest snapshot into `./output/`:

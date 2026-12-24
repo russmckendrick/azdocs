@@ -20,6 +20,8 @@ Tenants**; choose any other place in the sidebar and you are looking at Contoso.
 3. **Snapshots › Timeline** shows the estate growing. Select an earlier date.
 4. **Reports & IaC** draws the covers of the reports you can export.
 
+![The Overview, showing Contoso](../images/app-overview.png)
+
 ### In a terminal
 
 ```sh

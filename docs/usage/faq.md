@@ -40,7 +40,7 @@ Azure rewrites some properties on every read. The built-in noise list in
 ## Can I run it against Azure Government or Azure China?
 
 Yes: set `cloud = "usgov"` or `cloud = "china"` in the configuration or a
-tenant profile. See [configuration](configuration.md#sovereign-clouds).
+tenant profile. See [configuration](../reference/configuration-file.md#sovereign-clouds).
 
 ## Where does my client secret go?
 

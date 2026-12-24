@@ -10,7 +10,7 @@ environment variables that are easy to miss.
 |---|---|---|
 | [`init`](#init) | Writes a configuration file | No |
 | `check` | Tests sign-in, visible subscriptions and permissions | Yes |
-| [`config`](configuration.md#save-validate-and-diagnose) | Shows, validates and changes settings | No |
+| [`config`](../reference/configuration-file.md#save-validate-and-diagnose) | Shows, validates and changes settings | No |
 | [`collect`](#collect) | Saves a new snapshot | Yes |
 | [`snapshots`](#snapshots) | Lists, compares and removes snapshots | No |
 | [`report`](reports.md) | Writes reports | No |

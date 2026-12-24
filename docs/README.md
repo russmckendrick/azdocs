@@ -42,6 +42,7 @@ The [usage index](usage/README.md) is arranged by what you want to do.
 
 | Page | Covers |
 |---|---|
+| [The configuration file](reference/configuration-file.md) | Every setting and how secrets are kept |
 | [Query pack](reference/queries.md) | Built-in queries, findings and Rust-side audits |
 | [Operational evidence](reference/operational-evidence.md) | Sources, retention, scope, coverage and interpretation |
 | [Themes](reference/themes.md) | How report documents look |

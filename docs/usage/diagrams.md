@@ -91,7 +91,9 @@ links, NSG placement) use a finer dot than dashed peerings.
 
 Use `--tenant <reference-or-tenant-id>` to select the estate. Explicit snapshot
 IDs remain usable offline without credentials; a supplied tenant selection
-enforces ownership. See [tenant history](snapshots.md#tenant-isolation).
+enforces ownership. See [tenant history](snapshots.md#several-tenants).
+
+![One virtual network from the sample estate, drawn by `--type vnets`](../images/diagram-vnet.png)
 
 ## Which one do I want?
 

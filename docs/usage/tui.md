@@ -29,7 +29,7 @@ stateDiagram-v2
 
 Use `--tenant <reference-or-tenant-id>` to select the estate. Explicit snapshot
 IDs remain usable offline without credentials; a supplied tenant selection
-enforces ownership. See [tenant history](snapshots.md#tenant-isolation).
+enforces ownership. See [tenant history](snapshots.md#several-tenants).
 
 ## A first session
 
