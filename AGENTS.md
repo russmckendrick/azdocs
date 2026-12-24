@@ -16,7 +16,7 @@ Plain commands cover the library and the program without the window.
 cargo test                                        # library + command, no Azure/network needed
 cargo test -p azdocs-gpui                         # the desktop window
 cargo clippy --all-targets --locked -- -D warnings
-cargo clippy --workspace --all-targets --features azdocs-cli/app --locked -- -D warnings
+cargo clippy --workspace --all-targets --features azdocs-cli/app,azdocs-cli/launcher --locked -- -D warnings
 cargo fmt --all --check
 cargo insta review                                # accept intended golden-output changes
 INSTA_UPDATE=always cargo test                    # regenerate all goldens (then eyeball the diff)
@@ -28,7 +28,25 @@ cargo run -p azdocs-cli --features app -- app     # run the desktop app
 CI gates on fmt + clippy `-D warnings` + tests across Linux/macOS/Windows, for the
 library and command and separately for the desktop app, plus a real website capture.
 The library and command build on Rust 1.92; the desktop app needs 1.100 (GPUI).
-Always run fmt and clippy before committing.
+
+### Lints
+
+Run fmt and **both** Clippy commands before committing. The first covers the library and
+the command; only the second sees the window, website capture and the Windows launcher.
+
+- **CI uses the newest stable Rust**, because `rust-toolchain.toml` says `stable`. A new
+  release comes every six weeks and can bring new lints, so a branch that passed yesterday can fail
+  with nothing changed. Compare `rustc --version` with the version in the job's log
+  before looking for a cause in the code. An older local Rust cannot show the failure;
+  `rustup update stable` can, but ask before updating someone's machine.
+- **One lint hides the rest.** Clippy runs before the tests and stops at the first crate
+  that fails. The tests and website capture on that system are then skipped, not passed, and lints
+  in the crates that depend on it are not reported yet. Say so when reporting a red run.
+- When a new lint appears, look for the same pattern in every crate, not only at the line
+  CI names.
+- Rust 1.101 added two that are easy to trip: nothing may follow a file's last test
+  module, so put `mod tests` at the end, and a fallback that is a plain value is `map_or`
+  or `unwrap_or`, not a closure.
 
 A graphify knowledge graph of this repo lives in `graphify-out/` (gitignored).
 For architecture or "what calls/uses X" questions, `/graphify query` it before

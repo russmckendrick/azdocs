@@ -9,12 +9,14 @@ Run these commands from the repository root:
 cargo fmt --all --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked                                  # library and command
-cargo clippy --workspace --all-targets --features azdocs-cli/app --locked -- -D warnings
+cargo clippy --workspace --all-targets --features azdocs-cli/app,azdocs-cli/launcher --locked -- -D warnings
 cargo test --workspace --features azdocs-cli/app --locked   # and the desktop app
 cargo deny check                                     # cargo install cargo-deny --locked
 ```
 
 Plain commands leave the desktop app out, so they need no graphics libraries.
+CI uses the newest stable Rust, so a new release can fail Clippy on code that has not
+changed. Run `rustup update stable` when CI reports a lint that you do not see.
 Tests use synthetic fixtures and mocked HTTP; they do not need an Azure account.
 Native credential and screenshot smoke tests are separate; see [Testing](testing.md).
 
