@@ -63,6 +63,19 @@ Windows installer and the Linux desktop packages.
 Serves stored snapshots to an AI assistant on standard input and output. The
 assistant starts it; see [AI assistants](mcp.md).
 
+## `sample`
+
+```sh
+azdocs sample contoso.db                      # six snapshots of a made-up estate
+azdocs sample contoso.db --date 2026-12-01    # the newest dated then
+azdocs sample contoso.db --estate mine.toml   # an estate you describe
+```
+
+Writes a database to try azdocs with, without an Azure subscription. Nothing is
+contacted. It prints the command to use next, with the tenant to select. The file
+must not exist yet, so it cannot replace a real one. See
+[the sample estate](../reference/sample-estate.md) for the file `--estate` reads.
+
 ## `init`
 
 ```sh

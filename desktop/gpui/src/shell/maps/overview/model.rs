@@ -32,15 +32,11 @@ pub(super) struct Comparison {
 impl Comparison {
     fn baseline(e: &Estate) -> Option<&str> {
         let snap = e.snapshot();
-        if let Some(v) = &e.comparison {
-            v["baseSnapshotId"].as_str()
-        } else {
-            e.snapshots
-                .iter()
-                .skip(e.current + 1)
-                .find(|s| s.tenant == snap.tenant)
-                .map(|s| s.id.as_str())
-        }
+        e.snapshots
+            .iter()
+            .skip(e.current + 1)
+            .find(|s| s.tenant == snap.tenant)
+            .map(|s| s.id.as_str())
     }
     pub(super) fn load(e: &Estate) -> anyhow::Result<Option<Self>> {
         let snap = e.snapshot();
@@ -53,31 +49,18 @@ impl Comparison {
             .find(|v| v.id == base)
             .map_or_else(|| base.to_owned(), |v| v.date.clone());
         let mut rows: [Delta; 3] = Default::default();
-        if let Some(path) = &e.path {
-            let diff = Store::open_read_only(path)?
-                .with_tenant(Some(&snap.tenant))
-                .snapshot_changes(base, &snap.id)?
-                .resources;
-            for r in diff.added {
-                rows[0].add(&r.id)
-            }
-            for r in diff.changed {
-                rows[1].add(&r.resource.id)
-            }
-            for r in diff.removed {
-                rows[2].add(&r.id)
-            }
-        } else if let Some(v) = &e.comparison {
-            for (i, key) in ["added", "changed", "removed"].into_iter().enumerate() {
-                for id in v[key]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|id| id.as_str())
-                {
-                    rows[i].add(id);
-                }
-            }
+        let diff = Store::open_read_only(&e.database)?
+            .with_tenant(Some(&snap.tenant))
+            .snapshot_changes(base, &snap.id)?
+            .resources;
+        for r in diff.added {
+            rows[0].add(&r.id)
+        }
+        for r in diff.changed {
+            rows[1].add(&r.resource.id)
+        }
+        for r in diff.removed {
+            rows[2].add(&r.id)
         }
         Ok(Some(Self {
             base: base.into(),

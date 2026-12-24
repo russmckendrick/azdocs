@@ -3,7 +3,7 @@
 //! date comes from the snapshot, not the wall clock).
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use anyhow::{Context, anyhow};
 use chrono::{Datelike, Timelike};
@@ -17,9 +17,9 @@ use typst::{Library, LibraryExt};
 use typst_layout::PagedDocument;
 use typst_pdf::{PdfOptions, Timestamp};
 
-use super::ReportContext;
 use super::branding::BrandingContext;
 use super::document::PrintDocument;
+use super::{ReportContext, ReportDepth, ReportKind};
 use crate::diagram::assets::DiagramAsset;
 use crate::mark;
 
@@ -28,55 +28,23 @@ static TYPST_TEMPLATES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/templat
 /// The vendored report typeface. `typst-assets` ships no proportional sans, so
 /// the document face has to come from the repo.
 use super::fonts::VENDORED_FONTS;
-static PLEX_SERIF_REGULAR: &[u8] = include_bytes!("../../data/fonts-pdf/IBMPlexSerif-Regular.ttf");
-static PLEX_SERIF_SEMIBOLD: &[u8] =
-    include_bytes!("../../data/fonts-pdf/IBMPlexSerif-SemiBold.ttf");
 
 /// `typst-assets` families kept purely as a glyph fallback behind the vendored
-/// faces, so a character IBM Plex lacks still renders instead of turning into
+/// faces, so a character they lack still renders instead of turning into
 /// `.notdef`. Everything else there is skipped to keep the font book small.
 const FALLBACK_FAMILIES: [&str; 2] = ["Libertinus Serif", "DejaVu Sans Mono"];
 
-/// Render the PDF report and write it to `out_path`.
-pub fn write(
-    report: &ReportContext,
-    branding: &BrandingContext,
-    diagrams: &[DiagramAsset],
-    out_path: &Path,
-) -> anyhow::Result<()> {
-    let bytes = render(report, branding, diagrams)?;
-    std::fs::write(out_path, bytes).with_context(|| format!("writing {}", out_path.display()))?;
-    Ok(())
-}
-
-/// Render the PDF report to bytes.
+/// One of the printed reports, with any compiler warnings (tests assert that
+/// there are none).
 pub fn render(
     report: &ReportContext,
-    branding: &BrandingContext,
-    diagrams: &[DiagramAsset],
-) -> anyhow::Result<Vec<u8>> {
-    Ok(render_with_warnings(report, branding, diagrams)?.0)
-}
-
-/// Render the PDF and also return any compiler warnings (used by tests to
-/// assert the template compiles cleanly).
-pub fn render_with_warnings(
-    report: &ReportContext,
+    kind: ReportKind,
+    depth: ReportDepth,
     branding: &BrandingContext,
     diagrams: &[DiagramAsset],
 ) -> anyhow::Result<(Vec<u8>, Vec<String>)> {
-    let document = PrintDocument::build(report, branding, diagrams);
+    let document = PrintDocument::compose(report, kind, depth, branding, diagrams);
     render_document(&document, branding, diagrams)
-}
-
-/// Render the optional companion without duplicating the main assessment.
-pub fn render_reference(
-    report: &ReportContext,
-    branding: &BrandingContext,
-    diagrams: &[DiagramAsset],
-) -> anyhow::Result<Vec<u8>> {
-    let document = PrintDocument::reference(report, branding, diagrams);
-    Ok(render_document(&document, branding, diagrams)?.0)
 }
 
 fn render_document(
@@ -84,21 +52,17 @@ fn render_document(
     branding: &BrandingContext,
     diagrams: &[DiagramAsset],
 ) -> anyhow::Result<(Vec<u8>, Vec<String>)> {
-    let render_branding = document.render_branding(branding);
     // The PDF's /ID from the snapshot and the document kind rather than
     // typst's automatic value, which changes from run to run and was the
     // one thing keeping two exports of one snapshot from matching byte for
     // byte.
     let ident = format!(
-        "azdocs:{}:{}",
+        "azdocs:{}:{}:{}",
         document.cover.snapshot,
-        if document.technical_reference {
-            "reference"
-        } else {
-            "assessment"
-        }
+        document.cover.tone.key(),
+        document.depth.key(),
     );
-    let world = ReportWorld::new(document, &render_branding, diagrams)?;
+    let world = ReportWorld::new(document, branding, diagrams)?;
     let Warned { output, warnings } = typst::compile::<PagedDocument>(&world);
     let document =
         output.map_err(|diags| diagnostics_error("compiling PDF report", diags.as_slice()))?;
@@ -175,18 +139,28 @@ impl ReportWorld {
                 super::document::external_link_svg(&branding.tokens.palette.accent).into_bytes(),
             ),
         );
-        if let Some(svg) = &branding.tokens.cover_background_svg {
+        if let Some(svg) = branding.tokens.art(document.cover.tone) {
             files.insert(
                 file_id("/cover-background.svg")?,
-                Bytes::new(svg.clone().into_bytes()),
+                Bytes::new(svg.to_owned().into_bytes()),
             );
         }
         for block in &document.blocks {
-            if let super::document::Block::RasterImage { slug, png, .. } = block {
-                let id = file_id(format!("/websites/{slug}.png"))?;
-                files.insert(id, Bytes::new(png.to_vec()));
+            if let super::document::Block::Opener { tone, .. } = block
+                && let Some(svg) = branding.tokens.art(*tone)
+            {
+                files.insert(
+                    file_id(format!("/cover-{}.svg", tone.key()))?,
+                    Bytes::new(svg.to_owned().into_bytes()),
+                );
             }
-            if let super::document::Block::Chart { slug, svg, .. } = block {
+            if let super::document::Block::Gallery { items } = block {
+                for item in items {
+                    let id = file_id(format!("/websites/{}.png", item.slug))?;
+                    files.insert(id, Bytes::new(item.png.to_vec()));
+                }
+            }
+            if let super::document::Block::Figure { slug, svg, .. } = block {
                 let id = file_id(format!("/charts/{slug}.svg"))?;
                 files.insert(id, Bytes::new(svg.clone().into_bytes()));
             }
@@ -243,18 +217,12 @@ impl ReportWorld {
         // insertion order, so vendored faces must precede the fallbacks. The
         // vendored directory is walked in sorted order for determinism.
         let mut fonts = Vec::new();
-        for data in [PLEX_SERIF_REGULAR, PLEX_SERIF_SEMIBOLD] {
-            fonts.extend(Font::iter(Bytes::new(data.to_vec())));
-        }
         let mut vendored: Vec<_> = VENDORED_FONTS.files().collect();
         vendored.sort_by_key(|file| file.path());
         for file in vendored {
             fonts.extend(Font::iter(Bytes::new(file.contents().to_vec())));
         }
         for data in &branding.extra_fonts {
-            fonts.extend(Font::iter(Bytes::new(data.clone())));
-        }
-        for data in &branding.system_fonts {
             fonts.extend(Font::iter(Bytes::new(data.clone())));
         }
         for data in typst_assets::fonts() {
@@ -265,25 +233,9 @@ impl ReportWorld {
             }
         }
         let book = FontBook::from_fonts(&fonts);
-        let mut tokens = branding.tokens.clone();
-        if tokens.typography.pdf_use_docx_fonts {
-            let typ = &mut tokens.typography;
-            for (working, requested) in [
-                (&mut typ.serif, &typ.docx_serif),
-                (&mut typ.sans, &typ.docx_sans),
-                (&mut typ.mono, &typ.docx_mono),
-            ] {
-                if fonts
-                    .iter()
-                    .any(|font| font.info().family.eq_ignore_ascii_case(requested))
-                {
-                    working.clone_from(requested);
-                }
-            }
-        }
         inputs.insert(
             "theme".into(),
-            Value::Str(serde_json::to_string(&tokens)?.into()),
+            Value::Str(serde_json::to_string(&branding.tokens)?.into()),
         );
 
         // Both the `datetime.today()` value and the PDF creation timestamp

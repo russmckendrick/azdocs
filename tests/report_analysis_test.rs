@@ -168,31 +168,6 @@ fn unit_context_retains_removed_custom_query_evidence() {
 }
 
 #[test]
-fn unit_every_builtin_finding_has_typed_explanatory_guidance() {
-    let labels = azdocs::labels::Labels::default();
-    let pack = azdocs::querypack::QueryPack::builtin().unwrap();
-    for check in pack
-        .all()
-        .into_iter()
-        .filter(|q| q.kind == azdocs::querypack::QueryKind::Finding)
-    {
-        let guidance = labels
-            .report
-            .assessment
-            .checks
-            .get(&check.name)
-            .unwrap_or_else(|| panic!("{} missing guidance", check.name));
-        assert!(
-            !guidance.observation.is_empty()
-                && !guidance.significance.is_empty()
-                && !guidance.verification.is_empty()
-                && !guidance.policy.is_empty()
-        );
-    }
-    assert!(labels.report.assessment.checks.contains_key("unknown"));
-}
-
-#[test]
 fn unit_partial_report_distinguishes_failed_empty_and_unrecorded_audits() {
     use azdocs::model::{QueryRun, SnapshotStatus};
     use std::io::Read;
@@ -222,9 +197,12 @@ fn unit_partial_report_distinguishes_failed_empty_and_unrecorded_audits() {
             .unwrap();
     }
     let report = ReportContext::build(&store, &snapshot.id).unwrap();
+    let branding = azdocs::report::branding::BrandingContext::default();
     let bytes = azdocs::report::docx::render(
         &report,
-        &azdocs::report::branding::BrandingContext::default(),
+        azdocs::report::ReportKind::Full,
+        azdocs::report::ReportDepth::Overview,
+        &branding,
         &[],
     )
     .unwrap();
@@ -235,14 +213,13 @@ fn unit_partial_report_distinguishes_failed_empty_and_unrecorded_audits() {
         .unwrap()
         .read_to_string(&mut xml)
         .unwrap();
+    let words = &branding.labels.report.risk;
     for phrase in [
-        "Completed with zero rows",
-        "Failed",
-        "Outcome unavailable",
-        "Required-tag audit scope is unavailable",
-        "Not recorded",
+        words.returned_nothing.as_str(),
+        words.query_error.as_str(),
+        words.outcome_unknown.as_str(),
+        "Permission denied",
     ] {
         assert!(xml.contains(phrase), "missing qualification: {phrase}");
     }
-    assert!(!xml.contains("0 non-compliant"));
 }

@@ -31,9 +31,9 @@ azdocs iac --format azcli --subscription <sub-id> --resource-group rg-app
 azdocs iac --snapshot <snapshot-id> --format all --out ./exports
 ```
 
-The same offline engine is available from the desktop app's **Publish**
-workspace under **Infrastructure as Code** (**Bicep**, **Terraform**, and
-**Azure CLI**).
+The same offline engine is in the desktop app, under **Publish › Infrastructure as
+Code**. It shows every file before you save it, how many resources needed a general
+fallback, and each TODO to resolve before you deploy.
 
 ## Generated folder layouts
 

@@ -214,6 +214,31 @@ mod tests {
     /// Every placeholder the code fills. A `{cnt}` typo in the built-in file
     /// fails here rather than printing itself.
     const KNOWN_PLACEHOLDERS: &[&str] = &[
+        "limit",
+        "line",
+        "sheet",
+        "security",
+        "private",
+        "detail",
+        "ranges",
+        "amount",
+        "check",
+        "cluster",
+        "company",
+        "control",
+        "current",
+        "found",
+        "kinds",
+        "lists",
+        "namespace",
+        "part",
+        "points",
+        "ran",
+        "resource",
+        "sku",
+        "updates",
+        "what",
+        "years",
         "size",
         "reason",
         "base",
@@ -350,6 +375,10 @@ mod tests {
         "native",
         "fallback",
         "note",
+        "range",
+        "cross",
+        "family",
+        "snapshots",
     ];
 
     fn builtin_source() -> &'static str {
@@ -479,5 +508,20 @@ mod tests {
         let a = base["a"].as_table().unwrap();
         assert_eq!(a["x"].as_str(), Some("1"));
         assert_eq!(a["y"].as_str(), Some("3"));
+    }
+
+    /// A program's main thread has 1 MB on Windows. A group of labels held by
+    /// value is copied through every frame that reads the ones around it, so
+    /// the large groups are boxed.
+    #[test]
+    fn unit_labels_load_when_the_thread_is_small() {
+        let loaded = std::thread::Builder::new()
+            .stack_size(1024 * 1024)
+            .spawn(|| Labels::default().meta.lang)
+            .unwrap()
+            .join()
+            .unwrap();
+
+        assert!(!loaded.is_empty());
     }
 }

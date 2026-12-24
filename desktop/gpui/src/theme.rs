@@ -22,6 +22,8 @@ pub(crate) struct Palette {
     pub node: Hsla,
     pub node_border: Hsla,
     pub kinds: [Hsla; 5],
+    /// The covers of Bicep, Terraform and the Azure CLI.
+    pub codes: [Hsla; 3],
     pub land: Hsla,
     pub coast: Hsla,
     pub south: Hsla,
@@ -115,6 +117,11 @@ impl Palette {
                 get("--kind-data")?,
                 get("--kind-identity")?,
                 get("--kind-monitoring")?,
+            ],
+            codes: [
+                get("--code-bicep")?,
+                get("--code-terraform")?,
+                get("--code-azcli")?,
             ],
             land: get("--map-land")?,
             coast: get("--map-coast")?,

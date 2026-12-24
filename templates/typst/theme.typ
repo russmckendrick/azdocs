@@ -4,10 +4,10 @@
 // between. Nothing here knows a theme's name.
 
 #let theme = json(bytes(sys.inputs.theme))
-#let reference-grid = json(bytes(sys.inputs.document)).technical_reference and theme.layout.reference_table_borders
 // Every word this file prints comes from the resolved labels
 // (`sys.inputs.labels`, produced by src/labels); nothing here is English.
 #let labels = json(bytes(sys.inputs.labels))
+#let icons = json(bytes(sys.inputs.icons))
 
 #let pal = theme.palette
 #let typ = theme.typography
@@ -17,7 +17,6 @@
 #let primary-dark = rgb(pal.primary_dark)
 #let primary-tint = rgb(pal.primary_tint)
 #let accent = rgb(pal.accent)
-#let accent-tint = rgb(pal.accent_tint)
 #let on-primary = rgb(pal.on_primary)
 #let band = rgb(pal.band)
 #let on-band = rgb(pal.on_band)
@@ -25,14 +24,10 @@
 #let muted = rgb(pal.muted)
 #let rule = rgb(pal.rule)
 #let zebra = rgb(pal.zebra)
+#let panel = rgb(pal.card)
 
 #let rule-stroke = lay.rule_pt * 1pt + rule
 #let radius = lay.radius_pt * 1pt
-
-#let sev(severity, part) = {
-  let colors = pal.severity.at(severity, default: pal.severity.info)
-  rgb(colors.at(part))
-}
 
 // ------------------------------------------------------------- text bits ----
 
@@ -45,11 +40,20 @@
 
 // ARM ids, URLs and resource names have no spaces, so a long one would push a
 // table column past the page edge. Offering a zero-width break after each
-// separator lets them wrap inside the cell instead.
+// separator, and where a joined-up name starts its next word, lets them wrap
+// inside the cell instead.
 #let breakable(s, max-span: 12) = {
+  // Prose keeps its words whole; only a name this long needs the help.
+  let joined = s.split(" ").any(word => word.len() > 16)
   let out = ""
   let span = 0
+  let before = ""
   for ch in s {
+    if joined and span > 2 and ch >= "A" and ch <= "Z" and before >= "a" and before <= "z" {
+      out += "\u{200B}"
+      span = 0
+    }
+    before = ch
     out += ch
     span += 1
     if ch == " " { span = 0 }
@@ -61,29 +65,225 @@
   out
 }
 
-#let capitalise(s) = if s.len() == 0 { s } else { upper(s.first()) + s.slice(1) }
-
 #let mono(body, size: none) = text(
   font: typ.mono,
   size: if size == none { typ.small_pt * 1pt } else { size },
   body,
 )
 
-#let external-link(url, display-url, size: typ.small_pt * 1pt) = link(url, grid(
+#let external-link(url, display-url, size: typ.small_pt * 1pt, max-span: 12) = link(url, grid(
   columns: (auto, 1fr),
   column-gutter: 4pt,
   align: top,
   image("/external-link.svg", width: size),
-  text(font: typ.sans, size: size, style: "normal", fill: accent, breakable(display-url)),
+  text(font: typ.sans, size: size, style: "normal", fill: accent, breakable(display-url, max-span: max-span)),
 ))
 
-#let display(body, size, weight: "regular", fill: ink) = text(
+#let display(body, size, weight: typ.heading_weight, fill: ink) = text(
   font: typ.serif,
   size: size,
   weight: weight,
   fill: fill,
   body,
 )
+
+// ----------------------------------------------------------------- pages ----
+
+#let runs(items) = {
+  for run in items {
+    if run.style == "mono" {
+      mono(breakable(run.text))
+    } else if run.style == "strong" {
+      text(weight: "semibold", run.text)
+    } else {
+      run.text
+    }
+  }
+}
+
+// Bold type wants tighter setting as it grows; regular type does not.
+#let display-heading(body, size, fill) = text(
+  font: typ.serif,
+  size: size * 1pt,
+  weight: typ.heading_weight,
+  tracking: if typ.heading_weight > 500 { -0.018em } else { 0em },
+  fill: fill,
+  body,
+)
+
+/// A page opens with the part of the report it belongs to, a bold title and a
+/// sentence saying what it shows.
+#let page-title(item) = {
+  pagebreak(weak: true)
+  block(above: 0pt, below: 8pt, sticky: true,
+    text(size: typ.stat_label_pt * 1pt, weight: "semibold", fill: accent, item.section))
+  [
+    // Set from the body, not from `it`: the document-wide rule would add its
+    // own space above, and the title belongs with the line over it.
+    #show heading.where(level: 1): it => block(above: 0pt, below: 0pt, sticky: true,
+      display-heading(it.body, typ.h1_pt, primary))
+    #heading(level: 1, item.title)#label(item.id)
+  ]
+  if item.lead.len() == 0 {
+    block(above: 0pt, below: 0pt, height: 6pt, sticky: true)
+  } else {
+    block(above: 10pt, below: 16pt, width: 94%,
+      text(size: typ.base_pt * 1pt, fill: ink.lighten(14%), runs(item.lead)))
+  }
+}
+
+/// The space between two panels down a page, matching `figure::GAP`.
+#let panel-gap = 14 * 0.25mm
+
+/// Charts carry their own titles, so a figure prints no caption. The same
+/// information travels as alternative text.
+#let chart-row(item) = block(above: panel-gap, below: panel-gap, breakable: false,
+  image("/charts/" + item.slug + ".svg", width: 100%, alt: item.alt))
+
+/// A diagram under its own heading, kept with it.
+#let picture(item) = {
+  let head = {
+    if item.id == "" { heading(level: 2, item.title) } else [#heading(level: 2, item.title)#label(item.id)]
+    if item.lead != "" {
+      block(above: 0pt, below: 8pt, sticky: true, text(size: typ.base_pt * 1pt, fill: ink.lighten(14%), item.lead))
+    }
+    if item.note != "" {
+      block(above: 0pt, below: 8pt, sticky: true, text(size: 8pt, fill: muted, breakable(item.note)))
+    }
+  }
+  if item.slug == none {
+    // Whatever it introduces comes next, so it may not end a page.
+    block(above: 18pt, below: 8pt, width: 100%, sticky: true, head)
+  } else {
+    block(above: 16pt, below: panel-gap, breakable: false, width: 100%, {
+      head
+      image("/diagrams/" + item.slug + ".svg", width: 100%)
+    })
+  }
+}
+
+/// The parts of a long report, each page with what it holds and its number.
+#let contents-list(parts) = {
+  v(6pt)
+  for part in parts {
+    block(above: 18pt, below: 7pt, sticky: true,
+      text(size: typ.h3_pt * 1pt, weight: "semibold", fill: primary, part.title))
+    grid(
+      columns: (45%, 1fr, 24pt),
+      align: horizon,
+      column-gutter: 10pt,
+      row-gutter: 8pt,
+      ..part.items.map(item => (
+        link(label(item.target), text(size: typ.base_pt * 1pt, fill: accent, item.title)),
+        text(size: typ.small_pt * 1pt, fill: muted, item.detail),
+        align(right, text(size: typ.base_pt * 1pt, fill: muted,
+          context counter(page).at(label(item.target)).first())),
+      )).flatten()
+    )
+  }
+}
+
+/// Everything recorded about one resource, on a panel of its own.
+#let record(item) = {
+  let size = 8pt
+  let name(value) = text(size: size, fill: muted, value)
+  let words(values) = text(size: size, values.map(value => {
+    let body = breakable(value.text, max-span: 18)
+    if value.target == none { body } else { link(label(value.target), text(fill: accent, body)) }
+  }).join(text(fill: muted, "  ·  ")))
+  let cells = item.settings.map(entry => (name(entry.label), words(entry.values))).flatten()
+  // An odd one out leaves its half of the row empty.
+  let gap = if calc.odd(item.settings.len()) { (none, none) } else { () }
+  let rows = calc.ceil(item.settings.len() / 2) + item.wide.len()
+  let across(entries) = entries.map(entry => (name(entry.label), grid.cell(colspan: 3, words(entry.values)))).flatten()
+  let spacing = (columns: (22%, 1fr, 22%, 1fr), column-gutter: 8pt, row-gutter: 4.5pt)
+  // The last lines move together, so an id never starts a page alone.
+  let last = calc.min(3, item.wide.len())
+  let tail = item.wide.slice(item.wide.len() - last)
+  let path = icons.at(item.icon, default: "")
+  // A header, so a record that runs on to another page says there whose it is.
+  let head = grid.header(repeat: true, grid.cell(colspan: 4, pad(bottom: 2.5pt, grid(
+    columns: (auto, 1fr), column-gutter: 7pt, align: horizon,
+    if path != "" { image(path, height: 13pt) },
+    [#text(size: typ.base_pt * 1pt, weight: "semibold", breakable(item.name, max-span: 18))#h(8pt)#text(size: size, fill: muted, item.detail)],
+  ))))
+  [#block(above: 6pt, below: 0pt, width: 100%, fill: panel, radius: radius,
+    inset: (x: 12pt, y: 8pt), breakable: rows > 9, {
+      grid(
+        ..spacing,
+        head,
+        ..cells, ..gap, ..across(item.wide.slice(0, item.wide.len() - last)),
+        grid.cell(colspan: 4, breakable: false, grid(..spacing, ..across(tail))),
+      )
+    })#label(item.id)]
+}
+
+/// What to do first: each with the icon of what it is about.
+#let action-list(items) = block(above: 4pt, below: 12pt, width: 100%, {
+  for (index, item) in items.enumerate() {
+    if index > 0 { line(length: 100%, stroke: rule-stroke) }
+    let path = icons.at(item.icon, default: "")
+    block(above: 10pt, below: 10pt, breakable: false, width: 100%, grid(
+      columns: (24pt, 1fr), column-gutter: 10pt,
+      if path != "" { image(path, width: 23pt) },
+      {
+        block(below: 6.5pt, link(label(item.target),
+          text(size: 12.5pt, weight: "semibold", fill: ink, breakable(item.title, max-span: 18))))
+        text(size: typ.base_pt * 1pt, fill: ink.lighten(14%), breakable(item.detail, max-span: 18))
+      },
+    ))
+  }
+})
+
+/// One check: its title, what it found, why that matters and how to fix it.
+/// The table of what it affects comes next, so this may not end a page.
+#let check(item) = {
+  let words(body) = { set par(leading: 0.55em); text(size: typ.small_pt * 1pt, body) }
+  let card(title, body, height) = block(width: 100%, height: height, fill: panel, radius: radius, inset: 12pt, {
+    block(above: 0pt, below: 7pt, text(size: 10pt, weight: "semibold", title))
+    body
+  })
+  let why = words(item.why)
+  let fix = {
+    grid(columns: (11pt, 1fr), row-gutter: 5.5pt,
+      ..item.steps.enumerate().map(((index, step)) => (
+        words(text(fill: muted, str(index + 1))), words(step),
+      )).flatten())
+    if item.source != none {
+      block(above: 9pt, below: 0pt, text(size: 8pt, link(item.source.url, item.source.title)))
+    }
+  }
+  block(above: 24pt, below: panel-gap, breakable: false, sticky: true, width: 100%, {
+    {
+      show heading.where(level: 2): it => block(above: 0pt, below: 0pt, display-heading(it.body, typ.h2_pt, primary))
+      grid(columns: (auto, 1fr), column-gutter: 7pt, align: horizon,
+        circle(radius: 4.5pt, fill: rgb(item.color)),
+        [#heading(level: 2, item.title)#label(item.id)])
+    }
+    block(above: 7pt, below: 10pt, text(size: typ.base_pt * 1pt, fill: ink.lighten(14%), runs(item.lead)))
+    // Both cards take the height of the taller.
+    layout(size => {
+      let width = (size.width - panel-gap) / 2
+      let tall = calc.max(..((item.why_title, why), (item.fix_title, fix)).map(((title, body)) =>
+        measure(block(width: width, card(title, body, auto))).height))
+      grid(columns: (1fr, 1fr), column-gutter: panel-gap,
+        card(item.why_title, why, tall), card(item.fix_title, fix, tall))
+    })
+  })
+}
+
+/// Photographs two to a row, each over its address and owner.
+#let gallery(items) = block(above: panel-gap, below: 12pt, grid(
+  columns: (1fr, 1fr),
+  column-gutter: 12pt,
+  row-gutter: 13pt,
+  ..items.map(item => block(breakable: false, width: 100%)[
+    #block(clip: true, radius: radius, stroke: rule-stroke, below: 5pt,
+      image("/websites/" + item.slug + ".png", width: 100%))
+    #text(size: 8.5pt, weight: "semibold", breakable(item.caption)) \
+    #text(size: 8pt, fill: muted, breakable(item.detail))
+  ]),
+))
 
 // ---------------------------------------------------------------- tables ----
 
@@ -92,7 +292,7 @@
   let content = text(
     size: typ.table_header_pt * 1pt,
     weight: "semibold",
-    fill: if lay.table == "solid-header" { on-primary } else { ink },
+    fill: if lay.table == "solid-header" { on-primary } else if lay.table == "card" { muted } else { ink },
     breakable(label, max-span: max-span),
   )
   if lay.table == "solid-header" {
@@ -104,11 +304,14 @@
   }
 }
 
-#let table-stroke = if reference-grid or lay.table == "solid-header" {
+#let table-stroke = if lay.table == "solid-header" {
   rule-stroke
+} else if lay.table == "card" {
+  // The panel already bounds the table; only the rows need telling apart.
+  (_, y) => (top: if y == 0 { none } else { rule-stroke })
 } else {
-  // Hairline and banded rule horizontally only; vertical rules add noise to
-  // dense inventory tables without helping the reader.
+  // Horizontal rules only; vertical ones add noise to dense inventory tables
+  // without helping the reader.
   (x, y) => (
     top: if y == 0 { rule-stroke } else { lay.rule_pt * 1pt + rule.lighten(30%) },
     bottom: rule-stroke,
@@ -134,15 +337,43 @@
 
 /// Render a display-ready semantic table. Labels and JSON value formatting
 /// have already been resolved by PrintDocument, so no report logic lives here.
-#let print-table(_kind, columns, rows, links, keep-together: false) = {
+#let cell-mark(mark) = if "icon" in mark {
+  box(baseline: 20%, image(icons.at(mark.icon), height: typ.table_pt * 1.25pt))
+} else {
+  box(baseline: -8%, circle(radius: typ.table_pt * 0.31pt, fill: rgb(mark.dot)))
+}
+
+#let print-table(item) = {
+  let (columns, rows, links) = (item.columns, item.rows, item.links)
   if columns.len() == 0 or rows.len() == 0 {
     return empty-state(labels.report.evidence.no_results)
   }
+  let carded = lay.table == "card"
   // Narrow evidence columns must fit even unspaced property names and enums.
-  let max-span = if columns.len() >= 4 { 1 } else { 12 }
-  block(above: 0.25em, below: 0.85em, breakable: not keep-together, table(
+  // Measured columns already fit their words, so names break only where they
+  // offer to.
+  let max-span = if carded { 18 } else if columns.len() >= 4 { 1 } else { 12 }
+  let inset = lay.table_inset_pt * 1pt
+  let last = columns.len() - 1
+  let title = if item.title != "" {
+    block(below: if carded { 6pt } else { 5pt }, sticky: true,
+      text(size: 10pt, weight: "semibold", item.title))
+  }
+  let note = if item.note != "" {
+    block(above: 7pt, text(size: 8pt, fill: muted, item.note))
+  }
+  // A row is one fact: it moves to the next page whole.
+  set table.cell(breakable: false)
+  let body = table(
     columns: columns.map(column => column.weight * 1fr),
-    inset: lay.table_inset_pt * 1pt,
+    align: (x, _) => if columns.at(x).end { right } else { left },
+    inset: if carded {
+      (x, _) => (
+        left: if x == 0 { 0pt } else { inset },
+        right: if x == last { 0pt } else { inset },
+        y: inset,
+      )
+    } else { inset },
     stroke: table-stroke,
     fill: row-fill,
     table.header(repeat: true, ..columns.map(column => header-cell(column.label, max-span: max-span))),
@@ -150,79 +381,42 @@
       .enumerate().map(((row-index, row)) => row.enumerate().map(((index, value)) => {
         let column = columns.at(index)
         let target = links.find(entry => entry.row == row-index and entry.column == index)
+        let mark = item.marks.find(entry => entry.row == row-index and entry.column == index)
         let content = table-value(value, mono-value: column.mono, max-span: max-span)
+        let detail = item.details.find(entry => entry.row == row-index and entry.column == index)
+        if detail != none {
+          content = stack(spacing: 3pt, content, text(size: 8pt, fill: muted, breakable(detail.text, max-span: max-span)))
+        }
+        if mark != none {
+          let sign = cell-mark(mark)
+          // Centred on the first line without moving it, so every cell in the
+          // row keeps one baseline.
+          if detail == none and "icon" in mark {
+            let line = typ.table_pt * 0.72pt
+            sign = box(height: line, move(dy: (line - typ.table_pt * 1.25pt) / 2, sign))
+          }
+          content = grid(columns: (auto, 1fr), column-gutter: 5pt, align: top, sign, content)
+        }
         if target == none { content }
-        else if target.external { external-link(target.target, value, size: typ.table_pt * 1pt) }
+        else if target.external { external-link(target.target, value, size: typ.table_pt * 1pt, max-span: max-span) }
         else { link(label(target.target), text(fill: accent, content)) }
       }))
       .flatten(),
-  ))
+  )
+  if carded {
+    block(above: panel-gap, below: panel-gap, width: 100%, fill: panel, radius: radius,
+      inset: (x: 12pt, top: 12pt, bottom: 9pt), breakable: not item.keep_together,
+      { title; body; note })
+  } else {
+    block(above: 0.25em, below: 0.85em, breakable: not item.keep_together, { title; body; note })
+  }
 }
-
-/// A compact definition list for settings and small query results. The
-/// semantic document decides which values are identifiers; this renderer only
-/// controls their presentation.
-#let fact-list(items) = block(width: 100%, below: 0.85em, breakable: true)[
-  #for item in items {
-    block(width: 100%, breakable: false, above: 0.2em, below: 0.45em)[
-      #grid(
-        columns: (0.31fr, 0.69fr),
-        gutter: 12pt,
-        text(
-          size: (typ.base_pt - 1) * 1pt,
-          weight: "regular",
-          fill: primary-dark,
-          breakable(item.label),
-        ),
-        if item.mono {
-          mono(breakable(item.value), size: (typ.base_pt - 1) * 1pt)
-        } else {
-          text(size: (typ.base_pt - 1) * 1pt, breakable(item.value))
-        },
-      )
-    ]
-  }
-]
-
-// One column grid for the whole metadata section. Group names occupy a full
-// row, so nested paths are never squeezed beside a one-word value.
-#let metadata-table(groups, keep-together: false) = block(above: 0.25em, below: 0.85em, breakable: not keep-together, table(
-  columns: (1fr, 2fr), inset: lay.table_inset_pt * 1pt,
-  stroke: table-stroke,
-  ..groups.map(group => (
-    table.cell(colspan: 2, inset: (x: lay.table_inset_pt * 1pt, y: 5pt),
-      text(font: typ.sans, size: typ.table_header_pt * 1pt, weight: "semibold", fill: ink, breakable(group.title))),
-    ..group.rows.enumerate().map(((row-index, row)) => (
-      table-value(row.first()),
-      if group.links.any(entry => entry.row == row-index) {
-        external-link(row.last(), row.last(), size: typ.table_pt * 1pt)
-      } else { table-value(row.last()) },
-    )).flatten(),
-  )).flatten(),
-))
-
-/// A flowing resource index: the resource name leads, with its Azure context
-/// kept on the same visual line where space permits.
-#let resource-index(items) = block(width: 100%, below: 0.9em, breakable: true)[
-  #for item in items {
-    let metadata = (item.subscription, item.resource_group, item.location)
-      .filter(value => value != "")
-      .join(" · ")
-    block(width: 100%, breakable: false, above: 0.18em, below: 0.5em)[
-      #text(size: typ.base_pt * 1pt, weight: "regular", fill: if item.target == none { ink } else { accent })[
-        #if item.target == none { item.name } else { link(label(item.target), item.name) }
-      ]
-      #h(8pt)
-      #text(size: typ.small_pt * 1pt, fill: muted)[#metadata]
-    ]
-  }
-]
 
 // ----------------------------------------------------------------- stats ----
 
 #let stat(value, label) = {
   let body = [
-    #display(cell(value), typ.stat_value_pt * 1pt, weight: "regular", fill: primary-dark) \
+    #display(cell(value), typ.stat_value_pt * 1pt, fill: primary-dark) \
     #text(size: typ.stat_label_pt * 1pt, fill: muted)[#label]
   ]
   if lay.stat == "card" {
@@ -237,7 +431,11 @@
   } else if lay.stat == "outline" {
     block(stroke: rule-stroke, radius: radius, inset: 8pt, width: 100%, body)
   } else {
-    block(inset: (y: 4pt), width: 100%, body)
+    // Room for the tail of a comma.
+    block(width: 100%, stack(spacing: 7.5pt,
+      text(font: typ.serif, size: typ.stat_value_pt * 1pt, weight: typ.heading_weight,
+        tracking: if typ.heading_weight > 500 { -0.03em } else { 0em }, fill: primary-dark, cell(value)),
+      text(size: typ.stat_label_pt * 1pt, fill: muted, label)))
   }
 }
 
@@ -264,15 +462,55 @@
 }
 
 // Theme cover artwork, an A4 SVG served by pdf.rs: behind the whole sheet for
-// block and editorial covers, cropped to the strip for a band cover.
+// block and poster covers, cropped to the strip for a band cover.
 #let has-cover-art = lay.cover_background != ""
 #let cover-art = if has-cover-art {
   image("/cover-background.svg", width: 100%, height: 100%, fit: "stretch")
 }
 
+// A poster's title is set as large as its longest word allows.
+#let poster-title(title) = layout(size => {
+  let set-at(points, body) = text(
+    font: typ.serif,
+    size: points * 1pt,
+    weight: typ.title_weight,
+    tracking: typ.title_tracking_em * 1em,
+    body,
+  )
+  let widest = calc.max(..title.split(" ").map(word => measure(set-at(typ.title_pt, word)).width))
+  let points = if widest > size.width { typ.title_pt * (size.width / widest) } else { typ.title_pt }
+  set par(leading: 0.24em)
+  set-at(points, title)
+})
+
+#let poster-facts(facts) = grid(
+  columns: facts.map(_ => auto),
+  column-gutter: 34pt,
+  ..facts.map(fact => [
+    #text(size: 9pt, fact.label) \
+    #text(size: 12pt, weight: "semibold", fact.value)
+  ]),
+)
+
 #let cover(cover, branding, logo-path, primary-mark-path, on-dark-mark-path) = {
-  let mark-path = if lay.cover == "block" { on-dark-mark-path } else { primary-mark-path }
-  if lay.cover == "block" {
+  let mark-path = if lay.cover in ("block", "poster") { on-dark-mark-path } else { primary-mark-path }
+  if lay.cover == "poster" {
+    page(footer: none, header: none, margin: (x: 45pt, top: 42pt, bottom: 45pt), fill: band, background: cover-art)[
+      #set text(fill: on-band)
+      #if mark-path != "" { image(mark-path, width: 47pt) }
+      #v(1fr)
+      #if logo-path != "" [#cover-logo(logo-path, height: 1.8cm) #v(0.8cm)]
+      #poster-title(cover.title)
+      #if cover.subtitle != "" [
+        #v(12pt)
+        #block(width: 88%, { set par(leading: 0.42em); text(size: typ.subtitle_pt * 1pt, cover.subtitle) })
+      ]
+      #v(28pt)
+      #line(length: 100%, stroke: 0.75pt + on-band.transparentize(62%))
+      #v(6pt)
+      #poster-facts(cover.facts)
+    ]
+  } else if lay.cover == "block" {
     page(footer: none, header: none, margin: 0pt, fill: band, background: cover-art)[
       #v(1fr)
       #block(inset: (x: 3cm))[
@@ -297,7 +535,7 @@
         ]
       ])
     ]
-  } else if lay.cover == "band" {
+  } else {
     page(footer: none, header: none, margin: 0pt)[
       #block(width: 100%, height: lay.cover_band_pt * 1pt, fill: band, clip: true,
         if has-cover-art { image("/cover-background.svg", width: 100%) })
@@ -315,161 +553,47 @@
       #v(1fr)
       #block(inset: (x: 2.5cm, bottom: 2.5cm), cover-meta(cover))
     ]
-  } else {
-    page(footer: none, header: none, background: cover-art)[
-      #v(2fr)
-      #align(center)[
-        #if mark-path != "" [#cover-mark(mark-path) #v(0.65cm)]
-        #if logo-path != "" [#cover-logo(logo-path) #v(1cm)]
-        #display(cover.title, typ.title_pt * 1pt, fill: ink)
-        #v(0.7cm)
-        #line(length: 40%, stroke: rule-stroke)
-        #v(0.7cm)
-        #if cover.subtitle != "" [
-          #text(size: typ.subtitle_pt * 1pt, fill: muted)[#cover.subtitle]
-          #v(0.35cm)
-        ]
-        #if cover.company != "" [
-          #text(size: typ.subtitle_pt * 1pt, fill: ink)[#cover.company]
-        ]
-      ]
-      #v(1fr)
-      #align(center, cover-meta(cover))
-      #v(1fr)
-    ]
   }
 }
 
-// ------------------------------------------------------ resource detail ----
-
-/// Resource-type chapter opener. This *is* the level-1 heading — a scoped show
-/// rule adds the type's Azure icon and rule — so the title appears once and
-/// the outline and running header still see it.
-///
-/// Each type starts a new page whatever the theme: these chapters are long,
-/// and running two types together makes the document hard to navigate.
-#let type-chapter(title, icon-path) = {
-  pagebreak(weak: true)
-  [
-    #show heading.where(level: 1): it => block(
-      width: 100%,
-      above: 0em,
-      below: 1em,
-      // stack, not consecutive blocks: paragraph spacing between the title and
-      // its rule would open a gap several times the intended one.
-      stack(
-        spacing: 6pt,
-        grid(
-          columns: (auto, 1fr),
-          align: horizon,
-          gutter: 10pt,
-          if icon-path != "" {
-            image(icon-path, width: 30pt, height: 30pt, fit: "contain")
-          } else { [] },
-          text(font: typ.serif, size: typ.h1_pt * 1pt, weight: "regular", fill: primary, it),
-        ),
-        line(length: 100%, stroke: 1.5pt + primary),
-      ),
-    )
-    #heading(level: 1, title)
+/// The sheet that opens a part. Behind a poster cover it wears artwork of its
+/// own; elsewhere it is a quiet title page.
+#let opener(item) = if lay.cover == "poster" {
+  page(footer: none, header: none, margin: (x: 45pt, top: 42pt, bottom: 62pt), fill: band,
+    background: if has-cover-art { image("/cover-" + item.tone + ".svg", width: 100%, height: 100%, fit: "stretch") },
+  )[
+    #set text(fill: on-band)
+    #v(1fr)
+    #poster-title(item.title)
+    #v(12pt)
+    #block(width: 88%, { set par(leading: 0.42em); text(size: typ.subtitle_pt * 1pt, item.subtitle) })
   ]
-}
-
-/// Name plate above each resource's detail, so a reader scanning a long
-/// chapter can find one resource without reading the settings tables.
-#let resource-plate(name, subtitle, icon-path) = block(width: 100%, above: 1.4em, below: 0.5em, sticky: true,
-  grid(columns: (auto, 1fr), align: horizon, gutter: 6pt,
-    if icon-path != "" { image(icon-path, width: typ.h3_pt * 1.2pt, height: typ.h3_pt * 1.2pt, fit: "contain") } else { [] },
-    stack(spacing: 3pt,
-      text(size: typ.h3_pt * 1pt, weight: "regular", fill: ink, breakable(name)),
-      text(size: typ.small_pt * 1pt, fill: muted, subtitle))))
-
-#let sub-label(title) = block(width: 100%, above: 11pt, below: 5pt, sticky: true,
-  text(font: typ.sans, size: typ.base_pt * 1pt, weight: "semibold", fill: ink, title))
-
-#let callout(severity, title, detail: none) = block(
-  width: 100%,
-  stroke: (left: 2.5pt + sev(severity, "text")),
-  inset: (x: 9pt, y: 4pt),
-  above: 0.35em,
-  below: 0.55em,
-)[
-  #box(
-    fill: sev(severity, "fill"),
-    radius: 2pt,
-    inset: (x: 4pt, y: 2pt),
-    text(size: typ.small_pt * 1pt, weight: "bold", fill: sev(severity, "text"), upper(severity)),
-  )
-  #h(8pt)
-  #text(size: typ.base_pt * 1pt)[#title]
-  #if detail != none [
-    #v(0.18em)
-    #text(size: typ.small_pt * 1pt, fill: muted)[#detail]
-  ]
-]
-
-/// A level-preserving heading with its Azure resource-type icon. Keeping the
-/// actual heading element in the cell preserves the outline and running header.
-#let icon-heading(level, title, icon-path) = {
-  let heading-size = if level == 1 { typ.h1_pt } else { typ.h2_pt }
-  [
-    #show heading.where(level: level): it => block(
-      width: 100%,
-      above: 0em,
-      below: 0.8em,
-      stack(
-        spacing: 5pt,
-        grid(
-          columns: (auto, 1fr),
-          align: horizon,
-          gutter: 8pt,
-          image(
-            icon-path,
-            width: heading-size * 1pt,
-            height: heading-size * 1pt,
-            fit: "contain",
-          ),
-          text(
-            size: heading-size * 1pt,
-            font: typ.serif,
-            weight: "regular",
-            fill: primary-dark,
-            it,
-          ),
-        ),
-
-      ),
-    )
-    #heading(level: level, title)
+} else {
+  page(footer: none, header: none)[
+    #v(2fr)
+    #align(center)[
+      #display(item.title, typ.title_pt * 1pt, fill: ink)
+      #v(0.7cm)
+      #line(length: 40%, stroke: rule-stroke)
+      #v(0.7cm)
+      #text(size: typ.subtitle_pt * 1pt, fill: muted)[#item.subtitle]
+    ]
+    #v(3fr)
   ]
 }
 
 // --------------------------------------------------------------- chrome ----
 
-#let running-header(branding) = context {
-  if not lay.running_header { return }
-  // Name the chapter this page belongs to: the one starting on the page when
-  // there is one, otherwise the one still running from an earlier page.
-  // Taking the *last* heading on the page would label a page by a chapter
-  // that only begins in its final centimetre.
-  let here-page = here().page()
-  let chapters = query(heading.where(level: 1))
-  let starting = chapters.filter(h => h.location().page() == here-page)
-  let earlier = chapters.filter(h => h.location().page() < here-page)
-  let title = if starting.len() > 0 {
-    starting.first().body
-  } else if earlier.len() > 0 {
-    earlier.last().body
-  } else {
-    branding.title
-  }
-  block(width: 100%, stroke: (bottom: rule-stroke), inset: (bottom: 4pt))[
-    #grid(
-      columns: (1fr, auto),
-      text(size: typ.stat_label_pt * 1pt, fill: muted, title),
-      text(size: typ.stat_label_pt * 1pt, fill: muted, branding.title),
-    )
-  ]
+/// Who the report is for, the day it describes, and which report this is.
+#let quiet-footer(cover) = context {
+  let small(body) = text(size: 7.5pt, fill: muted, body)
+  grid(
+    columns: (1fr, auto, 1fr),
+    column-gutter: 8pt,
+    small(cover.company),
+    small(cover.dated),
+    align(right, small[#cover.name #h(6pt) #counter(page).display()]),
+  )
 }
 
 #let running-footer(branding) = context {
@@ -487,30 +611,6 @@
   )
 }
 
-/// Start a top-level chapter. Themes with divider pages get the heading alone
-/// on its own page; the heading itself moves there rather than being repeated
-/// after the divider, so the title appears once and the outline still sees it.
-#let chapter(title, break_before: false, divider: false) = if lay.divider_pages and divider {
-  pagebreak(weak: true)
-  v(1fr)
-  [
-    // A divider page is mostly whitespace, so the title is set larger than an
-    // in-flow heading of the same level would be.
-    #show heading.where(level: 1): it => block(
-      width: 100%,
-      stroke: (top: 1.5pt + primary, bottom: 1.5pt + primary),
-      inset: (y: 16pt),
-      text(font: typ.serif, size: (typ.h1_pt + 10) * 1pt, weight: "regular", fill: primary, it),
-    )
-    #heading(level: 1, title)
-  ]
-  v(1.7fr)
-  pagebreak()
-} else {
-  if break_before { pagebreak(weak: true) }
-  heading(level: 1, title)
-}
-
 /// Document-wide rules. Applied once by report.typ via a show rule.
 #let setup(branding, body) = {
   set text(font: typ.sans, size: typ.base_pt * 1pt, fill: ink, lang: labels.meta.lang)
@@ -519,23 +619,20 @@
   set page(paper: branding.page_size, margin: eval(branding.margin))
 
   set heading(numbering: if lay.heading_numbering { "1.1" } else { none })
-  // Text only. Rules under a level-1 heading belong to whoever opened the
-  // chapter (`chapter` / `type-chapter`); a scoped show rule *adds* to this one
-  // rather than replacing it, so drawing a rule here would double it up.
   show heading.where(level: 1): it => block(
     above: 1.8em,
-    below: 0.9em,
-    text(font: typ.serif, size: typ.h1_pt * 1pt, weight: "regular", fill: primary, it),
+    below: if lay.table == "card" { 0.45em } else { 0.9em },
+    display-heading(it, typ.h1_pt, primary),
   )
   show heading.where(level: 2): it => block(
     above: 1.5em,
     below: 0.6em,
-    text(font: typ.serif, size: typ.h2_pt * 1pt, weight: "regular", fill: primary-dark, it),
+    display-heading(it, typ.h2_pt, primary-dark),
   )
   show heading.where(level: 3): it => block(
     above: 1.2em,
     below: 0.5em,
-    text(font: typ.serif, size: typ.h3_pt * 1pt, weight: "regular", fill: ink, it),
+    display-heading(it, typ.h3_pt, ink),
   )
   show link: set text(fill: accent)
   set figure(numbering: none, gap: 8pt)

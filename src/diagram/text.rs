@@ -2,11 +2,13 @@
 
 use super::page::Rung;
 
-/// Approximate rendered width. Character count rather than a measured advance,
-/// because the rasteriser resolves fonts from the system database and the
-/// emitter cannot know which face will actually be used.
+use crate::report::fonts::{self, Weight};
+
+/// Rendered width in the face every emitter names first. The rasteriser and
+/// the PDF both load it before any system font, so the measure is exact there;
+/// a browser or draw.io without it falls back to faces of much the same width.
 pub fn text_width(value: &str, font_px: f64) -> f64 {
-    value.chars().count() as f64 * font_px * 0.55
+    fonts::text_width(value, font_px, Weight::Regular)
 }
 
 /// Shorten to fit `limit` pixels, marking the cut.
@@ -14,11 +16,17 @@ pub fn ellipsize(value: &str, font_px: f64, limit: f64) -> String {
     if text_width(value, font_px) <= limit {
         return value.to_owned();
     }
-    let budget = ((limit / (font_px * 0.55)).floor() as usize).saturating_sub(1);
-    if budget == 0 {
-        return String::new();
+    let mut out = String::new();
+    for ch in value.chars() {
+        out.push(ch);
+        if text_width(&out, font_px) + text_width("…", font_px) > limit {
+            out.pop();
+            break;
+        }
     }
-    let mut out: String = value.chars().take(budget).collect();
+    if out.is_empty() {
+        return out;
+    }
     out.push('…');
     out
 }
@@ -33,13 +41,6 @@ pub(crate) fn stub_label_lines(height: f64, font: f64, has_sublabel: bool) -> us
 /// cut is the better trade.
 pub(crate) const MIN_LABEL_PX: f64 = 8.0;
 
-/// Largest size at or below `font` whose wrap fits the box whole, and the lines
-/// it produces.
-///
-/// The name is the only thing on a resource-group tile, and Azure group names
-/// run past thirty characters: dropping a couple of points to keep one whole
-/// beats printing `rg-app-auto-…` on two tiles that differ only in what was
-/// cut.
 /// Largest size at or below `font` that keeps `value` inside `width` on one
 /// line, floored at [`MIN_LABEL_PX`].
 pub(crate) fn fit_font(value: &str, font: f64, width: f64) -> f64 {
@@ -50,6 +51,13 @@ pub(crate) fn fit_font(value: &str, font: f64, width: f64) -> f64 {
     size
 }
 
+/// Largest size at or below `font` whose wrap fits the box whole, and the lines
+/// it produces.
+///
+/// The name is the only thing on a resource-group tile, and Azure group names
+/// run past thirty characters: dropping a couple of points to keep one whole
+/// beats printing `rg-app-auto-…` on two tiles that differ only in what was
+/// cut.
 pub(crate) fn fit_lines(value: &str, font: f64, width: f64, lines: usize) -> (f64, Vec<String>) {
     let mut smallest = None;
     let mut size = font;
@@ -164,6 +172,9 @@ pub(crate) fn resource_bounds(
 ) -> Vec<super::layout::Placement> {
     use super::layout::Placement;
     let icon = super::route::visual_box(placement, true, rung);
+    if rung.beside {
+        return vec![icon];
+    }
     let center = placement.x + placement.width / 2.0;
     let (font, lines) = fit_lines(
         &node.label,

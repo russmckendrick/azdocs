@@ -5,54 +5,63 @@ expression: "drawio::render_for(&graph, DiagramDetail::Full, &labels())"
 <?xml version="1.0" encoding="UTF-8"?>
 <mxfile host="azdocs" type="device">
   <diagram name="Azure estate — tenant fixture-tenant" id="azdocs-0">
-    <mxGraphModel dx="1000" dy="800" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1440" pageHeight="310" math="0" shadow="0">
+    <mxGraphModel dx="1000" dy="800" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1480" pageHeight="430" math="0" shadow="0">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
-        <mxCell id="n0" value="Tenant fixture-tenant" style="swimlane;html=1;startSize=28;rounded=1;arcSize=6;fillColor=#FFFFFF;strokeColor=#605E5C;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="1" vertex="1">
-          <mxGeometry x="0" y="0" width="1400" height="218" as="geometry"/>
+        <mxCell id="title" value="Azure estate — tenant fixture-tenant" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=left;fontSize=24;fontStyle=1;fontColor=#1D1D1F;movable=0;resizable=0;deletable=0;connectable=0;" parent="1" vertex="1">
+          <mxGeometry x="40" y="50" width="1390" height="32" as="geometry"/>
+        </mxCell>
+        <mxCell id="n0" value="Tenant fixture-tenant" style="swimlane;startSize=28;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#FFFFFF;rounded=1;absoluteArcSize=1;arcSize=28;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#D2D2D7;align=left;spacingLeft=31.6;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="1" vertex="1">
+          <mxGeometry x="40" y="128" width="1400" height="214" as="geometry"/>
         </mxCell>
         <mxCell id="h0" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/general/Management_Groups.svg;" parent="n0" vertex="1">
-          <mxGeometry x="8" y="3" width="22.8" height="22" as="geometry"/>
+          <mxGeometry x="12" y="6" width="16.6" height="16" as="geometry"/>
         </mxCell>
-        <mxCell id="n1" value="Development  7 resources" style="swimlane;html=1;startSize=27;rounded=1;arcSize=6;fillColor=#E8F1FA;strokeColor=#0078D4;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="n0" vertex="1">
-          <mxGeometry x="18" y="45" width="671" height="155" as="geometry"/>
+        <mxCell id="n1" value="Development" style="swimlane;startSize=26;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#F5F5F7;rounded=1;absoluteArcSize=1;arcSize=28;html=1;whiteSpace=wrap;fillColor=#F5F5F7;strokeColor=#D2D2D7;align=left;spacingLeft=25.0;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="n0" vertex="1">
+          <mxGeometry x="18" y="44" width="671" height="152" as="geometry"/>
         </mxCell>
         <mxCell id="h1" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/general/Subscriptions.svg;" parent="n1" vertex="1">
-          <mxGeometry x="8" y="3" width="12.5" height="20" as="geometry"/>
+          <mxGeometry x="12" y="5" width="10.0" height="16" as="geometry"/>
         </mxCell>
-        <mxCell id="n2" value="rg-dev  7 resources" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#F3F2F1;strokeColor=#8A8886;verticalAlign=middle;fontSize=13;align=left;spacingLeft=45.7;" parent="n1" vertex="1">
-          <mxGeometry x="16" y="43" width="639" height="96" as="geometry"/>
+        <mxCell id="c1" value="7 resources" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n1" vertex="1">
+          <mxGeometry x="588" y="0" width="71" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n2" value="rg-dev&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#606065&quot;&gt;7 resources&lt;/span&gt;" style="rounded=1;absoluteArcSize=1;arcSize=20;html=1;whiteSpace=wrap;fillColor=#F5F5F7;strokeColor=#DCDCE0;verticalAlign=middle;align=left;spacingLeft=45.7;spacingRight=4;fontSize=13;fontColor=#1D1D1F;" parent="n1" vertex="1">
+          <mxGeometry x="16" y="40" width="639" height="96" as="geometry"/>
         </mxCell>
         <mxCell id="h2" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/general/Resource_Groups.svg;" parent="n2" vertex="1">
-          <mxGeometry x="8" y="34" width="29.7" height="28" as="geometry"/>
+          <mxGeometry x="12" y="34" width="29.7" height="28" as="geometry"/>
         </mxCell>
-        <mxCell id="n3" value="Production  45 resources" style="swimlane;html=1;startSize=27;rounded=1;arcSize=6;fillColor=#E8F1FA;strokeColor=#0078D4;fontSize=13;fontStyle=0;verticalAlign=top;horizontal=1;collapsible=0;whiteSpace=wrap;" parent="n0" vertex="1">
-          <mxGeometry x="711" y="45" width="671" height="155" as="geometry"/>
+        <mxCell id="n3" value="Production" style="swimlane;startSize=26;horizontal=1;collapsible=0;swimlaneLine=0;swimlaneFillColor=#F5F5F7;rounded=1;absoluteArcSize=1;arcSize=28;html=1;whiteSpace=wrap;fillColor=#F5F5F7;strokeColor=#D2D2D7;align=left;spacingLeft=25.0;fontSize=13;fontStyle=1;fontColor=#1D1D1F;verticalAlign=middle;" parent="n0" vertex="1">
+          <mxGeometry x="711" y="44" width="671" height="152" as="geometry"/>
         </mxCell>
         <mxCell id="h3" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/general/Subscriptions.svg;" parent="n3" vertex="1">
-          <mxGeometry x="8" y="3" width="12.5" height="20" as="geometry"/>
+          <mxGeometry x="12" y="5" width="10.0" height="16" as="geometry"/>
         </mxCell>
-        <mxCell id="n4" value="MC_rg-app_aks-prod_uksouth  1 resources" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#F3F2F1;strokeColor=#8A8886;verticalAlign=middle;fontSize=13;align=left;spacingLeft=45.7;" parent="n3" vertex="1">
-          <mxGeometry x="16" y="43" width="199.7" height="96" as="geometry"/>
+        <mxCell id="c3" value="45 resources" style="text;html=1;verticalAlign=middle;spacing=0;whiteSpace=nowrap;align=right;fontSize=12;fontColor=#606065;movable=0;resizable=0;deletable=0;connectable=0;" parent="n3" vertex="1">
+          <mxGeometry x="579.9" y="0" width="79.1" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n4" value="MC_rg-app_aks-prod_uksouth&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#606065&quot;&gt;1 resources&lt;/span&gt;" style="rounded=1;absoluteArcSize=1;arcSize=20;html=1;whiteSpace=wrap;fillColor=#F5F5F7;strokeColor=#DCDCE0;verticalAlign=middle;align=left;spacingLeft=45.7;spacingRight=4;fontSize=13;fontColor=#1D1D1F;" parent="n3" vertex="1">
+          <mxGeometry x="16" y="40" width="199.7" height="96" as="geometry"/>
         </mxCell>
         <mxCell id="h4" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/general/Resource_Groups.svg;" parent="n4" vertex="1">
-          <mxGeometry x="8" y="34" width="29.7" height="28" as="geometry"/>
+          <mxGeometry x="12" y="34" width="29.7" height="28" as="geometry"/>
         </mxCell>
-        <mxCell id="n5" value="rg-app  26 resources" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#F3F2F1;strokeColor=#8A8886;verticalAlign=middle;fontSize=13;align=left;spacingLeft=45.7;" parent="n3" vertex="1">
-          <mxGeometry x="235.7" y="43" width="199.7" height="96" as="geometry"/>
+        <mxCell id="n5" value="rg-app&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#606065&quot;&gt;26 resources&lt;/span&gt;" style="rounded=1;absoluteArcSize=1;arcSize=20;html=1;whiteSpace=wrap;fillColor=#F5F5F7;strokeColor=#DCDCE0;verticalAlign=middle;align=left;spacingLeft=45.7;spacingRight=4;fontSize=13;fontColor=#1D1D1F;" parent="n3" vertex="1">
+          <mxGeometry x="235.7" y="40" width="199.7" height="96" as="geometry"/>
         </mxCell>
         <mxCell id="h5" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/general/Resource_Groups.svg;" parent="n5" vertex="1">
-          <mxGeometry x="8" y="34" width="29.7" height="28" as="geometry"/>
+          <mxGeometry x="12" y="34" width="29.7" height="28" as="geometry"/>
         </mxCell>
-        <mxCell id="n6" value="rg-network  18 resources" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#F3F2F1;strokeColor=#8A8886;verticalAlign=middle;fontSize=13;align=left;spacingLeft=45.7;" parent="n3" vertex="1">
-          <mxGeometry x="455.3" y="43" width="199.7" height="96" as="geometry"/>
+        <mxCell id="n6" value="rg-network&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#606065&quot;&gt;18 resources&lt;/span&gt;" style="rounded=1;absoluteArcSize=1;arcSize=20;html=1;whiteSpace=wrap;fillColor=#F5F5F7;strokeColor=#DCDCE0;verticalAlign=middle;align=left;spacingLeft=45.7;spacingRight=4;fontSize=13;fontColor=#1D1D1F;" parent="n3" vertex="1">
+          <mxGeometry x="455.3" y="40" width="199.7" height="96" as="geometry"/>
         </mxCell>
         <mxCell id="h6" value="" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;image=img/lib/azure2/general/Resource_Groups.svg;" parent="n6" vertex="1">
-          <mxGeometry x="8" y="34" width="29.7" height="28" as="geometry"/>
+          <mxGeometry x="12" y="34" width="29.7" height="28" as="geometry"/>
         </mxCell>
-        <mxCell id="mark" value="azdocs" style="image;aspect=fixed;html=1;points=[];movable=0;resizable=0;deletable=0;connectable=0;editable=0;labelPosition=right;align=left;verticalLabelPosition=middle;verticalAlign=middle;spacingLeft=6;fontSize=12;fontStyle=1;fontColor=#0754BD;image=data:image/svg+xml,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHJvbGU9ImltZyIgdmlld0JveD0iMCAwIDUxMiA1MTIiIHdpZHRoPSIyMDQ4IiBoZWlnaHQ9IjIwNDgiPgogIDx0aXRsZT5hemRvY3M8L3RpdGxlPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJzaGVldC1iYWNrIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeDE9IjUwIiB5MT0iMTEiIHgyPSI1MCIgeTI9Ijg5Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM4ZmNhZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNjNWU5ZmYiLz48L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJzaGVldC1taWRkbGUiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4MT0iNTAiIHkxPSIxMSIgeDI9IjUwIiB5Mj0iODkiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzE1NzNkZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzVhZDBmZiIvPjwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InNoZWV0LWZyb250IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeDE9IjUwIiB5MT0iMTEiIHgyPSI1MCIgeTI9Ijg5Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMyZjhkZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwYTQ5YzkiLz48L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJzaGFkZS1iYWNrIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeDE9IjUzIiB5MT0iMTEiIHgyPSI2My4yMiIgeTI9IjYuOTQiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzBhMmM2YiIgc3RvcC1vcGFjaXR5PSIwLjQyIi8+PHN0b3Agb2Zmc2V0PSIwLjQ1IiBzdG9wLWNvbG9yPSIjMGEyYzZiIiBzdG9wLW9wYWNpdHk9IjAuMTMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwYTJjNmIiIHN0b3Atb3BhY2l0eT0iMCIvPjwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InNoYWRlLW1pZGRsZSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiIHgxPSI1MyIgeTE9IjExIiB4Mj0iNjMuMzkiIHkyPSIxNC42Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMwYTJjNmIiIHN0b3Atb3BhY2l0eT0iMC40MiIvPjxzdG9wIG9mZnNldD0iMC40NSIgc3RvcC1jb2xvcj0iIzBhMmM2YiIgc3RvcC1vcGFjaXR5PSIwLjEzIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMGEyYzZiIiBzdG9wLW9wYWNpdHk9IjAiLz48L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMS42IDE0KSBzY2FsZSg0Ljg0MDApIj4KICAgIDxwYXRoIGQ9Ik01MC4zIDE3LjY0QTUgNSAwIDAgMSA1NS4wMiAxMUw2NC4yNSAxMUE3IDcgMCAwIDEgNzAuNzUgMTUuNDFMOTUuNjUgNzguMDVBOCA4IDAgMCAxIDg4LjIxIDg5TDc5LjI3IDg5QTYgNiAwIDAgMSA3My42IDg0Ljk2WiIgZmlsbD0idXJsKCNzaGVldC1iYWNrKSIvPgogICAgPHBhdGggZD0iTTUwLjMgMTcuNjRBNSA1IDAgMCAxIDU1LjAyIDExTDY0LjI1IDExQTcgNyAwIDAgMSA3MC43NSAxNS40MUw5NS42NSA3OC4wNUE4IDggMCAwIDEgODguMjEgODlMNzkuMjcgODlBNiA2IDAgMCAxIDczLjYgODQuOTZaIiBmaWxsPSJ1cmwoI3NoYWRlLWJhY2spIi8+CiAgICA8cGF0aCBkPSJNMzQuMyAxNy42NEE1IDUgMCAwIDEgMzkuMDIgMTFMNDguMjUgMTFBNyA3IDAgMCAxIDU0Ljc1IDE1LjQxTDc5LjY1IDc4LjA1QTggOCAwIDAgMSA3Mi4yMSA4OUw2My4yNyA4OUE2IDYgMCAwIDEgNTcuNiA4NC45NloiIGZpbGw9InVybCgjc2hlZXQtbWlkZGxlKSIvPgogICAgPHBhdGggZD0iTTM0LjMgMTcuNjRBNSA1IDAgMCAxIDM5LjAyIDExTDQ4LjI1IDExQTcgNyAwIDAgMSA1NC43NSAxNS40MUw3OS42NSA3OC4wNUE4IDggMCAwIDEgNzIuMjEgODlMNjMuMjcgODlBNiA2IDAgMCAxIDU3LjYgODQuOTZaIiBmaWxsPSJ1cmwoI3NoYWRlLW1pZGRsZSkiLz4KICAgIDxwYXRoIGQ9Ik0zMC4yNSAxNS40MUE3IDcgMCAwIDEgMzYuNzUgMTFMNDUuOTggMTFBNSA1IDAgMCAxIDUwLjcgMTcuNjRMMjcuNCA4NC45NkE2IDYgMCAwIDEgMjEuNzMgODlMMTIuNzkgODlBOCA4IDAgMCAxIDUuMzUgNzguMDVaIiBmaWxsPSJ1cmwoI3NoZWV0LWZyb250KSIvPgogICAgPGNpcmNsZSBjeD0iNDIuNSIgY3k9IjgwIiByPSI5IiBmaWxsPSIjZmY3YTNkIi8+CiAgPC9nPgo8L3N2Zz4K" parent="1" vertex="1">
-          <mxGeometry x="0" y="242" width="28" height="28" as="geometry"/>
+        <mxCell id="mark" value="azdocs" style="image;aspect=fixed;html=1;points=[];editable=0;movable=0;resizable=0;deletable=0;connectable=0;labelPosition=right;align=left;verticalLabelPosition=middle;verticalAlign=middle;spacingLeft=6;fontSize=13;fontStyle=1;fontColor=#0754BD;image=data:image/svg+xml,[image]" parent="1" vertex="1">
+          <mxGeometry x="40" y="372" width="24" height="24" as="geometry"/>
         </mxCell>
       </root>
     </mxGraphModel>

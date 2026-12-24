@@ -77,7 +77,7 @@ flowchart LR
 | `src/store/` | All SQL. Versioned migrations, snapshot-scoped tables, cascade delete |
 | `src/model/` | Plain data types + `azure_types.rs` display names |
 | `src/collect/` | Runner, `ingest.rs`, `extractors.rs`, `audit.rs`, and website endpoint discovery / Front Door enrichment in `websites.rs` |
-| `src/report/` | `ReportContext` → all report data; `assessment.rs` composes assessments and references using the shared `PrintDocument` blocks in `document.rs`, while markdown / html / site / csv / xlsx consume `ReportContext` directly. Styled outputs use `BrandingContext`. `governance.rs` owns the tag thresholds and the analysis applying them, shared with the desktop. |
+| `src/report/` | `ReportContext` → all report data. `insight.rs` and `risk.rs` work out the comparisons; `compose/` lays them out as the pages of the three reports, their slides and the workbook's first sheet; `figure/` draws the charts; `pdf.rs`, `docx/`, `pptx/` and `xlsx/` write the files; `preview.rs` draws the covers the desktop shows. Markdown, HTML, site and CSV read `ReportContext` directly. Styled outputs use `BrandingContext`. `governance.rs` owns the tag thresholds and the analysis applying them, shared with the desktop. |
 | `src/diagram/` | `EstateGraph` builders (incl. per-VNet/per-RG fan-out) → `page` (A4 fractions, density rungs) → `layout` (measure/justify) → `route` (orthogonal connectors) → mermaid / drawio (single + workbook) / svg / png emitters |
 | `src/tui/` | ratatui browse; `App` is a pure state machine, `ui.rs` renders it |
 | `desktop/gpui/` | The desktop window: `data.rs` loads a snapshot, `shell/` is the frame and workspaces, `shell/maps/` lays out and draws maps. See [app internals](gpui.md) |
@@ -116,26 +116,29 @@ TOML, user overrides from the config dir, no branch on a name in Rust.
 
 **One graph, many emitters.** Diagram builders produce a single `EstateGraph`
 (typed nodes with parent containment + styled edges); the Mermaid and draw.io
-emitters both consume it. Report emitters share one `ReportContext`. The two
-native print formats go one step further: `report/assessment.rs` turns that data,
-branding and diagram bundle into an ordered `PrintDocument`, then the Typst and
-OOXML backends render the same semantic block stream. Content, hierarchy,
-labels, captions and asset placement therefore have one edit point; only
-native layout mechanics remain renderer-specific. `report/analysis.rs` groups
-stored findings without losing occurrences or severities, resolves typed
-relationships and selects distinct group studies. The main assessment and the
-optional technical reference have separate compositions in
-`report/assessment.rs`. The reference includes every resource but selects
-operational configuration through `data/reference_fields.toml`, with wording in
-the labels pack. Findings are counted by check, resource and severity; query
-coverage replaces raw evidence tables. Full data remains in SQLite and the data
-exports. Non-print report composition is unchanged.
+emitters both consume it. Report emitters share one `ReportContext`.
 
-**Report selection is not a rendering engine.** `diagram/graph/assessment.rs`
-selects and aggregates connection-focused `EstateGraph`s. `diagram/assets.rs`
-renders them through the established `page`, `layout`, `route`, `icons`, `svg`
-and `png` modules. Fix geometry and label fitting there, never in PDF/DOCX or a
-parallel SVG/card renderer.
+**A report is composed once.** `report/compose/` decides what goes on which page, and
+nothing else: figures come from `insight.rs` and `risk.rs`, words from the labels, looks
+from the theme. It makes an ordered `PrintDocument` for the PDF and Word, and a `Deck`
+for PowerPoint, from the same panels. The Typst, OOXML and presentation backends render
+those blocks and only differ in native layout. `ReportKind` picks the report and
+`ReportDepth` whether tables are cut; the Findings and Infrastructure reports are also
+the two halves of the full one.
+
+**Charts are drawn once.** `report/figure` has a closed set of forms, and draws each as
+marks. The PDF embeds them as SVG vectors, Word gets a picture of the same drawing, and
+PowerPoint gets each mark as a shape that can be edited. Excel is the exception: it has
+native charts over a sheet of their data.
+
+**What is never printed is data.** `data/reference_fields.toml` names the settings worth
+reading first and what must never appear, such as keys, scripts and provider catalogues.
+Other settings follow under a name made from their path. Full data remains in SQLite and
+the data exports.
+
+**Resource diagrams have one renderer.** `diagram/assets.rs` picks which graphs a report
+shows and renders them through the established `page`, `layout`, `route`, `icons`, `svg`
+and `png` modules. Fix geometry and label fitting there, never in a report.
 
 **A judgement is computed once, and travels as a verdict.** Tag governance is
 the worked example: `report/governance.rs` holds `HEALTHY_TAG_COVERAGE_PERCENT`

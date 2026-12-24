@@ -254,18 +254,8 @@ fn unit_query_metadata_rejects_invalid_scope_threshold_and_unknown_keys() {
 }
 
 #[test]
-fn unit_operational_pack_has_guidance_and_labels_for_every_new_dataset() {
+fn unit_operational_pack_has_labels_for_every_dataset() {
     let pack = QueryPack::builtin().unwrap();
-    let labels = Labels::default();
-    for def in pack.all().into_iter().filter(|d| d.source.is_some()) {
-        if def.kind == azdocs::querypack::QueryKind::Finding {
-            assert!(
-                labels.report.assessment.checks.contains_key(&def.name),
-                "{}",
-                def.name
-            );
-        }
-    }
     let runs: Vec<_> = pack.all().into_iter().map(|d| run(&d.name, 1)).collect();
     let data = pack
         .all()

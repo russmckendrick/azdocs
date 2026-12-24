@@ -12,8 +12,9 @@ SQLite snapshots, then lets you investigate resources, findings, and
 relationships or export reports offline.
 
 - **Reports**: Markdown docs tree, self-contained HTML and a multi-page HTML
-  site, CSV, XLSX, plus branded PDF and DOCX assessments with optional technical
-  references, rendered natively (no Chromium or Pandoc needed)
+  site, CSV, an Excel workbook with charts, and branded Infrastructure, Findings and
+  full reports as PDF, Word and PowerPoint, written natively (no Chromium, Pandoc or
+  Office needed)
 - **Diagrams**: draw.io (azure2 icons, editable), Mermaid, SVG, and PNG —
   estate hierarchy, per-subscription resource maps, network topology (VNets,
   subnets, peerings, NSGs, private endpoints), per-VNet and per-resource-group
@@ -76,8 +77,9 @@ azdocs check
 # 4. Collect a snapshot
 azdocs collect
 
-# 5. Export all report formats, including the PDF/Word technical references
-azdocs report --format all --include-reference
+# 5. Export every report format. --report infrastructure or findings narrows the
+#    PDF, Word and PowerPoint files; --everything prints every row
+azdocs report --format all
 # Export the network diagram as draw.io and Mermaid
 azdocs diagram --type network --format both
 
@@ -146,7 +148,7 @@ covers inheritance, selection, secret storage and migration.
 | `azdocs config show / validate / migrate / set-secret` | Inspect, validate, migrate or update secure configuration |
 | `azdocs collect [--dry-run] [--fail-on partial]` | Run the query pack into a new snapshot |
 | `azdocs snapshots list/show/diff/delete/prune/verify` | Manage stored snapshots |
-| `azdocs report --format md\|html\|csv\|xlsx\|pdf\|docx\|all` | Export reports |
+| `azdocs report --format md\|html\|csv\|xlsx\|pdf\|docx\|pptx\|all` | Export reports |
 | `azdocs diagram --type hierarchy\|resources\|network\|vnets\|resource-groups\|workbook` | Export diagrams |
 | `azdocs query list/show/run` | Inspect and run individual KQL queries |
 | `azdocs browse` | Interactive TUI over a stored snapshot |
@@ -223,10 +225,10 @@ credentials, collected databases or unsanitised estate reports to public issues.
 
 ## Credits
 
-On Linux the desktop interface uses [Inter](https://rsms.me/inter/). The bundled
-print fallbacks use [IBM Plex](https://github.com/IBM/plex), both under the
-SIL Open Font License 1.1. Field Report's PDF prefers installed
-Charter, Arial and Courier New; Word names those fonts for its reader to resolve.
+Reports are set in [Inter](https://rsms.me/inter/), as is the desktop interface on
+Linux, and in [IBM Plex Mono](https://github.com/IBM/plex), both under the SIL Open
+Font License 1.1. Word and PowerPoint files name Arial and Courier New for their
+reader to resolve.
 See [Fonts](docs/reference/themes.md#fonts). Azure service icons come from
 [Microsoft's architecture icon set](https://learn.microsoft.com/en-us/azure/architecture/icons/).
 

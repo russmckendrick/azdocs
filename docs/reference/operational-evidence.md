@@ -10,7 +10,7 @@ flowchart LR
     definitions --> collection[ARG collection with explicit scope]
     collection --> snapshot[SQLite rows, outcomes and provenance]
     snapshot --> analysis[Shared Rust evidence analysis]
-    analysis --> reports[Reports and technical reference]
+    analysis --> reports[Reports, slides and workbook]
     analysis --> desktop[Desktop inventory summaries]
 ```
 

@@ -237,7 +237,8 @@ impl Tools {
             .map(|c| c.branding)
             .unwrap_or_else(|_| v.branding.clone());
         self.configured = branding.theme.clone();
-        self.themes = specimen::Specimen::load(&branding);
+        self.themes = covers::styles(&branding);
+        self.draw(cx);
     }
     fn form(&self, keys: &[&'static str], cx: &Context<Self>) -> Div {
         let editor = &words(cx).desktop.settings.editor;
@@ -831,7 +832,7 @@ impl Tools {
                         .accessibility_label(a["load_config"].clone())
                         .child(navigation_label(IconName::FolderOpen, &a["load_config"]))
                         .disabled(self.running())
-                        .on_click(cx.listener(|s, _, win, cx| s.choose(false, win, cx))),
+                        .on_click(cx.listener(|s, _, win, cx| s.choose(win, cx))),
                 )
                 .when_some(self.document.as_ref(), |v, doc| {
                     let path = doc

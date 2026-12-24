@@ -34,7 +34,8 @@ python3 docs/reference/tools/build_design_sheet.py --check
 - **A selected row is solid `--az-selection` with white text.** The open place in the
   sidebar is a neutral fill. Neither is ever a coloured bar.
 - **One filled button on each surface.** The rest are quiet pills or links.
-- **Nothing below 11px**, and no numbering on figures or headings.
+- **Nothing below 11px**, and no numbering on figures or headings. A picture of a page,
+  such as a cover in Publish, is a picture: its text is as small as the page is.
 - **Dark is tuned, not inverted.** Read a token; never write a colour in Rust.
 
 ## Frame
@@ -93,6 +94,7 @@ dark blocks in `tokens.css` must agree; the sheet's script fails if they do not.
 | `--az-sidebar-glass`, `--az-sidebar`, `--az-sidebar-plain` | The tint over glass, the tint over a blur or Mica, and the solid colour |
 | `--az-sidebar-muted`, `--az-sidebar-icon` | Second lines and icons in the sidebar |
 | `--cat-*`, `--kind-*` | Service categories; relationship kinds |
+| `--code-*` | The covers of Bicep, Terraform and Azure CLI. The same in both modes |
 | `--graph-*`, `--chart-*`, `--map-*` | Maps and charts |
 
 `theme.rs` reads hex only, so write a translucent colour as `#rrggbbaa`.
@@ -135,7 +137,8 @@ Size and weight carry the hierarchy first, then the two text levels.
   floating panels. Buttons, filters, segments, search fields and chips are pills.
 - **Lines** are half a point wide. A line between rows starts where their text starts.
 - **Depth**: a card has a hairline edge and a very soft shadow in light, and no shadow
-  in dark. Only floating panels and menus have a stronger one.
+  in dark. Only floating panels and menus have a stronger one, and the covers in
+  Publish, which are sheets of paper on the canvas.
 - **Motion** takes 120 to 180ms with `cubic-bezier(.2,.8,.2,1)`, and the reduced-motion
   setting removes it.
 
@@ -148,6 +151,11 @@ Size and weight carry the hierarchy first, then the two text levels.
   brings them back. Every bar and cell is a filter, and its number is what a click
   gives. A chart leaves out its own filter, so the other choices stay in view. Text
   starts under the heading, and the numbers of a column share one right edge.
+- **Publish** shows what you will get before what you can set. The left side is pictures
+  of the real thing, a cover or the first lines of the code, large enough to choose by
+  looking. The chosen one has a ring in `--az-primary` and its name under it. The right
+  side is one column of options that ends with where to save and the one filled button.
+  The covers are drawn by the library that writes the files, so do not draw another.
 - **Lists** have inset, rounded rows on the sheet. The Azure icon is 20px, with the
   name and a second line beside it. On a selected row every colour turns white.
 - **Inspectors** have the icon, name and type centred at the top, then grouped panels

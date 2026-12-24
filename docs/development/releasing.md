@@ -198,7 +198,7 @@ cargo about generate --offline --locked --fail --manifest-path cli/Cargo.toml --
 `about.toml` covers every released target, includes transitive and build
 dependencies, and excludes development-only dependencies. Licence generation
 fails when a dependency's licence cannot be determined or is not accepted.
-The explicit asset notices cover IBM Plex, the fallback fonts in
+The explicit asset notices cover Inter, IBM Plex, the fallback fonts in
 `typst-assets`, Microsoft Azure artwork and adapted Microsoft queries.
 
 ## Publish

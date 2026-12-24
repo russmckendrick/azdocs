@@ -162,11 +162,11 @@ impl Default for StorageConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ReportConfig {
-    /// Resource groups drawn individually in the technical reference; the
-    /// remainder are described without a figure.
+    /// Resource groups a report with `--everything` draws, largest first; the
+    /// remainder are listed without a figure.
     pub max_group_diagrams: usize,
-    /// Boxes per assessment figure before a relationship family is split
-    /// across pages. The shared A4 layout keeps labels readable up to here.
+    /// No longer used. Unknown keys are an error, so it stays for files that
+    /// set it.
     pub max_figure_nodes: usize,
     /// Rows a printed evidence, change or website table shows before
     /// pointing at the data exports.

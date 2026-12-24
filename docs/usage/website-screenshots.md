@@ -65,13 +65,10 @@ necessary to discover missing Front Door domain evidence.
 
 HTML embeds PNG bytes in the self-contained report. The HTML site writes local
 `websites/*.png` assets and associates galleries with resource-group pages.
-PDF and DOCX screenshots appear in the optional **technical reference**
-(`--include-reference`), sized to the page column with their original aspect ratio.
-Each resource's saved images are followed by a separate table for each website containing
-the requested links, status, capture time and redirect destinations. Links show the full stored URL with an external-link icon and wrap within
-the table cells without truncation. Uncaptured websites and failed refreshes appear in their own tables.
-The main assessments remain focused on assessment content.
+The **Infrastructure** and **full** reports have a websites section with the saved
+screenshots, in PDF, Word and PowerPoint. Each picture carries its address and when it
+was captured, and websites without a picture are listed. Excel has a Websites sheet.
 
 Exporters read stored evidence only; they never contact Azure or websites.
 The CLI has no capture command, but it can export screenshots saved by the desktop.
-The browser preview uses a bundled local fixture and never visits sample websites.
+The sample estate lists its websites but cannot photograph them. The addresses are made up.

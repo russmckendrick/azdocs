@@ -220,7 +220,7 @@ figure.diagram figcaption { color: var(--muted); font-size: 13px; margin-top: .3
 {%- if changes.edges.added or changes.edges.removed %}
 <h3>{{ ch.relationships }}</h3>
 <table>
-<thead><tr><th>{{ col.change }}</th><th>{{ labels.report.assessment.source }}</th><th>{{ labels.report.assessment.relationship }}</th><th>{{ labels.report.assessment.target }}</th></tr></thead>
+<thead><tr><th>{{ col.change }}</th><th>{{ labels.report.links.source }}</th><th>{{ labels.report.links.relationship }}</th><th>{{ labels.report.links.target }}</th></tr></thead>
 <tbody>
 {%- for e in changes.edges.added %}
 <tr><td>{{ ch.added_marker }}</td><td><code>{{ e.source_id }}</code></td><td>{{ labels.desktop.topology.edge_kinds[e.kind] | default(e.kind) }}</td><td><code>{{ e.target_id }}</code></td></tr>
@@ -245,7 +245,7 @@ figure.diagram figcaption { color: var(--muted); font-size: 13px; margin-top: .3
 {%- endif %}
 {%- endif %}
 
-<h2>{{ labels.report.type_index.chapter }}</h2>
+<h2>{{ html.resources_by_type }}</h2>
 <table>
 <thead><tr><th>{{ col.type }}</th><th>{{ col.azure_type }}</th><th>{{ col.count }}</th></tr></thead>
 <tbody>

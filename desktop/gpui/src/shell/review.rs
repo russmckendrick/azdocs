@@ -208,194 +208,82 @@ fn changes(e: &Estate, base: &str, w: &Labels) -> anyhow::Result<Vec<Entry>> {
             ..Default::default()
         });
     };
-    if let Some(path) = &e.path {
-        let snap = e.snapshot();
-        let diff = Store::open_read_only(path)?
-            .with_tenant(Some(&snap.tenant))
-            .snapshot_changes(base, &snap.id)?;
-        for r in diff.resources.added {
-            resource(&h.added, &r.id, vec![]);
+    let snap = e.snapshot();
+    let diff = Store::open_read_only(&e.database)?
+        .with_tenant(Some(&snap.tenant))
+        .snapshot_changes(base, &snap.id)?;
+    for r in diff.resources.added {
+        resource(&h.added, &r.id, vec![]);
+    }
+    for r in diff.resources.changed {
+        resource(
+            &h.changed,
+            &r.resource.id,
+            r.fields
+                .iter()
+                .map(|f| {
+                    (
+                        format!("{} {}", f.field.as_str(), f.path),
+                        value(f.before.as_ref(), f.after.as_ref(), false),
+                        value(f.after.as_ref(), f.before.as_ref(), true),
+                    )
+                })
+                .collect(),
+        );
+    }
+    for r in diff.resources.removed {
+        resource(&h.removed, &r.id, vec![]);
+    }
+    for (label, items) in [
+        (&h.new_findings, diff.findings.added),
+        (&h.resolved_findings, diff.findings.resolved),
+    ] {
+        for f in items {
+            out.push(Entry {
+                badge: label.clone(),
+                title: f.title,
+                subtitle: format!(
+                    "{} · {}",
+                    w.common.severity.get(f.severity.as_str()).label,
+                    f.query_name
+                ),
+                id: f.resource_id,
+                category: c.findings.clone(),
+                ..Default::default()
+            });
         }
-        for r in diff.resources.changed {
-            resource(
-                &h.changed,
-                &r.resource.id,
-                r.fields
-                    .iter()
-                    .map(|f| {
-                        (
-                            format!("{} {}", f.field.as_str(), f.path),
-                            value(f.before.as_ref(), f.after.as_ref(), false),
-                            value(f.after.as_ref(), f.before.as_ref(), true),
-                        )
-                    })
-                    .collect(),
-            );
+    }
+    for (label, items) in [
+        (&h.relationships_added, diff.edges.added),
+        (&h.relationships_removed, diff.edges.removed),
+    ] {
+        for edge in items {
+            out.push(Entry {
+                badge: label.clone(),
+                title: format!(
+                    "{} → {}",
+                    short_name(&edge.source_id),
+                    short_name(&edge.target_id)
+                ),
+                subtitle: edge.kind,
+                id: Some(edge.source_id),
+                category: w.desktop.record.relationships.clone(),
+                details: vec![(c.resource.clone(), edge.target_id)],
+                ..Default::default()
+            });
         }
-        for r in diff.resources.removed {
-            resource(&h.removed, &r.id, vec![]);
-        }
-        for (label, items) in [
-            (&h.new_findings, diff.findings.added),
-            (&h.resolved_findings, diff.findings.resolved),
-        ] {
-            for f in items {
+    }
+    for (cat, set) in [
+        (&c.subscriptions, diff.subscriptions),
+        (&c.resource_groups, diff.resource_groups),
+    ] {
+        for (badge, items) in [(&h.added, set.added), (&h.removed, set.removed)] {
+            for id in items {
                 out.push(Entry {
-                    badge: label.clone(),
-                    title: f.title,
-                    subtitle: format!(
-                        "{} · {}",
-                        w.common.severity.get(f.severity.as_str()).label,
-                        f.query_name
-                    ),
-                    id: f.resource_id,
-                    category: c.findings.clone(),
-                    ..Default::default()
-                });
-            }
-        }
-        for (label, items) in [
-            (&h.relationships_added, diff.edges.added),
-            (&h.relationships_removed, diff.edges.removed),
-        ] {
-            for edge in items {
-                out.push(Entry {
-                    badge: label.clone(),
-                    title: format!(
-                        "{} → {}",
-                        short_name(&edge.source_id),
-                        short_name(&edge.target_id)
-                    ),
-                    subtitle: edge.kind,
-                    id: Some(edge.source_id),
-                    category: w.desktop.record.relationships.clone(),
-                    details: vec![(c.resource.clone(), edge.target_id)],
-                    ..Default::default()
-                });
-            }
-        }
-        for (cat, set) in [
-            (&c.subscriptions, diff.subscriptions),
-            (&c.resource_groups, diff.resource_groups),
-        ] {
-            for (badge, items) in [(&h.added, set.added), (&h.removed, set.removed)] {
-                for id in items {
-                    out.push(Entry {
-                        badge: badge.clone(),
-                        category: cat.clone(),
-                        title: short_name(&id).into(),
-                        subtitle: id,
-                        ..Default::default()
-                    });
-                }
-            }
-        }
-    } else if let Some(v) = &e.comparison {
-        for (key, label) in [
-            ("added", &h.added),
-            ("changed", &h.changed),
-            ("removed", &h.removed),
-        ] {
-            for id in v[key]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                let details = v["fields"][id]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|f| {
-                        (
-                            format!(
-                                "{} {}",
-                                cell_to_string(f.get("field")),
-                                cell_to_string(f.get("path"))
-                            ),
-                            value(
-                                f.get("before").filter(|v| !v.is_null()),
-                                f.get("after"),
-                                false,
-                            ),
-                            value(
-                                f.get("after").filter(|v| !v.is_null()),
-                                f.get("before"),
-                                true,
-                            ),
-                        )
-                    })
-                    .collect();
-                resource(label, id, details);
-            }
-        }
-        for (key, label) in [
-            ("findingsAdded", &h.new_findings),
-            ("findingsResolved", &h.resolved_findings),
-            ("edgesAdded", &h.relationships_added),
-            ("edgesRemoved", &h.relationships_removed),
-        ] {
-            for f in v[key].as_array().into_iter().flatten() {
-                let is_edge = f.get("sourceId").is_some();
-                out.push(Entry {
-                    badge: label.clone(),
-                    category: if is_edge {
-                        w.desktop.record.relationships.clone()
-                    } else {
-                        c.findings.clone()
-                    },
-                    title: if is_edge {
-                        format!(
-                            "{} → {}",
-                            short_name(&cell_to_string(f.get("sourceId"))),
-                            short_name(&cell_to_string(f.get("targetId")))
-                        )
-                    } else {
-                        cell_to_string(f.get("title"))
-                    },
-                    subtitle: if is_edge {
-                        cell_to_string(f.get("kind"))
-                    } else {
-                        format!(
-                            "{} · {}",
-                            w.common
-                                .severity
-                                .get(&cell_to_string(f.get("severity")))
-                                .label,
-                            cell_to_string(f.get("queryName"))
-                        )
-                    },
-                    details: if is_edge {
-                        vec![(c.resource.clone(), cell_to_string(f.get("targetId")))]
-                    } else {
-                        vec![]
-                    },
-                    id: f
-                        .get("resourceId")
-                        .or(f.get("sourceId"))
-                        .and_then(Value::as_str)
-                        .map(str::to_owned),
-                    ..Default::default()
-                });
-            }
-        }
-        for (key, badge, category) in [
-            ("subscriptionsAdded", &h.added, &c.subscriptions),
-            ("subscriptionsRemoved", &h.removed, &c.subscriptions),
-            ("resourceGroupsAdded", &h.added, &c.resource_groups),
-            ("resourceGroupsRemoved", &h.removed, &c.resource_groups),
-        ] {
-            for id in v[key]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                out.push(Entry {
-                    title: short_name(id).to_owned(),
-                    subtitle: id.to_owned(),
                     badge: badge.clone(),
-                    category: category.clone(),
+                    category: cat.clone(),
+                    title: short_name(&id).into(),
+                    subtitle: id,
                     ..Default::default()
                 });
             }
@@ -481,10 +369,6 @@ impl Review {
     }
     fn bases(&self) -> Vec<(String, String, bool)> {
         let e = &self.estate;
-        if let Some(v) = &e.comparison {
-            let id = cell_to_string(v.get("baseSnapshotId"));
-            return vec![(id.clone(), id, true)];
-        }
         e.snapshots
             .iter()
             .skip(e.current + 1)

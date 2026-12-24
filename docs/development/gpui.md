@@ -93,8 +93,11 @@ places diagrams and `route.rs` beside it routes connectors. Colours come from
 app uses the system typeface on macOS and Windows and the embedded Inter
 elsewhere; the Azure artwork and the label pack are embedded too.
 
-`assets/estate.json` is the sample estate. It began as generated data and is now
-edited by hand.
+With no database open, [`sample_estate.rs`](../../desktop/gpui/src/sample_estate.rs) renders
+[Contoso](../reference/sample-estate.md) into a temporary file, dated this morning, and removes
+it when the app quits. From there it is an ordinary database. `Estate::path` is `None`
+for it, which stops what would need a file of the user's or a real website.
+The app's tests open `tests/fixtures/estate.json` in its place.
 
 ```sh
 cargo clippy --locked -p azdocs-gpui --all-targets -- -D warnings

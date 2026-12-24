@@ -33,7 +33,7 @@ websites. Scope and permissions limit what can be collected.
 | [Configuration](usage/configuration.md) | Named tenants, shared defaults, native secrets, migration and environment references |
 | [Permission diagnostics](usage/permissions.md) | Connection tests, RBAC verdicts and coverage limits |
 | [Collecting](usage/collecting.md) | Running the query pack, scoping, throttling |
-| [Reports](usage/reports.md) | Assessments, technical references, Markdown, HTML/site, CSV and XLSX |
+| [Reports](usage/reports.md) | The Infrastructure, Findings and full reports as PDF, Word and PowerPoint, the Excel workbook, HTML/site, Markdown and CSV |
 | [Diagrams](usage/diagrams.md) | draw.io, Mermaid, SVG/PNG, scopes and workbooks |
 | [Infrastructure as Code](usage/iac.md) | Offline Bicep, Terraform and Azure CLI starter exports |
 | [The TUI](usage/tui.md) | Browsing snapshots interactively |

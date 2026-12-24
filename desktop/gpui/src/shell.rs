@@ -11,6 +11,7 @@ impl Global for Appearance {}
 #[cfg(feature = "dev-stats")]
 mod pacing;
 mod review;
+mod shelf;
 mod tools;
 use crate::glass::Glass;
 use crate::{
@@ -522,7 +523,7 @@ impl Shell {
                 _ => explorer::Scope::All,
             };
             ws.tools.update(cx, |t, _| t.set_export_scope(scope));
-            ws.iac.update(cx, |v, cx| v.set_scope(scope, cx));
+            ws.iac.update(cx, |v, _| v.set_scope(scope));
         }
         self.change_route(route, cx);
         self.activate(window, cx);
@@ -548,11 +549,8 @@ impl Shell {
                 Route::Settings | Route::Exports | Route::Collect | Route::Websites => {
                     ws.tools.update(cx, |v, cx| v.activate(route, window, cx))
                 }
-                Route::Iac
-                | Route::Findings
-                | Route::Governance
-                | Route::Changes
-                | Route::Timeline => {}
+                Route::Iac => ws.iac.update(cx, |v, cx| v.activate(cx)),
+                Route::Findings | Route::Governance | Route::Changes | Route::Timeline => {}
             }
         }
         cx.notify();

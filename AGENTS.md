@@ -62,9 +62,9 @@ commands → collect / report / diagram / iac / tui → store / model ← arg / 
   use their own `l{i}` id family, so the frozen `n{i}`/`e{i}` scheme is untouched.
   Full standards: [docs/reference/diagrams.md](docs/reference/diagrams.md).
 - Report emitters: md/csv plus the themed set — html/site/xlsx, pdf (embedded
-  Typst, `templates/typst/`) and docx (`report/docx/`). The themed ones take
-  `&BrandingContext` (`report/branding.rs`), which carries the resolved
-  `ThemeTokens`. md and csv stay deliberately unstyled.
+  Typst, `templates/typst/`), docx (`report/docx/`) and pptx (`report/pptx/`, our own
+  OOXML writer). The themed ones take `&BrandingContext` (`report/branding.rs`), which
+  carries the resolved `ThemeTokens`. md and csv stay deliberately unstyled.
 
 ## Non-negotiable invariants
 
@@ -121,24 +121,26 @@ anywhere on a theme's name.** User overrides live in
 - `docs/reference/labels.md` documents the sibling pattern for wording.
 - Anything drawn on top of a brand colour must go through `readable_on`, or a
   pale `primary_color` produces white-on-white.
-- Two built-ins: `azure` (default; the desktop palette in print) and
-  `field-report`. Cover artwork is data too: `layout.cover_background` names an
-  A4 SVG in `data/themes/backgrounds/` (user: `themes/backgrounds/`) whose
-  `{{palette_field}}` placeholders `ThemePack::resolve` fills. PDF places it
+- One built-in, `azure` (the desktop palette in print). `common::user_themes` in the
+  tests covers the strategies it does not use. Cover artwork is data too:
+  `layout.cover_background` names an A4 SVG and `slide_background` a 16:9 one in
+  `data/themes/backgrounds/` (user: `themes/backgrounds/`) whose
+  `{{palette_field}}` placeholders `ThemePack::resolve` fills, once per `Tone`: each
+  report has a cover in its own `[palette.covers.*]`. PDF places it
   as page background (every cover strategy); DOCX rasterises it into a page-anchored picture in
   the cover's first body paragraph (never a header — Word greys headers out on
-  screen) and `docx/mod.rs` flips that anchor to `behindDoc`. The desktop's Export
-  workspace previews themes from the same resolved values.
+  screen) and `docx/mod.rs` flips that anchor to `behindDoc`.
+- `report/preview.rs` draws the covers the desktop's Publish page shows. It uses the
+  export's own words, artwork and figures, but repeats the placing: change a cover, change
+  it there too.
 - Figure colours are theme data as well: `bar`/`bar_track`, `[palette.series]`
   (one per service family) and `[palette.map]` (the world map, shared by the
   reports and the draw.io workbook's Regions sheet via `report::world_map`
   and `report::location_counts`). Print uses `View::Print` (the desktop's
   crop); the workbook uses `View::Globe` and places label pills with
-  `drawio::place_labels`, a fixed candidate order with no overlap. Defaults reproduce the old quiet look.
-- Field Report's PDF and Word use Charter / Arial / Courier New. The theme's
-  `pdf_use_docx_fonts` prefers installed `docx_*` faces, loaded offline during
-  branding resolution. Missing PDF faces fall back to the bundled IBM Plex
-  families (`data/fonts`, OFL). DOCX names fonts and cannot embed them.
+  `diagram/callouts.rs`, a fixed candidate order with no overlap. The defaults are quiet greys.
+- The PDF uses the bundled Inter and IBM Plex Mono (`data/fonts`, OFL). DOCX and PPTX
+  name Arial and Courier New, because neither can embed a font.
 
 ## Labels are data
 
@@ -157,32 +159,51 @@ clap `///` help, MCP tool descriptions, thiserror messages, `[branding] title`/`
 - The built-in wording must reproduce today's output byte for byte: a wording
   change is a golden change, reviewed through the snapshots.
 
+## The sample is data
+
+`data/sample/contoso.toml` describes a company's estate and its history;
+`data/sample/services.toml` says what Azure returns for each service. `src/sample/`
+renders them into an ordinary database by running the real query pack over them
+offline (`src/sample/kql/`), so **a finding in the sample is always worked out, never
+typed in**. The desktop app opens it when there is no database, and `azdocs sample`
+writes it to a file. Full guide: [docs/reference/sample-estate.md](docs/reference/sample-estate.md).
+
+- A new Azure service is an entry in each file, with Microsoft's abbreviation as its
+  `prefix`. Names follow the Cloud Adoption Framework; a test checks them.
+- A query using KQL the offline reader lacks fails `tests/sample_kql_test.rs`. Extend
+  the reader to match Azure; do not simplify the query for it.
+- In the app `Estate::path` is `None` for the sample. Never let it photograph
+  websites: the addresses are made up and may belong to someone.
+
 ## Report structure
 
-The default PDF and DOCX are assessments: executive observations, composition,
-architecture, subscription profiles and selected group studies, recurring-check
-explanations, governance/operational evidence, review actions and collection
-coverage. `ReportContext.analysis` owns grouping, historical evidence and study
-selection; `report/assessment.rs` composes both through `PrintDocument`.
+Three printed reports, picked by `ReportKind` (`--report`): **Infrastructure** (what is
+deployed and how it connects), **Findings** (what to fix, in order) and **Full** (both
+behind a summary, with an appendix). `ReportDepth` (`--everything`) decides whether
+tables are cut; what it adds comes from `compose/register.rs` and `compose/evidence.rs`.
 
-`--include-reference` additionally writes `technical-reference.pdf`/`.docx`.
-The reference owns the full type register, subscription → group → resource
-body, selected operational settings, relationships, findings grouped by check /
-resource / severity with complete occurrence counts, and collection coverage.
-`data/reference_fields.toml` selects settings; field labels live in the labels
-pack. Keep provider catalogues, raw query rows, scripts and repeated evidence in
-SQLite and data exports, not print. Selection and value reductions must be
-explicit. Do not restore exhaustive inventory to the main report or interpret
-missing evidence as a passed control.
+- `report/insight.rs` and `report/risk.rs` work out every figure once. No wording in
+  them, and an absent answer stays absent: `None` is never a pass.
+- `report/compose/` decides what goes on which page, and nothing else. It makes the
+  `PrintDocument` for PDF and DOCX, the `Deck` for PPTX and the first sheet of the XLSX,
+  so they cannot disagree about a figure.
+- `report/figure/` draws the charts, a closed set of forms, from theme colours. SVG in the
+  PDF, a picture of the same in Word, shapes in PowerPoint. Excel has native charts.
+- `data/reference_fields.toml` selects the settings read first and what must **never** be
+  printed: secrets, scripts, provider catalogues. Labels are in `report.settings.fields`.
+- Every cut is stated on the page. Do not interpret missing evidence as a passed control.
+- Word must open without asking to update fields (`docx/mod.rs::settings`), so its
+  contents page is links without page numbers.
+
 Exports do not create a separate provenance JSON file; exact queries and scope
 remain in SQLite, with embedded provenance views in the data-oriented formats.
 
-**Use the shared diagram libraries.** `diagram/graph/assessment.rs` only selects
-and aggregates `EstateGraph`s. `diagram/assets.rs` renders them using the same
-`page`, `layout`, `route`, `icons`, `svg` and `png` pipeline as existing diagrams.
-No report-specific SVG renderer, geometry, connector router, palette, text
-wrapper or substitute card system. Correct shared components and their tests
-when a figure fails the standards. Split complex graphs; never shrink labels to
+**Use the shared diagram libraries.** `diagram/assets.rs` picks the graphs a report
+shows and renders them using the same `page`, `layout`, `route`, `icons`, `svg` and
+`png` pipeline as existing diagrams. `diagram/workbook.rs` decides the draw.io
+workbook's sheets. Resources and connections get no report-specific SVG renderer,
+geometry, connector router, palette, text wrapper or substitute card system. Correct
+shared components and their tests when a figure fails the standards. Split complex graphs; never shrink labels to
 make an inventory picture fit. Generate only the assets used by selected exports.
 
 ## Diagram detail levels
@@ -281,9 +302,14 @@ the unconnected shelf.
   with lopdf and re-rendering for byte equality; the DOCX by unzipping and
   matching the OOXML parts. Both assert themes differ in *layout*, not just
   colour.
+- `tests/report_slides_test.rs` and `report_covers_test.rs` — the decks' OOXML parts, and
+  the covers the desktop shows. Open a changed DOCX, PPTX or XLSX in Office as well: a
+  file can be valid and still look wrong there.
 - `tests/report_preview.rs` — `#[ignore]`d; writes every theme in every format
   to `output/preview/<theme>/` for eyeballing:
   `cargo test --test report_preview -- --ignored --nocapture`.
+- `tests/sample_estate_test.rs` — Contoso as a customer would read it. The desktop app's
+  tests use a small fixture instead, so editing Contoso does not break them.
 - `tests/tui_test.rs` — ratatui `TestBackend` buffers; `tui::App` is a pure
   state machine, test it via `handle_key` sequences.
 - Extractor/audit unit tests live next to the code with adversarial JSON.

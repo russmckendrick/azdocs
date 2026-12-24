@@ -50,7 +50,7 @@ logo lockup, and standalone mark.
 
 Primary request: Create one polished comparison sheet containing four distinct
 logo directions for “azdocs”, an application that audits Microsoft Azure
-estates, stores snapshots, and exports field-report documents and architecture
+estates, stores snapshots, and exports reports and architecture
 diagrams. Each direction should fuse an abstract, faceted angular capital A
 (Azure-adjacent, but not an exact copy of Microsoft's Azure trademark) with
 blueprint, topology-diagram, or document-page elements.

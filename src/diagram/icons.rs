@@ -17,7 +17,6 @@ use base64::Engine as _;
 use include_dir::{Dir, include_dir};
 
 use crate::diagram::graph::NodeKind;
-use crate::diagram::page::Rung;
 use crate::model::azure_types;
 
 static ICON_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/data/icons");
@@ -127,6 +126,11 @@ const ICONS: &[(&str, &str, &str)] = &[
         "microsoft.network/virtualnetworks",
         "networking",
         "Virtual_Networks",
+    ),
+    (
+        "microsoft.network/virtualnetworks/subnets",
+        "networking",
+        "Subnet",
     ),
     (
         "microsoft.network/networksecuritygroups",
@@ -285,26 +289,23 @@ const ICONS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-const GENERIC: (&str, &str) = ("general", "All_Resources");
-
-/// Full draw.io style string for a resource icon node.
-pub fn style_for(azure_type: &str, rung: &Rung) -> String {
-    let (category, name) = ICONS
+/// The image a resource takes in draw.io: its own bundled stencil where it has
+/// one, so the file stays small, and otherwise the icon every other format
+/// embeds. The library's catch-all is one green grid for everything it lacks.
+pub fn drawio_image(azure_type: &str) -> String {
+    ICONS
         .iter()
         .find(|(key, _, _)| *key == azure_type)
-        .map(|(_, category, name)| (*category, *name))
-        .unwrap_or(GENERIC);
-    // `labelWidth` is the slot, not the glyph. The label hangs below the cell,
-    // so without it draw.io wraps a resource name to the icon's own width and
-    // the result is a one-word-per-line column taller than the row it sits in.
-    let font = rung.label_px;
-    let label_width = rung.leaf_width;
-    format!(
-        "image;aspect=fixed;html=1;points=[];align=center;fontSize={font};\
-         labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;\
-         whiteSpace=wrap;labelWidth={label_width};\
-         image=img/lib/azure2/{category}/{name}.svg;"
-    )
+        .map_or_else(
+            || {
+                // `;base64` would end the style, so draw.io goes without it.
+                format!(
+                    "data:image/svg+xml,{}",
+                    base64::engine::general_purpose::STANDARD.encode(svg_bytes(azure_type))
+                )
+            },
+            |(_, category, name)| format!("img/lib/azure2/{category}/{name}.svg"),
+        )
 }
 
 /// Icon category for a resource type, resolved in three tiers: exact ARM
@@ -475,10 +476,9 @@ pub fn header_style(kind: &NodeKind) -> Option<(String, f64)> {
         NodeKind::Subscription => "general/Subscriptions",
         NodeKind::ResourceGroup => "general/Resource_Groups",
         NodeKind::Vnet => "networking/Virtual_Networks",
-        NodeKind::Subnet => "networking/Subnet",
-        NodeKind::Zone => "general/All_Resources",
-        // A resource is drawn as its own glyph; it has no band to sit in.
-        NodeKind::Resource { .. } => return None,
+        // A subnet is known by its border and a zone by its label. A resource
+        // is drawn as its own glyph; it has no band to sit in.
+        NodeKind::Subnet | NodeKind::Zone | NodeKind::Resource { .. } => return None,
     };
     // Stencils are not square — a virtual network is 18.0 x 10.8 — and the
     // ratio comes from the generated manifest rather than being copied here,
@@ -502,25 +502,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn style_for_maps_known_types() {
-        assert!(
-            style_for(
-                "microsoft.network/virtualnetworks",
-                &crate::diagram::page::COMFORTABLE
-            )
-            .contains("img/lib/azure2/networking/Virtual_Networks.svg")
+    fn unit_drawio_uses_its_own_stencil_when_it_has_one() {
+        assert_eq!(
+            drawio_image("microsoft.network/virtualnetworks"),
+            "img/lib/azure2/networking/Virtual_Networks.svg"
         );
     }
 
+    /// A style ends at a semicolon, so the usual `;base64` cannot be in one.
     #[test]
-    fn style_for_falls_back_to_generic_icon() {
-        assert!(
-            style_for(
-                "microsoft.custom/widgets",
-                &crate::diagram::page::COMFORTABLE
-            )
-            .contains("general/All_Resources.svg")
-        );
+    fn unit_drawio_embeds_the_icon_when_it_has_no_stencil() {
+        let image = drawio_image("microsoft.custom/widgets");
+
+        assert!(image.starts_with("data:image/svg+xml,"), "{image}");
+        assert!(!image.contains(';'), "{image}");
     }
 
     #[test]
@@ -598,7 +593,6 @@ mod tests {
         let missing: Vec<String> = ICONS
             .iter()
             .map(|(_, category, name)| format!("{category}/{name}"))
-            .chain(std::iter::once(format!("{}/{}", GENERIC.0, GENERIC.1)))
             .filter(|stencil| !library.contains_key(stencil))
             .collect();
 
@@ -617,8 +611,6 @@ mod tests {
             NodeKind::Subscription,
             NodeKind::ResourceGroup,
             NodeKind::Vnet,
-            NodeKind::Subnet,
-            NodeKind::Zone,
         ] {
             let (style, aspect) = header_style(&kind).expect("a container stencil");
             let stencil = style

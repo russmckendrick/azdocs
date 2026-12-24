@@ -1,4 +1,4 @@
-//! The resource-locations world map for the printed assessment and the
+//! The resource-locations world map for the printed reports and the
 //! draw.io workbook: the desktop Overview's map (same land outline,
 //! projection and, in print, crop) redrawn in the theme's palette. Print has
 //! no hover, so marker area carries the resource count instead; the regions
@@ -17,9 +17,6 @@ const LAND_OUTLINE: &str = include_str!("../../data/land_outline.json");
 const RADIANS: f64 = std::f64::consts::PI / 180.0;
 /// Map units, as in the desktop: one unit is about one pixel in a panel.
 const MAP_WIDTH: f64 = 400.0;
-/// Rendered width; the PDF and DOCX scale it to the text column either way,
-/// this only sets the DOCX raster's resolution.
-const PIXEL_WIDTH: f64 = 680.0;
 
 /// Which latitudes a map shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -294,12 +291,6 @@ pub(crate) struct MapFigure {
 /// How far a marker's halo extends past the marker, in map units.
 const RING_WIDTH: f64 = 2.2;
 
-/// The map as a standalone SVG, or `None` when no location has coordinates
-/// (e.g. an estate of global resources only), so there is nothing to place.
-pub(crate) fn render(locations: &[NameCount], palette: &Palette) -> Option<String> {
-    figure(locations, palette, View::Print, PIXEL_WIDTH).map(|figure| figure.svg)
-}
-
 /// The map at `view`'s latitudes, `pixel_width` wide, with its markers.
 pub(crate) fn figure(
     locations: &[NameCount],
@@ -390,6 +381,10 @@ pub(crate) fn figure(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn render(locations: &[NameCount], palette: &Palette) -> Option<String> {
+        figure(locations, palette, View::Print, 680.0).map(|figure| figure.svg)
+    }
 
     fn location(name: &str, count: usize) -> NameCount {
         NameCount {

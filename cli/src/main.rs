@@ -116,6 +116,7 @@ async fn run(cli: Cli) -> Result<()> {
             cli.tenant.as_deref(),
             snapshot,
         ),
+        Command::Sample(args) => commands::sample_estate::run(&args, &default_labels()?),
         Command::Snapshots(command) => run_snapshots(
             cli.config.as_deref(),
             cli.db.as_deref(),

@@ -43,16 +43,9 @@ Every page is private and opens blank, so the policies are in place before any
 remote code runs. Permission prompts, sign-in dialogs, client certificates,
 downloads, new windows and non-web addresses are refused.
 
-`src/report/websites.rs` supplies resource associations, galleries and raster
-blocks. The shared `PrintDocument::reference` owns screenshot placement; PDF and
-DOCX use the same block with column-sized proportional images. The assessment
-path does not emit these blocks. Every export remains offline.
-
-`src/report/metadata.rs` selects operational settings using
-`data/reference_fields.toml` and emits shared `MetadataGroup` rows. Both native
-renderers use a fixed one-third/two-thirds column grid and spanning section
-headings. Website links use the same column
-alignment and full, wrapping URLs after the resource's screenshot gallery.
+`src/report/websites.rs` supplies resource associations and saved pictures.
+`compose/infrastructure.rs` places them in the printed reports as a gallery and a table,
+and `compose/slides.rs` puts the first few on a slide. Every export remains offline.
 
 ## Verification
 

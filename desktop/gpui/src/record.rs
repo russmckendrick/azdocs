@@ -321,7 +321,7 @@ pub(crate) fn body(
 
     // 1. Compact metadata (Location + ARM ID) — avoids repeating identity() fields.
     let id = r.display_id.clone();
-    let portal = azure_portal_url(&e.snapshot().tenant, &id);
+    let portal = azdocs::model::azure_portal_url(&e.snapshot().tenant, &id);
     let mono = cx.theme().mono_font_family.clone();
     let hint = w.gpui.copy.clone();
     let portal_label = w.gpui.open_in_portal.clone();
@@ -496,61 +496,4 @@ pub(crate) fn body(
 
     // 5. Lazy, collapsed-by-default collected query detail.
     view.child(crate::queries::collected(e.clone(), ix))
-}
-
-/// Build an Azure Portal deep link for any ARM resource, resource group, or
-/// subscription ID: `https://portal.azure.com/#@<tenant>/resource<arm_id>`.
-pub(crate) fn azure_portal_url(tenant_id: &str, arm_id: &str) -> Option<String> {
-    let arm_id = arm_id.trim();
-    const PREFIX: &str = "/subscriptions/";
-    if arm_id.len() <= PREFIX.len() || !arm_id[..PREFIX.len()].eq_ignore_ascii_case(PREFIX) {
-        return None;
-    }
-    let mut encoded = String::with_capacity(arm_id.len());
-    for ch in arm_id.chars() {
-        match ch {
-            '%' => encoded.push_str("%25"),
-            ' ' => encoded.push_str("%20"),
-            '#' => encoded.push_str("%23"),
-            '?' => encoded.push_str("%3F"),
-            '&' => encoded.push_str("%26"),
-            '+' => encoded.push_str("%2B"),
-            _ => encoded.push(ch),
-        }
-    }
-    let tenant = tenant_id.trim();
-    if !tenant.is_empty()
-        && !tenant
-            .chars()
-            .any(|c| c.is_whitespace() || matches!(c, '/' | '#' | '?'))
-    {
-        Some(format!(
-            "https://portal.azure.com/#@{tenant}/resource{encoded}"
-        ))
-    } else {
-        Some(format!("https://portal.azure.com/#resource{encoded}"))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[::core::prelude::v1::test]
-    fn unit_azure_portal_url_formats_resources_groups_and_subscriptions() {
-        let tenant = "72f988bf-86f1-41af-91ab-2d7cd011db47";
-        let vm = "/subscriptions/sub-1/resourceGroups/rg-app/providers/Microsoft.Compute/virtualMachines/vm 01";
-        assert_eq!(
-            azure_portal_url(tenant, vm).as_deref(),
-            Some(
-                "https://portal.azure.com/#@72f988bf-86f1-41af-91ab-2d7cd011db47/resource/subscriptions/sub-1/resourceGroups/rg-app/providers/Microsoft.Compute/virtualMachines/vm%2001"
-            )
-        );
-        assert_eq!(
-            azure_portal_url("", "/subscriptions/sub-1/resourceGroups/rg-app").as_deref(),
-            Some("https://portal.azure.com/#resource/subscriptions/sub-1/resourceGroups/rg-app")
-        );
-        assert_eq!(azure_portal_url(tenant, "not-an-arm-id"), None);
-        assert_eq!(azure_portal_url(tenant, "/subscriptions/"), None);
-    }
 }

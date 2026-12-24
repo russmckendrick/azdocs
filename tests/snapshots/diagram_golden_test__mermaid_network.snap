@@ -1,6 +1,5 @@
 ---
 source: tests/diagram_golden_test.rs
-assertion_line: 75
 expression: "mermaid::render(&graph, &labels())"
 ---
 ---
@@ -61,7 +60,7 @@ flowchart LR
         class n20 resource
     end
     class n21 rg
-    n15-.-|private link|n19
+    n15-.-n19
     n0-.-|Connected|n6
     n20-.-n8
     linkStyle 0 stroke-dasharray:1 3

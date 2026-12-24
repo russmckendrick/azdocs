@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320">
+  <!-- The report covers' three sheets, wide and quiet, behind a window of code.
+       src/shell/iac/page.rs fills the colours in from tokens.css. -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="{{top}}"/>
+      <stop offset="1" stop-color="{{foot}}"/>
+    </linearGradient>
+    <filter id="shade" x="-40%" y="-20%" width="180%" height="150%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+  </defs>
+  <rect width="640" height="320" fill="url(#paper)"/>
+  <g transform="skewX(-17)">
+    <rect x="566" y="-60" width="150" height="350" rx="32" fill="{{foot}}" fill-opacity="0.5" filter="url(#shade)"/>
+    <rect x="570" y="-60" width="150" height="340" rx="32" fill="{{sheet_3}}"/>
+    <rect x="446" y="-60" width="150" height="282" rx="32" fill="{{foot}}" fill-opacity="0.5" filter="url(#shade)"/>
+    <rect x="450" y="-60" width="150" height="272" rx="32" fill="{{sheet_2}}"/>
+    <rect x="326" y="-60" width="150" height="200" rx="32" fill="{{foot}}" fill-opacity="0.5" filter="url(#shade)"/>
+    <rect x="330" y="-60" width="150" height="190" rx="32" fill="{{sheet_1}}"/>
+  </g>
+</svg>

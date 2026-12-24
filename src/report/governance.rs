@@ -152,6 +152,31 @@ pub struct GroupCompliance {
 /// the subscription id and the lowercased group name (or none).
 type GroupKey<'a> = (&'a str, Option<&'a str>);
 
+/// Every tag key the estate uses, busiest first, then by name so that ties are
+/// stable.
+pub fn tag_keys_by_use(resources: &[Resource]) -> Vec<TagKeyCoverage> {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut tagged = 0usize;
+    for resource in resources {
+        let mut has_tags = false;
+        for key in tag_keys(resource) {
+            has_tags = true;
+            *counts.entry(key).or_default() += 1;
+        }
+        tagged += usize::from(has_tags);
+    }
+    let mut keys: Vec<TagKeyCoverage> = counts
+        .into_iter()
+        .map(|(key, count)| TagKeyCoverage {
+            key: key.to_owned(),
+            count,
+            percent: percent(count, tagged),
+        })
+        .collect();
+    keys.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.key.cmp(&b.key)));
+    keys
+}
+
 pub fn analyse(
     subscriptions: &[Subscription],
     resource_groups: &[ResourceGroup],
@@ -174,19 +199,10 @@ pub fn analyse(
         })
         .collect();
 
-    let mut key_counts: BTreeMap<&str, usize> = BTreeMap::new();
-    let mut tagged = 0usize;
     let mut per_subscription: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut group_sizes: BTreeMap<GroupKey<'_>, usize> = BTreeMap::new();
     for resource in resources {
-        let mut has_tags = false;
-        for key in tag_keys(resource) {
-            has_tags = true;
-            *key_counts.entry(key).or_default() += 1;
-        }
-        if has_tags {
-            tagged += 1;
-        }
+        let has_tags = tag_keys(resource).next().is_some();
         let totals = per_subscription
             .entry(resource.subscription_id.as_str())
             .or_default();
@@ -195,16 +211,7 @@ pub fn analyse(
         *group_sizes.entry(group_key(resource)).or_default() += 1;
     }
 
-    let mut top_keys: Vec<TagKeyCoverage> = key_counts
-        .iter()
-        .map(|(key, count)| TagKeyCoverage {
-            key: (*key).to_owned(),
-            count: *count,
-            percent: percent(*count, tagged),
-        })
-        .collect();
-    // Busiest first, then by key so ties are stable.
-    top_keys.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.key.cmp(&b.key)));
+    let mut top_keys = tag_keys_by_use(resources);
     let top_keys_total = top_keys.len();
     top_keys.truncate(TOP_TAG_KEYS);
 
@@ -290,7 +297,7 @@ pub fn analyse(
     worst_groups.truncate(WORST_GROUPS);
 
     GovernanceAnalysis {
-        distinct_keys: key_counts.len(),
+        distinct_keys: top_keys_total,
         top_keys,
         top_keys_total,
         subscriptions: subscription_coverage,

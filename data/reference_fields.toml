@@ -1,6 +1,6 @@
 # Selected stored configuration for PDF and Word. Order is the reading order.
-# Labels live in report.assessment.reference_fields. Provider definitions,
-# scripts and histories are never expanded into print tables.
+# Labels live in report.settings.fields. Provider definitions, scripts and
+# histories are never expanded into print tables.
 
 [[fields]]
 label = "provisioning_state"
@@ -225,3 +225,21 @@ paths = ["/disableLocalAccounts"]
 [[fields]]
 label = "vnet_type"
 paths = ["/virtualNetworkType"]
+
+# The full reports print every other setting a resource records as well, named
+# from its path. These are the exceptions, and the report says it makes them.
+[register]
+# Text whose setting name contains one of these, in lower case, or whose value
+# does. Reports are sent to people who may not have the keys.
+secret_names = ["password", "secret", "token", "connectionstring", "instrumentationkey", "apikey", "appinsightkey", "customdata", "commandtoexecute", "fileuris"]
+secret_values = ["sig=", "accountkey=", "sharedaccesskey=", "password=", "pwd=", "-----begin"]
+# Whole branches: workflow definitions, scripts and an extension's own settings.
+branches = ["definition", "parameters", "settings", "protectedsettings"]
+# Names that only tell one record from another inside Azure.
+identifiers = ["resourceguid", "uniqueid", "internalid", "etag", "$schema", "contentversion", "iconuri", "brandcolor"]
+# Said by the record itself, when they stand at the top of the payload.
+restated = ["id", "name", "resourcegroup", "location", "tags", "kind", "subscription", "subscriptionid"]
+# What Azure's own catalogue says about a product, copied into every resource.
+catalogue = ["/api/category", "/api/description", "/api/name", "/api/type"]
+# How words inside a setting's name are written.
+acronyms = ["ACL", "ACLs", "ACR", "AKS", "API", "APIs", "BCDR", "CDN", "CIDR", "CMK", "CPU", "DDoS", "DFS", "DNS", "FQDN", "FQDNs", "FTP", "FTPS", "GB", "HNS", "HTTP", "HTTPS", "ID", "IDs", "IOPS", "IP", "IPs", "IPv4", "IPv6", "JSON", "KQL", "MAC", "MB", "MBps", "MFA", "NAT", "NFS", "NIC", "NSG", "OAuth", "OS", "RBAC", "SAS", "SCM", "SKU", "SLA", "SMB", "SQL", "SSH", "SSL", "TCP", "TDE", "TLS", "TTL", "UDP", "URI", "URIs", "URL", "URLs", "UTC", "VM", "VMs", "VNet", "VPN", "WAF"]

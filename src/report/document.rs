@@ -1,28 +1,37 @@
-#[path = "assessment.rs"]
-mod assessment;
-#[path = "metadata.rs"]
-mod metadata;
+#[path = "compose/mod.rs"]
+mod compose;
+
+pub(super) use compose::{CoverWords, dashboard, deck, percent, readable};
 
 use std::borrow::Cow;
 
 use serde::Serialize;
 
 use super::branding::BrandingContext;
-use super::{ReportContext, cell_to_string};
+use super::figure::Figure;
+use super::fonts::{Weight, text_width};
+use super::theme::Tone;
+use super::{ReportContext, ReportDepth, ReportKind};
 use crate::diagram::assets::DiagramAsset;
-use crate::labels::Labels;
 
 #[derive(Debug, Serialize)]
 pub(crate) struct PrintDocument<'a> {
-    pub technical_reference: bool,
     pub cover: Cover<'a>,
-    pub toc_depth: u8,
+    pub depth: ReportDepth,
     pub blocks: Vec<Block<'a>>,
 }
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Cover<'a> {
+    /// Which of the theme's covers this is.
+    pub tone: Tone,
     pub product_mark: bool,
+    /// Who, when and what: the few facts a poster cover prints.
+    pub facts: Vec<Statistic<'a>>,
+    /// The report's own name, for the foot of every page.
+    pub name: Cow<'a, str>,
+    /// When the snapshot was collected, written out.
+    pub dated: String,
     pub title: Cow<'a, str>,
     pub subtitle: Cow<'a, str>,
     pub company: Cow<'a, str>,
@@ -35,85 +44,88 @@ pub(crate) struct Cover<'a> {
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum Block<'a> {
-    RasterImage {
+    /// A new page: the part of the report it belongs to, its title and one or
+    /// two sentences saying what the page shows.
+    Page {
+        id: String,
+        section: Cow<'a, str>,
+        title: Cow<'a, str>,
+        lead: Vec<TextRun<'a>>,
+    },
+    /// A sheet of its own that opens one part of a document.
+    Opener {
+        /// Which of the theme's covers it wears.
+        tone: Tone,
+        title: Cow<'a, str>,
+        subtitle: Cow<'a, str>,
+    },
+    /// A heading with a line under it and, when there is one, its diagram.
+    Picture {
+        /// What links point at; empty when nothing does.
+        id: String,
+        title: Cow<'a, str>,
+        lead: Cow<'a, str>,
+        /// A quieter line under that, or empty.
+        note: String,
+        slug: Option<Cow<'a, str>>,
+    },
+    /// The pages of a long report, by part.
+    Contents {
+        parts: Vec<ContentsPart<'a>>,
+    },
+    /// Everything recorded about one resource.
+    Record {
+        id: String,
+        icon: String,
+        name: Cow<'a, str>,
+        detail: String,
+        /// Set two to a row.
+        settings: Vec<RecordValue>,
+        /// Set across the whole width: lists and identifiers.
+        wide: Vec<RecordValue>,
+    },
+    /// What to do first, each with what it is about.
+    Actions {
+        items: Vec<ActionItem<'a>>,
+    },
+    /// One check: what it found, why that matters and how to fix it.
+    Check {
+        id: String,
+        /// Of its severity. The words under the title name it too.
+        color: String,
+        title: Cow<'a, str>,
+        lead: Vec<TextRun<'a>>,
+        why_title: Cow<'a, str>,
+        why: Cow<'a, str>,
+        fix_title: Cow<'a, str>,
+        steps: Vec<&'a str>,
+        source: Option<SourceLink<'a>>,
+    },
+    /// Photographs, two to a row.
+    Gallery {
+        items: Vec<GalleryItem<'a>>,
+    },
+    /// A row of charts. The words travel with the picture.
+    Figure {
         slug: String,
         #[serde(skip)]
-        png: &'a [u8],
-        caption: Cow<'a, str>,
-    },
-    ExternalLink {
-        title: Cow<'a, str>,
-        url: Cow<'a, str>,
-    },
-    Metadata {
-        groups: Vec<MetadataGroup>,
-        keep_together: bool,
-    },
-    Section {
-        level: u8,
-        title: Cow<'a, str>,
-        id: String,
-        break_before: bool,
-    },
-    CrossReference {
-        target: String,
-        title: Cow<'a, str>,
-    },
-    Chart {
-        slug: String,
         svg: String,
-        caption: Cow<'a, str>,
-    },
-    Chapter {
-        title: Cow<'a, str>,
-        break_before: bool,
-        divider: bool,
-    },
-    Heading {
-        level: u8,
-        title: Cow<'a, str>,
-        icon: Option<Cow<'a, str>>,
-    },
-    Paragraph {
-        style: ParagraphStyle,
-        runs: Vec<TextRun<'a>>,
-    },
-    BulletList {
-        items: Vec<Cow<'a, str>>,
+        alt: String,
     },
     Statistics {
         items: Vec<Statistic<'a>>,
     },
     Table {
         style: TableKind,
+        /// Printed with the table; empty when a heading above names it.
+        title: Cow<'a, str>,
+        note: Cow<'a, str>,
         keep_together: bool,
         columns: Vec<TableColumn<'a>>,
         rows: Vec<Vec<Cow<'a, str>>>,
         links: Vec<TableLink>,
-    },
-    Facts {
-        items: Vec<Fact<'a>>,
-    },
-    ResourceIndex {
-        items: Vec<ResourceIndexItem<'a>>,
-    },
-    ResourcePlate {
-        id: String,
-        name: Cow<'a, str>,
-        icon: Cow<'a, str>,
-        subtitle: Cow<'a, str>,
-    },
-    SubLabel {
-        title: Cow<'a, str>,
-    },
-    Callout {
-        severity: Cow<'a, str>,
-        title: Cow<'a, str>,
-        detail: Option<Cow<'a, str>>,
-    },
-    Diagram {
-        slug: Cow<'a, str>,
-        caption: Option<Cow<'a, str>>,
+        marks: Vec<CellMark>,
+        details: Vec<CellDetail>,
     },
     EmptyState {
         text: Cow<'a, str>,
@@ -137,6 +149,7 @@ pub(crate) enum ParagraphStyle {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TextStyle {
     Normal,
+    Strong,
     Mono,
 }
 
@@ -155,22 +168,6 @@ pub(crate) struct Statistic<'a> {
 }
 
 #[derive(Debug, Serialize)]
-pub(crate) struct Fact<'a> {
-    pub label: Cow<'a, str>,
-    pub value: Cow<'a, str>,
-    pub mono: bool,
-}
-
-#[derive(Debug, Serialize)]
-pub(crate) struct ResourceIndexItem<'a> {
-    pub target: Option<String>,
-    pub name: Cow<'a, str>,
-    pub subscription: Cow<'a, str>,
-    pub resource_group: Cow<'a, str>,
-    pub location: Cow<'a, str>,
-}
-
-#[derive(Debug, Serialize)]
 pub(crate) struct TableLink {
     pub row: usize,
     pub column: usize,
@@ -179,22 +176,80 @@ pub(crate) struct TableLink {
 }
 
 #[derive(Debug, Serialize)]
-pub(crate) struct MetadataGroup {
-    pub title: String,
-    pub rows: Vec<Vec<String>>,
-    pub links: Vec<TableLink>,
+pub(crate) struct ActionItem<'a> {
+    pub icon: String,
+    pub title: Cow<'a, str>,
+    pub detail: String,
+    /// Where this document says more.
+    pub target: String,
 }
 
-/// Short, collision-free bookmarks within the selected snapshot. Identity is
-/// the normalized ARM ID, never a resource's potentially duplicated name.
-fn resource_anchor(report: &ReportContext, id: &str) -> Option<String> {
-    let id = crate::model::normalize_arm_id(id);
-    report
-        .analysis
-        .resources
-        .keys()
-        .position(|key| key == &id)
-        .map(|index| format!("resource_{index}"))
+#[derive(Debug, Serialize)]
+pub(crate) struct SourceLink<'a> {
+    pub title: Cow<'a, str>,
+    pub url: Cow<'a, str>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ContentsPart<'a> {
+    pub title: Cow<'a, str>,
+    pub items: Vec<ContentsItem>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ContentsItem {
+    pub title: String,
+    pub detail: String,
+    pub target: String,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct RecordValue {
+    pub label: String,
+    /// Usually one; a list keeps its items apart so each can be a link.
+    pub values: Vec<RecordText>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct RecordText {
+    pub text: String,
+    /// A record elsewhere in this document.
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct GalleryItem<'a> {
+    pub slug: String,
+    #[serde(skip)]
+    pub png: &'a [u8],
+    pub caption: Cow<'a, str>,
+    pub detail: Cow<'a, str>,
+}
+
+/// A quieter second line under the words in a table cell.
+#[derive(Debug, Serialize)]
+pub(crate) struct CellDetail {
+    pub row: usize,
+    pub column: usize,
+    pub text: String,
+}
+
+/// What stands before the words in a table cell.
+#[derive(Debug, Serialize)]
+pub(crate) struct CellMark {
+    pub row: usize,
+    pub column: usize,
+    #[serde(flatten)]
+    pub mark: Mark,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Mark {
+    /// The icon of an Azure resource type.
+    Icon(String),
+    /// A dot in this colour. The words beside it carry the meaning.
+    Dot(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -207,215 +262,122 @@ pub(crate) enum TableKind {
 pub(crate) struct TableColumn<'a> {
     pub label: Cow<'a, str>,
     pub mono: bool,
+    /// Set against the right-hand edge, for numbers.
+    pub end: bool,
     pub weight: u32,
 }
 
-/// A shared column policy keeps both print formats readable. Capping the
-/// content contribution prevents identifiers from squeezing numeric headers.
-pub(crate) fn table_weights(headers: &[&str], rows: &[Vec<String>]) -> Vec<u32> {
-    headers
+/// Column shares from the width of the words themselves. When they do not all
+/// fit, the widest columns give way first, so a one-word column never wraps to
+/// make room for a long name that wraps anyway.
+pub(crate) fn measured_weights(
+    headers: &[&str],
+    rows: &[Vec<Cow<'_, str>>],
+    marks: &[CellMark],
+    details: &[CellDetail],
+) -> Vec<u32> {
+    /// The text column of an A4 page less a panel's own edges, in points.
+    const ROOM: f64 = 456.0;
+    const INSET: f64 = 11.0;
+    const MARK: f64 = 17.0;
+    let natural: Vec<f64> = headers
         .iter()
         .enumerate()
         .map(|(index, header)| {
-            let longest = rows
+            let widest = rows
                 .iter()
                 .filter_map(|row| row.get(index))
-                .map(|value| value.chars().count())
-                .max()
-                .unwrap_or(0);
-            longest.clamp(10, 30).max(header.chars().count().min(30)) as u32
+                .map(|value| text_width(value, 9.0, Weight::Regular))
+                .fold(0.0, f64::max);
+            let widest = details
+                .iter()
+                .filter(|detail| detail.column == index)
+                .map(|detail| text_width(&detail.text, 8.0, Weight::Regular))
+                .fold(widest, f64::max);
+            let mark = if marks.iter().any(|mark| mark.column == index) {
+                MARK
+            } else {
+                0.0
+            };
+            (widest + mark).max(text_width(header, 8.5, Weight::SemiBold)) + INSET
         })
-        .collect()
+        .collect();
+    let mut widths = natural.clone();
+    if natural.iter().sum::<f64>() > ROOM {
+        // The level at which capping every column makes them fit: raise it
+        // column by column, narrowest first.
+        let mut sorted = natural.clone();
+        sorted.sort_by(f64::total_cmp);
+        let mut left = ROOM;
+        let mut level = ROOM / sorted.len().max(1) as f64;
+        for (index, width) in sorted.iter().enumerate() {
+            level = left / (sorted.len() - index) as f64;
+            if *width > level {
+                break;
+            }
+            left -= width;
+        }
+        for width in &mut widths {
+            *width = width.min(level);
+        }
+    }
+    widths.iter().map(|width| width.round() as u32).collect()
 }
 
 impl<'a> PrintDocument<'a> {
-    pub fn build(
+    /// One of the printed reports.
+    pub fn compose(
         report: &'a ReportContext,
+        kind: ReportKind,
+        depth: ReportDepth,
         branding: &'a BrandingContext,
         diagrams: &'a [DiagramAsset],
     ) -> Self {
-        let mut blocks = Vec::new();
-        assessment::build(report, branding, diagrams, &mut blocks);
-
-        Self {
-            technical_reference: false,
-            cover: Cover {
-                product_mark: true,
-                title: Cow::Borrowed(&branding.title),
-                subtitle: Cow::Borrowed(&branding.subtitle),
-                company: Cow::Borrowed(&branding.company),
-                tenant: Cow::Borrowed(&report.tenant_id),
-                snapshot: Cow::Borrowed(&report.snapshot_id),
-                collected: Cow::Borrowed(&report.created_at),
-                status: Cow::Borrowed(&report.status),
-            },
-            toc_depth: 2,
-            blocks,
-        }
-    }
-
-    pub fn reference(
-        report: &'a ReportContext,
-        branding: &'a BrandingContext,
-        diagrams: &'a [DiagramAsset],
-    ) -> Self {
-        let mut document = Self::build(report, branding, &[]);
-        document.technical_reference = true;
-        document.cover.title = Cow::Borrowed(&branding.labels.report.assessment.reference_title);
-        document.blocks.clear();
-        assessment::reference(report, branding, diagrams, &mut document.blocks);
-        for block in &mut document.blocks {
-            if let Block::Facts { items } = block {
-                let headers = [
-                    &branding.labels.common.columns.setting,
-                    &branding.labels.common.columns.value,
-                ];
-                let rows: Vec<Vec<Cow<'a, str>>> = std::mem::take(items)
-                    .into_iter()
-                    .map(|item| vec![item.label, item.value])
-                    .collect();
-                *block = Block::Table {
-                    style: TableKind::Data,
-                    keep_together: false,
-                    links: Vec::new(),
-                    columns: headers
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, label)| TableColumn {
-                            label: Cow::Borrowed(label),
-                            mono: false,
-                            weight: if index == 0 { 1 } else { 2 },
-                        })
-                        .collect(),
-                    rows,
-                };
-            }
-        }
-        document
-    }
-
-    /// Both native renderers apply the same theme-defined reference density.
-    pub fn render_branding(&self, branding: &BrandingContext) -> BrandingContext {
-        let mut resolved = branding.clone();
-        if self.technical_reference {
-            resolved.tokens.layout.table_inset_pt = resolved.tokens.layout.reference_table_inset_pt;
-            let typ = &mut resolved.tokens.typography;
-            let scale = typ.reference_scale;
-            typ.base_pt = (typ.base_pt * scale).max(8.0);
-            typ.small_pt = (typ.small_pt * scale).max(8.0);
-            typ.table_pt = (typ.table_pt * scale).max(8.0);
-            typ.table_header_pt = (typ.table_header_pt * scale).max(8.0);
-        }
-        resolved
+        compose::document(report, kind, depth, branding, diagrams)
     }
 
     pub fn icon_types(&self) -> impl Iterator<Item = &str> {
-        self.blocks.iter().filter_map(|block| match block {
-            Block::Heading {
-                icon: Some(icon), ..
-            } => Some(icon.as_ref()),
-            Block::ResourcePlate { icon, .. } => Some(icon.as_ref()),
-            _ => None,
+        self.blocks.iter().flat_map(|block| match block {
+            Block::Record { icon, .. } => vec![icon.as_str()],
+            Block::Actions { items } => items.iter().map(|item| item.icon.as_str()).collect(),
+            Block::Table { marks, .. } => marks
+                .iter()
+                .filter_map(|mark| match &mark.mark {
+                    Mark::Icon(azure_type) => Some(azure_type.as_str()),
+                    Mark::Dot(_) => None,
+                })
+                .collect(),
+            _ => Vec::new(),
         })
     }
 }
 
-fn build_type_index<'a>(
-    report: &'a ReportContext,
-    labels: &'a Labels,
-    blocks: &mut Vec<Block<'a>>,
-) {
-    let index = &labels.report.type_index;
-    major_chapter(blocks, index.chapter.as_str(), true);
-    blocks.push(Block::Paragraph {
-        style: ParagraphStyle::Body,
-        runs: vec![normal(index.intro.as_str())],
-    });
-    for section in &report.resource_types {
-        heading(
-            blocks,
-            2,
-            section.display.as_str(),
-            Some(section.azure_type.as_str()),
-        );
-        blocks.push(Block::ResourceIndex {
-            items: section
-                .resources
-                .iter()
-                .map(|detail| ResourceIndexItem {
-                    target: resource_anchor(report, &detail.arm_id),
-                    name: Cow::Borrowed(detail.name.as_str()),
-                    subscription: Cow::Borrowed(detail.subscription_name.as_str()),
-                    resource_group: option_text(detail.resource_group.as_deref()),
-                    location: option_text(detail.location.as_deref()),
-                })
-                .collect(),
-        });
+impl<'a> Block<'a> {
+    pub fn figure(slug: impl Into<String>, figure: Figure) -> Self {
+        Self::Figure {
+            slug: slug.into(),
+            svg: figure.svg,
+            alt: figure.alt,
+        }
     }
 }
 
-fn major_chapter<'a>(
-    blocks: &mut Vec<Block<'a>>,
-    title: impl Into<Cow<'a, str>>,
-    break_before: bool,
-) {
-    blocks.push(Block::Chapter {
-        title: title.into(),
-        break_before,
-        divider: true,
-    });
-}
-
-fn chapter<'a>(blocks: &mut Vec<Block<'a>>, title: impl Into<Cow<'a, str>>, break_before: bool) {
-    blocks.push(Block::Chapter {
-        title: title.into(),
-        break_before,
-        divider: false,
-    });
-}
-
-fn heading<'a>(
-    blocks: &mut Vec<Block<'a>>,
-    level: u8,
-    title: impl Into<Cow<'a, str>>,
-    icon: Option<&'a str>,
-) {
-    blocks.push(Block::Heading {
-        level,
-        title: title.into(),
-        icon: icon.map(Cow::Borrowed),
-    });
-}
-
-fn sub_label<'a>(blocks: &mut Vec<Block<'a>>, title: &'a str) {
-    blocks.push(Block::SubLabel {
-        title: Cow::Borrowed(title),
-    });
-}
-
-fn empty<'a>(blocks: &mut Vec<Block<'a>>, text: &'a str) {
-    blocks.push(Block::EmptyState {
-        text: Cow::Borrowed(text),
-    });
-}
-
-fn fact<'a>(
-    label: impl Into<Cow<'a, str>>,
-    value: impl Into<Cow<'a, str>>,
-    mono: bool,
-) -> Fact<'a> {
-    Fact {
-        label: label.into(),
-        value: value.into(),
-        mono,
-    }
-}
-
-fn statistic<'a>(value: String, label: &'a str) -> Statistic<'a> {
-    Statistic {
-        value: Cow::Owned(value),
-        label: Cow::Borrowed(label),
-    }
+/// `**bold**` in a label becomes a strong run. Azure allows no asterisk in a
+/// name, so a filled-in name never opens one.
+pub(super) fn emphasised<'a>(text: &str) -> Vec<TextRun<'a>> {
+    text.split("**")
+        .enumerate()
+        .filter(|(_, part)| !part.is_empty())
+        .map(|(index, part)| TextRun {
+            text: Cow::Owned(part.to_owned()),
+            style: if index % 2 == 1 {
+                TextStyle::Strong
+            } else {
+                TextStyle::Normal
+            },
+            severity: None,
+        })
+        .collect()
 }
 
 pub(super) fn normal<'a>(text: impl Into<Cow<'a, str>>) -> TextRun<'a> {
@@ -426,19 +388,40 @@ pub(super) fn normal<'a>(text: impl Into<Cow<'a, str>>) -> TextRun<'a> {
     }
 }
 
-fn option_text(value: Option<&str>) -> Cow<'_, str> {
-    value.map_or_else(|| Cow::Borrowed(""), Cow::Borrowed)
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn capitalise(value: &str) -> String {
-    let mut chars = value.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
+    #[test]
+    fn unit_measured_weights_keep_short_columns_whole_when_a_long_one_wraps() {
+        let long =
+            "a-resource-name-that-runs-on-and-on-past-anything-a-page-could-hold-in-one-line";
+        let rows = vec![vec![
+            Cow::Borrowed(long),
+            Cow::Borrowed(long),
+            Cow::Borrowed("None seen"),
+        ]];
+
+        let weights = measured_weights(&["Name", "Group", "Backup"], &rows, &[], &[]);
+
+        let short = text_width("None seen", 9.0, Weight::Regular) + 11.0;
+        assert_eq!(f64::from(weights[2]), short.round());
+        assert_eq!(weights[0], weights[1]);
+        assert!(weights.iter().sum::<u32>() <= 458, "{weights:?}");
     }
-}
 
-fn display_label(value: &str) -> String {
-    let words = value.replace(['_', '-'], " ");
-    capitalise(&words)
+    #[test]
+    fn unit_emphasised_reads_strong_words_between_asterisks() {
+        let runs = emphasised("The **largest** one");
+
+        let seen: Vec<_> = runs.iter().map(|r| (r.text.as_ref(), r.style)).collect();
+        assert_eq!(
+            seen,
+            [
+                ("The ", TextStyle::Normal),
+                ("largest", TextStyle::Strong),
+                (" one", TextStyle::Normal)
+            ]
+        );
+    }
 }

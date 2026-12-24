@@ -86,6 +86,12 @@
   --kind-identity: #d83b01;
   --kind-monitoring: #a07f00;
 
+  /* The covers of the three kinds of code. Each cover is this colour, lighter
+     and darker; the code on it is in the dark palette. The same in dark. */
+  --code-bicep: #1f5fd6;
+  --code-terraform: #6438b8;
+  --code-azcli: #26262b;
+
   /* Charts */
   --chart-grid: #e6e6ea;
   --chart-axis: #606065;

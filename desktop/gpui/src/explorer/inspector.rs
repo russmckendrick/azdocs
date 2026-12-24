@@ -149,19 +149,19 @@ impl Explorer {
         let scope_portal = match self.model.filters.scope {
             Scope::All => None,
             Scope::Subscription(ix) => self.model.estate.subscriptions.get(ix).and_then(|sub| {
-                record::azure_portal_url(
+                azdocs::model::azure_portal_url(
                     &self.model.estate.snapshot().tenant,
                     &format!("/subscriptions/{}", sub.id),
                 )
             }),
             Scope::Group(ix) => self.model.estate.groups.get(ix).and_then(|group| {
                 if group.name == w.common.subscription_scope {
-                    record::azure_portal_url(
+                    azdocs::model::azure_portal_url(
                         &self.model.estate.snapshot().tenant,
                         &format!("/subscriptions/{}", group.subscription),
                     )
                 } else {
-                    record::azure_portal_url(
+                    azdocs::model::azure_portal_url(
                         &self.model.estate.snapshot().tenant,
                         &format!(
                             "/subscriptions/{}/resourceGroups/{}",

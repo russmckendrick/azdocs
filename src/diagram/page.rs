@@ -166,8 +166,33 @@ pub struct Rung {
     pub pill_height: f64,
     pub padding: f64,
     pub gutter: f64,
+    /// Between the outermost boxes, where a labelled line can run.
+    pub outer_gutter: f64,
     pub title_band: f64,
+    /// A leaf is a row with its name beside the glyph, not a tile with its
+    /// name beneath.
+    pub beside: bool,
 }
+
+/// Rows of a two-column picture. Its boxes line up across the sheet, so it has
+/// one density whatever it holds.
+pub const ROWS: Rung = Rung {
+    name: "rows",
+    leaf_width: 340.0,
+    leaf_height: 52.0,
+    icon: 28.0,
+    label_px: 12.0,
+    container_label_px: 13.0,
+    wrap_chars: 46,
+    wrap_lines: 1,
+    pill_width: 340.0,
+    pill_height: 52.0,
+    padding: 16.0,
+    gutter: 12.0,
+    outer_gutter: 24.0,
+    title_band: 34.0,
+    beside: true,
+};
 
 /// Comfortable: the long tail of small resource groups.
 pub const COMFORTABLE: Rung = Rung {
@@ -183,7 +208,9 @@ pub const COMFORTABLE: Rung = Rung {
     pill_height: 96.0,
     padding: 20.0,
     gutter: 24.0,
+    outer_gutter: 24.0,
     title_band: 28.0,
+    beside: false,
 };
 
 pub const COMPACT: Rung = Rung {
@@ -199,7 +226,9 @@ pub const COMPACT: Rung = Rung {
     pill_height: 80.0,
     padding: 14.0,
     gutter: 18.0,
+    outer_gutter: 18.0,
     title_band: 24.0,
+    beside: false,
 };
 
 pub const DENSE: Rung = Rung {
@@ -215,7 +244,9 @@ pub const DENSE: Rung = Rung {
     pill_height: 64.0,
     padding: 10.0,
     gutter: 12.0,
+    outer_gutter: 12.0,
     title_band: 20.0,
+    beside: false,
 };
 
 /// Boundaries sit in the empty gaps of a real estate's resource-group size
@@ -242,7 +273,11 @@ impl Rung {
         let shrink = 2.0 * depth as f64;
         Self {
             padding: (self.padding - shrink).max(6.0),
-            gutter: (self.gutter - shrink).max(8.0),
+            gutter: if depth == 0 {
+                self.outer_gutter
+            } else {
+                (self.gutter - shrink).max(8.0)
+            },
             title_band: (self.title_band - shrink).max(16.0),
             ..*self
         }

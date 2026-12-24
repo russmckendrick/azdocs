@@ -270,6 +270,26 @@ fn unit_exports_write_files_and_keep_stdout_clean_when_asked() {
 }
 
 #[test]
+fn unit_a_report_export_takes_the_report_it_should_be() {
+    let mut client = Client::new();
+    let folder = client.path("exports");
+    let (failed, text) = client.raw(
+        "export_report",
+        json!({"folder": folder, "format": "pptx", "report": "findings", "everything": true}),
+    );
+    assert!(!failed, "{text}");
+    assert!(folder.join("findings-summary.pptx").exists(), "{text}");
+    assert!(
+        client
+            .refused(
+                "export_report",
+                json!({"folder": folder, "format": "pdf", "report": "assessment"})
+            )
+            .contains("assessment")
+    );
+}
+
+#[test]
 fn unit_export_refuses_a_relative_folder_or_an_unknown_format() {
     let mut client = Client::new();
     assert!(

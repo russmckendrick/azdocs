@@ -24,7 +24,10 @@ azdocs --config acme.toml app   # another configuration
 ```
 
 With no snapshot yet, the app starts on **Settings › Tenants**. Add a tenant, test
-the connection, save, and choose **Collect snapshot**. The other places show the illustrative Contoso workspace without any of that.
+the connection, save, and choose **Collect snapshot**. The other places show a sample
+estate without any of that: Contoso, with six snapshots over five months. You can export its reports and diagrams
+too. Only website screenshots need an estate of your own, because Contoso's addresses are
+made up.
 
 ## Find your way around
 
@@ -157,22 +160,19 @@ choice about updates in `gpui-updates`.
   keys are in Settings.
 - In **Changes**, choose a baseline. Select a resource to see dated values
   side by side or switch to findings, relationships, groups or subscriptions.
-  The sample includes one comparison.
 - In **Timeline**, open an earlier snapshot, follow the resource count and
   check which queries succeeded.
-- In **Infrastructure as Code**, choose **Bicep**, **Terraform** or **Azure
-  CLI** and browse every generated file inline in a full-bleed two-pane
-  code workspace: file tree with line counts on the left, virtualised
-  line-numbered syntax-highlighted code view on the right, live Subscription
-  and Resource Group scope pickers, one-click **Copy** for the open file, and
-  **Export** to write the full bundle to a folder (works in memory even on the
-  sample estate).
-- In **Reports and diagrams**, choose a document, workbook or diagram. Print formats (PDF and
-  Word) show cover and table style previews using resolved local theme colours
-  and artwork; the workbook and diagram hide document-style previews. A
-  database is required to write files. The list and map supply an initial
-  subscription or group when you come from them. Check the scope and severity before running. Text
-  filters and selected rows do not restrict the exported files.
+- In **Reports and diagrams**, pick an export by its cover. The covers are the real
+  ones, with your company name, scope and dates; the Excel and draw.io pictures show
+  your estate. Choose PDF, Word or PowerPoint, and turn on **Include everything** for
+  a report that lists every resource and finding. The scope starts from the list or map you came
+  from. Text filters and selected rows do not restrict the exported files.
+- In **Infrastructure as Code**, pick Bicep, Terraform or Azure CLI. The window under
+  the covers holds every generated file; a dot marks the files with something to
+  resolve. The column beside it narrows the scope, shows how many resources have
+  their own type and how many use a general fallback, and lists what to check before
+  you deploy. **Next** goes from one TODO to the next, across files. In a small window
+  the button before the first tab opens the list of files. This works on the sample estate too.
 
 ## Follow an investigation
 

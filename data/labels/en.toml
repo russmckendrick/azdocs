@@ -80,7 +80,6 @@ location = "Location"
 tags = "Tags"
 count = "Count"
 metric = "Metric"
-setting = "Setting"
 value = "Value"
 field = "Field"
 before = "Before"
@@ -100,7 +99,6 @@ top_keys_note = "Showing the {shown} busiest of {total} tag keys; the data expor
 worst_groups_note = "Showing the {shown} worst of {total} groups with recorded misses; the findings list every resource."
 
 [report]
-toc_title = "Contents"
 
 [report.summary]
 chapter = "Executive Summary"
@@ -111,10 +109,6 @@ empty = "No findings."
 
 [report.governance]
 chapter = "Governance"
-
-[report.type_index]
-chapter = "Resources by type"
-intro = "This index keeps a compliance sweep by resource type available before the estate is documented in its Azure hierarchy."
 
 [report.evidence]
 no_results = "No results."
@@ -172,6 +166,7 @@ provenance = "Query provenance"
 category = "{category}"
 
 [report.html]
+resources_by_type = "Resources by type"
 collected = "collected"
 tenant = "tenant"
 status = "status"
@@ -191,39 +186,85 @@ diagrams = "Diagrams"
 [report.xlsx]
 sheet_summary = "Summary"
 sheet_inventory = "Inventory"
+sheet_checks = "What to fix"
 sheet_findings = "Findings"
 sheet_governance = "Governance"
-queries_sheet = "{category} queries"
-high_findings = "High findings"
-medium_findings = "Medium findings"
-low_findings = "Low findings"
-info_findings = "Info findings"
-tag_coverage_percent = "Tag coverage %"
-share_of_tagged_percent = "Share of tagged %"
+sheet_services = "Services"
 sheet_locations = "Locations"
 sheet_websites = "Websites"
 sheet_changes = "Changes"
 sheet_trend = "Trend"
+sheet_data = "Chart data"
+queries_sheet = "{category} queries"
+
+# Under each sheet's title, and beside its name on the summary
+lead_inventory = "Every resource. A name opens it in the Azure portal."
+lead_groups = "Every resource group that holds something, largest first."
+lead_checks = "Every check that found something, why it matters and how to fix it."
+lead_findings = "Every finding, the most serious first."
+lead_governance = "How well resources are tagged, by key, subscription and group."
+lead_services = "How many there are of each Azure service."
+lead_locations = "Where resources are, by the region Azure records."
+lead_websites = "Public web addresses found on resources."
+lead_evidence = "What Azure's own services report: policy, Defender, updates, backup and more."
+lead_changes = "What is different from the snapshot before this one."
+lead_trend = "What each recent snapshot counted, oldest first."
+lead_provenance = "The queries behind this workbook, as they ran."
+lead_data = "The figures behind the charts on the summary."
+lead_queries = { one = "The results of {count} query, as Azure returned them.", other = "The results of {count} queries, as Azure returned them." }
+
+back = "‹  {sheet}"
+# An Excel number format: https://support.microsoft.com/office/5026bbd6-04bc-48cd-bf33-80f18b4eae68
+time_format = "d mmm yyyy hh:mm"
+contents = "In this workbook"
+about = "About this snapshot"
+rows = { one = "{count} row", other = "{count} rows" }
+nothing = "Nothing to list."
+cut = { one = "{count} value here is longer than the {limit} characters an Excel cell can hold, so it is cut. The snapshot keeps all of it.", other = "{count} values here are longer than the {limit} characters an Excel cell can hold, so they are cut. The snapshot keeps all of them." }
+high_findings = "High severity"
+found_by = { one = "{count} finding from {checks}.", other = "{count} findings from {checks}." }
+most_used = "Most used services"
+chart_label = "Label on the chart"
+gauge_reached = "Reached"
+gauge_left = "Still to go"
+guidance_link = "Open the guidance"
+region_code = "Region code"
+types_column = "Services"
+tag_coverage_percent = "Tag coverage"
+share_of_tagged_percent = "Share of tagged"
 kql_column = "Query text"
 change_column = "Change"
-side_column = "Snapshot"
+changed = "Changed"
+side_column = "Which"
+side_before = "Before"
+side_after = "This one"
+found = "New"
+resolved = "Resolved"
 
 [report.xlsx.inventory_columns]
-name = "name"
-type = "type"
-kind = "kind"
-location = "location"
-resource_group = "resource group"
-subscription = "subscription"
-tags = "tags"
-id = "id"
+name = "Name"
+service = "Service"
+family = "Family"
+resource_group = "Resource group"
+subscription = "Subscription"
+location = "Region"
+findings = "Findings"
+tags = "Tags"
+kind = "Kind"
+type = "Azure type"
+subscription_id = "Subscription ID"
+id = "Resource ID"
 
 [report.xlsx.findings_columns]
-severity = "severity"
-category = "category"
-check = "check"
-title = "title"
-resource = "resource"
+severity = "Severity"
+check = "Check"
+title = "What was found"
+resource = "Found on"
+place = "Where that is"
+subscription = "Subscription"
+category = "Category"
+query = "Query"
+id = "Resource ID"
 
 [report.csv.inventory_columns]
 id = "id"
@@ -257,26 +298,55 @@ connected_services_sub = "NSGs & private-link targets"
 vnet_sheet = "VNet - {name}"
 resource_group_sheet = "Resource Group - {name} · {subscription}"
 resource_group_sheet_bare = "Resource Group - {name}"
-not_in_vnet = "Not in a virtual network  ·  {count} resources"
+not_in_vnet = { one = "Not in a virtual network  ·  {count} resource", other = "Not in a virtual network  ·  {count} resources" }
 nested_suffix = "  ·  {count} nested"
 peerings_title = "VNet peerings"
-not_peered = "Not peered  ·  {count} virtual networks"
+not_peered = { one = "Not peered  ·  {count} virtual network", other = "Not peered  ·  {count} virtual networks" }
 peered = "peered"
 remote_vnet = "remote vnet"
-private_link = "private link"
 
 [diagram.legend]
 title = "Legend"
 vnet = "Virtual network"
 subnet = "Subnet"
-zone = "Outside the topology"
+zone = "Not in a virtual network"
 aggregate = "aggregated resources of one type"
-watermark = "Microsoft Azure"
 
 [diagram.workbook]
-network_topology = "Network Topology"
-vnet_peerings = "VNet Peerings"
+index = "Index"
+network = "Network"
+private_links = "Private links"
+security_groups = "Security groups"
 regions = "Regions"
+group = "Resource group"
+estate = "Whole estate"
+title = "Azure estate"
+subtitle = "What you run in Azure, one sheet at a time."
+back = "‹  All sheets"
+portal = "Open in Azure"
+subscriptions = "Subscriptions"
+resource_groups = "Resource groups"
+resources = "Resources"
+networks = "Virtual networks"
+network_detail = "Peered networks first, joined by a line. A percentage is the share of a network's addresses its subnets take."
+private_detail = "Each private endpoint, in its network, and the service it reaches."
+security_detail = "Each subnet, and each machine with a group of its own, with the security group it uses."
+regions_detail = "Where resources are, by the region Azure records for each."
+network_note = { one = "{count} virtual network", other = "{count} virtual networks" }
+private_note = { one = "{count} private endpoint", other = "{count} private endpoints" }
+security_note = { one = "{count} security group", other = "{count} security groups" }
+regions_note = { one = "{count} location", other = "{count} locations" }
+group_detail = { one = "{count} resource in {locations}", other = "{count} resources in {locations}" }
+address_use = "{ranges}  ·  {share} in subnets"
+reached = "Services reached"
+groups = "Security groups"
+rules = { one = "Network Security Group  ·  {count} rule", other = "Network Security Group  ·  {count} rules" }
+subnet = "Subnet  ·  {range}"
+no_group = "{range}  ·  no group recorded"
+group_links = { one = "{detail}. Its link is on the {private} and {security} sheets.", other = "{detail}. Its {count} links are on the {private} and {security} sheets." }
+unused = "Not attached to anything recorded"
+no_network = "No network recorded"
+elsewhere = "Not in this export"
 region_note = "{region} · {count}"
 unplaced_note = "Not on the map: {locations}"
 
@@ -346,7 +416,14 @@ csv_written = "CSV -> {inventory} + {findings}"
 xlsx_written = "XLSX workbook -> {path}"
 pdf_written = "PDF report -> {path}"
 docx_written = "DOCX report -> {path}"
+pptx_written = "PowerPoint summary -> {path}"
 csv_extra_written = "wrote {count} further CSV files under {path}"
+
+[cli.sample]
+written = "{company} -> {path} ({snapshots} snapshots, {resources} resources in the newest)"
+next_step = "Next: azdocs --db {path} --tenant {tenant} report"
+exists = "{path} already exists; choose another name, or remove it first"
+misnamed = "Note: {name} does not begin with the abbreviation Microsoft gives {type}"
 
 [cli.snapshots]
 none_yet = "No snapshots yet — run `azdocs collect` first."
@@ -465,13 +542,13 @@ label_times = "{name} ×{count}"
 # topology-fallback.test.ts checks the two sets agree.
 [desktop.topology.edge_kinds]
 subnet_of = "subnet of"
-in_vnet = "in vnet"
+in_vnet = "in VNet"
 peered_with = "peered with"
-nsg_attached = "nsg attached"
-nic_in_subnet = "nic in subnet"
+nsg_attached = "NSG attached"
+nic_in_subnet = "NIC in subnet"
 attached_to = "attached to"
 private_endpoint_for = "private endpoint for"
-dns_linked = "dns linked"
+dns_linked = "DNS linked"
 depends_on = "depends on"
 runs_on = "runs on"
 uses_identity = "uses identity"
@@ -532,7 +609,7 @@ exports = "Reports and diagrams"
 
 [desktop.shell]
 tagline = "Azure estate explorer"
-preview_badge = "Illustrative workspace"
+preview_badge = "Sample estate"
 snapshot = "Snapshot"
 snapshot_option = "{date} · {count} resources"
 snapshot_picker = "Active snapshot"
@@ -1062,25 +1139,19 @@ show_more = "Show {count} more"
 loaded = "{visible} of {total} loaded"
 
 [desktop.exports]
-theme_title = "Document style"
-theme_detail = "Colour, type and cover for the PDF and Word documents."
-theme_legend = "Document style"
-theme_configured = "Configured"
 theme = "Style"
-include_reference = "Include technical reference"
-reference_detail = "Add key settings for every resource, relationships, grouped findings and collection coverage."
+everything = "Include everything"
+everything_detail = "Lists every resource, setting, connection and finding, not only the ones that matter most. Much longer."
+reports = "Reports"
+workbooks = "Workbooks"
 title = "Exports"
 description = "Produce a hand-off-ready artifact from the active stored snapshot. Generation stays offline."
 source_aria = "Export source"
 snapshot = "Snapshot"
 resources = "{count} resources"
-choose_title = "Choose a deliverable"
-choose_detail = "Each option has one clear purpose and a stable output format."
 legend = "Export deliverable"
 advanced_note = "Need HTML, CSV, Markdown or image exports? Those specialist formats remain available in the CLI."
 scope_title = "Scope"
-scope_note = "Choose which resources and findings to include."
-reference = "Technical reference"
 scope_reset = "Reset scope"
 ready = "Ready to export"
 scope_subscription = "Subscription"
@@ -1089,8 +1160,8 @@ scope_severity = "Findings at or above"
 scope_severity_option = "{severity} and above"
 scope_any = "All"
 run_title = "Export run"
-destination = "Output directory"
-not_selected = "Not selected"
+destination = "Save to"
+not_selected = "No folder chosen"
 choose_folder = "Choose folder…"
 source = "Source"
 source_value = "{status} snapshot"
@@ -1102,7 +1173,7 @@ generating = "Generating export"
 run_action = "Export {preset}"
 preview_action = "Preview {preset}"
 choose_directory = "Choose an output directory."
-exported = { one = "Exported {count} artifact.", other = "Exported {count} artifacts." }
+exported = { one = "{count} file written", other = "{count} files written" }
 preparing = "Preparing the stored snapshot"
 failed = "The export could not be completed."
 incomplete = "Export did not complete."
@@ -1113,31 +1184,48 @@ cancelled = "Export stopped on request; the files written so far remain."
 open_folder = "Open folder"
 reveal = "Reveal"
 
-# Keyed by the preset ids in ExportsView.tsx; ids, formats and extensions
-# stay in code because they name files and CLI values.
-[desktop.exports.presets.field-report]
-label = "Estate assessment"
-action = "Estate assessment"
-detail = "Architecture, recurring-check assessments and prioritised review actions."
-includes = "A PDF for sharing the assessment and its diagrams with reviewers."
+# Keyed by the ids in shell/tools.rs.
+[desktop.exports.formats.pdf]
+label = "PDF"
+detail = "Fixed pages, to share or print."
 
-[desktop.exports.presets.word-report]
-label = "Word Report"
-action = "Word Report"
-detail = "The same estate assessment and focused diagrams in editable Word format."
-includes = "Best when the report needs commentary or local editing."
+[desktop.exports.formats.word]
+label = "Word"
+detail = "The same pages in Word, to edit or add to."
+
+[desktop.exports.formats.powerpoint]
+label = "PowerPoint"
+detail = "The main points as slides, to present or edit."
+
+[desktop.exports.presets.full-report]
+label = "Full report"
+action = "full report"
+detail = "What you run, how it connects and what to fix first, in one document."
+includes = "Both in one"
+
+[desktop.exports.presets.infrastructure-report]
+label = "Infrastructure"
+action = "infrastructure report"
+detail = "What is in the estate, where it runs and how it connects, with diagrams."
+includes = "What you run"
+
+[desktop.exports.presets.findings-report]
+label = "Findings"
+action = "findings report"
+detail = "What the checks found, how serious it is and how to fix it."
+includes = "What to fix"
 
 [desktop.exports.presets.data-workbook]
-label = "Data Workbook"
-action = "Data Workbook"
-detail = "Inventory, findings, governance and query results as worksheets."
-includes = "Best for filtering, reconciliation and further analysis."
+label = "Excel workbook"
+action = "Excel workbook"
+detail = "Charts first, then a sheet for the resources, the findings and every query result."
+includes = "Every row, with charts"
 
 [desktop.exports.presets.diagram-workbook]
-label = "Diagram Workbook"
-action = "Diagram Workbook"
-detail = "Editable hierarchy, network, VNet and resource-group sheets."
-includes = "Best for architecture review and diagram hand-off."
+label = "draw.io workbook"
+action = "draw.io workbook"
+detail = "An overview that links to a sheet for each network and resource group."
+includes = "Diagrams you can edit"
 
 [desktop.topology]
 browse = "Explore navigator"
@@ -1302,354 +1390,39 @@ renderer_unavailable = "Graph rendering is unavailable"
 renderer_retry_detail = "The map can be retried without leaving this page."
 renderer_retry = "Retry renderer"
 
-[report.assessment]
-unresolved_endpoint = "Endpoint absent from resource inventory"
-study_mix = "{type} is the largest recorded service type, with {count} of the group’s {total} resources. The composition below includes supporting and child resources; review the settings and connections to distinguish the services from their attachments."
-study_dependency_summary = "{incoming} directed connections enter this group and {outgoing} leave it; {peerings} peerings cross its boundary. Changes to the named shared targets need coordination with their consumers. These are recorded configuration links, so application dependencies may extend beyond them."
-issue_group_scope = "{count} affected resources are in {group} ({subscription}), the largest resolved group concentration for this check."
-family_caption = "Share of recorded resources by service family. Counts include supporting infrastructure and do not measure cost or business importance."
-executive = "Executive assessment"
-composition = "Estate composition"
-architecture = "Architecture and dependencies"
-profiles = "Subscription profiles"
-security = "Audit findings and review priorities"
-governance = "Governance and operational evidence"
-actions = "Prioritised review actions"
-coverage = "Collection coverage"
-unknown = "Not recorded"
-none_recorded = "None recorded"
-occurrences = "Occurrences"
-affected = "Affected resources"
-issue_patterns = "Recurring checks"
-relationships = "Recorded connections"
-region = "Region"
-service_mix = "Service composition"
-geography = "Regional concentration"
-geography_map_caption = "Where the estate runs. Marker area follows the number of resources in each region; global and unrecorded locations have no place on the map and appear only in the chart below."
-subscription_comparison = "Subscription comparison"
-main_observations = "Principal observations"
-review_first = "Decisions to make first"
-executive_intro = "The collected estate contains {resources} resources in {subscriptions} subscriptions. Its {findings} finding occurrences come from {checks} recurring checks and refer to {affected} distinct resource IDs. Review the recurring configuration patterns and their concentrations before assigning work to individual resources."
-executive_empty = "No finding occurrences are stored. This is a description of the collected evidence, not assurance that the estate is secure or fully assessed. Check the collection coverage before relying on an absence of findings."
-executive_location = "{region} holds {count} resources, {share}% of the inventory. This describes resource placement; it does not establish workload failover, data residency compliance or recovery capability."
-executive_subscription = "{subscription} contains the largest resource population: {count} resources, {share}% of the estate. Resource counts include supporting infrastructure and are not a measure of spend or business criticality."
-executive_issue = "{title}: {occurrences} recorded occurrences refer to {resources} distinct resource IDs across {subscriptions} resolved subscriptions. {action}"
-executive_tags = "{tagged} resources carry at least one tag and {untagged} carry none ({percent}% with any tag). Establish the required ownership and classification tags before interpreting this as governance quality."
-composition_intro = "The comparisons below show where the estate is concentrated. Service families describe Azure resource types, including supporting components; application ownership and business purpose are not inferred from naming conventions."
-geography_note = "Global and unrecorded locations remain separate. A region with few resources may still contain an important service; use the subscription profiles and dependencies to interpret the distribution."
-architecture_intro = "The connections below are extracted from stored resource properties. Direction identifies which resource uses or attaches to another. Containment is excluded from connection counts, and reciprocal VNet peering records count as one connection. These are configuration relationships, not measured traffic flows."
-architecture_summary = "{connections} distinct non-containment connections are recorded; {cross_group} cross resource-group boundaries. {unresolved} connections have at least one endpoint without a matching resource row. Missing endpoints remain explicit and do not imply a broken service."
-connection_families = "Connection patterns"
-shared_dependencies = "Shared dependencies"
-dependency = "Dependency"
-consumers = "Distinct consumers"
-groups = "Resource groups"
+# The printed reports: PDF and Word share every word.
+[report.families]
+compute = "Compute"
+network = "Networking"
+data = "Data"
+identity = "Identity"
+integration = "Integration"
+monitoring = "Monitoring"
+other = "Other"
+
+[report.links]
+title = "Recorded connections"
 source = "Source"
-target = "Target"
 relationship = "Relationship"
-external = "External dependency"
-shared_note = "These targets have consumers in more than one resource group. Review their ownership, access and change coordination before modifying them. The count describes recorded consumers, not runtime usage or the impact of an outage."
-network_detail = "Network boundaries"
-private_access = "Private endpoints"
-network_note = "Peering and private endpoints explain configured connectivity. A private endpoint does not by itself establish that a service has disabled public access, or that DNS and client routing use the private path."
-profile_intro = "Each subscription is described through its resource population, regional distribution and recorded findings. Resource-group studies are selected for finding concentration, cross-group connections and population; the technical reference contains the remaining groups and every resource. Figures illustrate up to two connection types per study, prioritising cross-group links and then connection count. Every link of a selected type is retained, with larger figures split across pages."
-profile_summary = "{resources} resources in {groups} populated resource groups; {tagged} resources carry at least one tag. {findings} finding occurrences affect {affected} distinct resources. {connections} connections cross this subscription's resource-group boundaries."
-profile_concentration = "{group} is the largest populated group with {resources} resources ({share}% of this subscription). Its size includes attached and child resources; the study below describes the service configuration behind that count."
-group_register = "Largest resource groups"
-study = "Resource-group study"
-study_findings = "Selected for the highest remaining concentration of recorded finding severity, with high-priority occurrences considered first."
-study_connections = "Selected for the greatest remaining number of recorded cross-group connections. This highlights dependency coordination rather than assuming business criticality."
-study_population = "Selected for the largest remaining resource population. This provides configuration context for a substantial part of the subscription."
-study_summary = "This group contains {resources} resources across {types} Azure types, with {findings} finding occurrences and {connections} connections across its boundary. {tagged} resources have at least one tag."
-configuration = "Configuration comparisons"
-configuration_note = "Values are taken from the stored properties or collected inventory rows. An unrecorded value is unknown, not a default or evidence of a disabled feature."
-configuration_absent = "No supported comparison fields are recorded for this group. The technical reference retains its resource details."
-group_dependencies = "Dependencies across the group boundary"
-group_dependencies_none = "No cross-group dependencies are recorded. Resource Graph does not capture every application-level connection, so this does not establish isolation."
-study_findings_heading = "Observations to follow up"
-study_findings_none = "No finding occurrences resolve to this group. Read this alongside collection coverage; it is not a clean bill of health."
-connection_focus = "{relationship}: {target} ({connections} recorded links)"
-diagram_caption = "Recorded service connections for {group}. Attached NICs and disks fold into their host where possible; repeated types are aggregated with counts. External endpoints show dependencies outside this group. Lines count observed links, not every member of an aggregate."
-network_caption = "Virtual-network peerings recorded in this snapshot. Reciprocal records are shown once; lines describe configuration, not traffic or reachability."
-security_intro = "Each recurring check is explained once. Severity labels are retained from collection and describe the audit rule; the assessment distinguishes observed settings, potential exposure and policy choices. Confirm the affected service configuration before making changes."
-issue_observation = "What was observed"
-issue_significance = "Why it matters"
-issue_verification = "What to verify"
-issue_policy = "Policy considerations"
-issue_scope = "Where it is concentrated"
-issue_examples = "Evidence examples"
-issue_summary = "Recorded occurrences: {occurrences}. Distinct resource IDs: {resources}. Estate-level occurrences: {estate_level}; occurrences without a matching resource row: {unresolved}."
-severity_mix = "Recorded severity mix"
-example_limit = "Showing {shown} of {total} occurrences. The technical reference groups all occurrences by resource; original titles and stored evidence remain in the snapshot database and data exports."
-guidance_scope = "This guidance explains the check's subject. The original recorded evidence remains authoritative, including when a locally overridden query uses the same check name."
-governance_intro = "Tag presence supports resource classification, but any-tag coverage is not an ownership, cost-allocation or compliance verdict. Required-tag findings describe the audit performed at collection time; today's configuration is not reapplied to an old snapshot."
-governance_coverage = "{tagged} of {total} resources carry any tag ({percent}%). The application uses {threshold}% as a tag-presence threshold only; passing it does not demonstrate that required tags or useful values exist."
-tag_scope_unknown = "Required-tag audit scope is unavailable in this snapshot. No misses are recorded, but the stored data cannot distinguish an unconfigured audit from an audit with no misses."
-tag_scope_known = "{count} resources have stored required-tag findings. The missing keys below are historical audit evidence; they do not establish the complete policy that was configured."
-tag_focus = "{subscription} has the lowest any-tag coverage at {percent}%. Start by confirming the required keys and the teams responsible for the untagged resources, then review coverage at resource-group level."
-operations = "Monitoring and recovery evidence"
-operations_note = "Logging connections, monitoring resources and recovery vaults show installed or configured infrastructure. This snapshot does not contain backup job outcomes, restore tests, alert delivery tests, application health or utilisation. Assign those checks separately before drawing an operational assurance conclusion."
-operations_summary = "{logging} logging destinations receive recorded connections from {sources} distinct resources. {monitors} monitoring connections and {vaults} recovery or backup vaults are recorded."
-operational_questions = "Operational checks to complete"
-operational_review = "Confirm which services require central logging, verify that telemetry arrives and alerts reach an accountable team, and record the last successful restore test for each recovery-critical workload. Review retention and replication against the organisation's own recovery objectives."
-actions_intro = "Use this register to organise review work. The order preserves recorded severity, then the number of affected resources; it is not a business-impact score or an automatic remediation schedule. Establish owners and change dependencies before implementation."
-action = "Recommended review"
-coverage_intro = "The report describes the selected stored snapshot. Successful zero-row queries, query failures and missing run evidence are different states. A completed collection does not establish that every Azure service or control was assessed."
-coverage_summary = "Snapshot status: {status}. {successful} queries have successful run records, including {empty} with zero rows; {failed} failed and {unknown} have no recorded outcome."
-coverage_missing = "No query-run evidence is available. The report cannot establish which checks completed or whether an empty result reflects successful collection."
-coverage_limits = "The collector observes resource configuration through Azure Resource Graph. Effective user access, application traffic, billing, runtime health, backup success and recovery testing require additional evidence. Missing queries or resource properties must not be interpreted as a passed control."
-query = "Collected query"
-result = "Outcome"
-rows = "Rows"
-successful = "Completed"
-empty_query = "Completed with zero rows"
-failed = "Failed"
-outcome_unknown = "Outcome unavailable"
-scope_unavailable = "Scope unavailable"
-reference_title = "Technical reference"
-reference_intro = "This companion describes every resource through its key configuration, connections and captured website evidence. Grouped findings and collection coverage support the main assessment."
-reference_reductions = "Configuration is selected for operational review: service size and state, access controls, networking, retention and ownership tags where recorded. Collections such as disks and subnets are counted. Definitions, scripts, provider capability lists, histories and hidden tags are omitted. Setting values are abbreviated after 160 characters and tag lists after 200; standalone URLs remain complete. The snapshot database and data exports retain the underlying evidence."
-reference_properties = "Key configuration"
-reference_findings_note = "Occurrences are grouped by check, resource and recorded severity. Counts include every finding. Original titles and raw evidence remain in the snapshot database and data exports."
-reference_coverage_note = "This summary distinguishes successful, empty, failed and unknown collection outcomes. The snapshot database retains provider policy and role catalogues, query rows, exact executed queries and collection scope."
-reference_scope = "Subscription / group"
-reference_occurrence_count = "Occurrences"
-reference_sku = "SKU and service plan"
-reference_auth_identity = "Managed identity"
-reference_relationships = "Resource relationships"
-reference_occurrences = "Findings by resource"
-reference_available = "The optional technical reference contains key settings for every resource, grouped findings and collection coverage. Use the snapshot database and data exports for the underlying evidence."
-family_compute = "Compute and hosting"
-family_network = "Networking"
-family_data = "Data and storage"
-family_identity = "Identity and secrets"
-family_monitoring = "Monitoring and recovery"
-family_integration = "Integration and analytics"
-family_other = "Other services"
-compute = "Compute configuration"
-storage = "Storage configuration"
-databases = "Database network configuration"
-identity_logging = "Identity and logging configuration"
-vm_size = "Size or plan"
-operating_system = "Operating system"
-zones = "Zones"
-replication = "SKU or replication"
-public_network = "Public network access"
-default_action = "Default network action"
-blob_access = "Anonymous access permitted"
-identity_type = "Identity type"
-logging_targets = "Logging targets"
-vault_configuration = "Vault configuration"
-showing_rows = "Showing {shown} of {total} rows; the snapshot database and data exports retain the underlying evidence."
+target = "Target"
 
-[report.assessment.checks.nsg_management_ports_open]
-title = "Management ports open to the Internet"
-observation = "The audit recorded inbound NSG rules that allow RDP (3389) or SSH (22) from any Internet source, including rules written with address and port arrays."
-significance = "Exposed management ports are the most common brute-force and credential-stuffing target on Azure. A permissive rule does not prove a listener exists behind it, but it removes the network boundary that would otherwise contain one."
-verification = "Confirm which NICs and subnets the NSG protects and whether a VM listens on the port. Replace Internet-wide rules with Bastion, just-in-time access or a source-restricted rule, then re-test the intended administrative path."
-policy = "Administrative access should terminate on a bastion or VPN, never on a public listener. Record any approved exception with its source restriction and review date."
-action = "Close management ports to the Internet"
-source = "https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview"
+[report.settings]
+region = "Region"
+kind = "Kind"
+sku = "SKU"
+identity = "Identity"
+tags = "Tags"
+connected = "Connected to"
+resource_id = "Resource ID"
+yes = "Yes"
+no = "No"
+items = { one = "{count} item", other = "{count} items" }
+# Between a group of settings and the one named: "Network ACLs: bypass"
+within = "{group}: {name}"
+# chrono date pattern: https://docs.rs/chrono/latest/chrono/format/strftime
+moment = "%-d %B %Y, %H:%M UTC"
 
-[report.assessment.checks.storage_public_network_access]
-title = "Storage accounts open to all networks"
-observation = "The audit recorded storage accounts whose public network access is enabled and whose firewall default action allows every source."
-significance = "The account accepts requests from any network; authentication, shared-key settings and container access levels still decide what those requests can do. This is the widest network posture a storage account can have."
-verification = "Review the clients that reach each account, then move to selected networks, private endpoints or trusted-service exceptions. Test the dependent workloads before changing the default action to deny."
-policy = "Storage accounts holding regulated or internal data should default to deny with explicit allowances. Public delivery accounts can stay open but should be documented as such."
-action = "Restrict storage network access"
-source = "https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security"
-
-[report.assessment.checks.storage_shared_key_access]
-title = "Shared key authorisation permitted"
-observation = "The audit recorded storage accounts that still accept account-key (shared key) authorisation, including accounts where the setting was not present and therefore defaults to permitted."
-significance = "Account keys grant full data-plane access without identity, cannot be scoped and are a common leak vector in pipelines and configuration files. Disabling them forces Entra-based authorisation."
-verification = "Inventory the consumers of each account's keys and SAS tokens, migrate them to managed identities or user delegation SAS, then disable shared key access and confirm the workloads still run."
-policy = "New accounts should disable shared key access from the start. Existing accounts should carry a migration date or a documented exception."
-action = "Retire shared key authorisation"
-source = "https://learn.microsoft.com/en-us/azure/storage/common/shared-key-authorization-prevent"
-
-[report.assessment.checks.sql_weak_tls]
-title = "SQL TLS floor below 1.2"
-observation = "The audit recorded SQL servers or managed instances whose minimal TLS version explicitly permits 1.0, 1.1 or none."
-significance = "Older TLS versions have known weaknesses and are disabled by most current clients. The setting only matters for clients that would negotiate below 1.2, but it removes the guarantee that no connection does."
-verification = "Confirm no legacy client still negotiates old TLS, then raise the floor to 1.2 and re-test connectivity from every application."
-policy = "A 1.2 floor is the platform baseline; anything lower should be a documented exception with a retirement plan."
-action = "Raise the SQL TLS floor"
-source = "https://learn.microsoft.com/en-us/azure/azure-sql/database/connectivity-settings"
-
-[report.assessment.checks.sql_entra_only_auth_off]
-title = "SQL authentication still accepted"
-observation = "The audit recorded SQL servers that still accept SQL logins alongside Microsoft Entra authentication, or that have no Entra-only setting recorded."
-significance = "SQL logins are passwords stored outside the identity platform, without conditional access or MFA. Entra-only authentication removes that surface entirely."
-verification = "Identify workloads still using SQL logins, move them to managed identities or Entra service principals, then enable Entra-only authentication."
-policy = "Entra-only authentication should be the default for new servers; legacy dependencies should be listed with owners."
-action = "Move SQL access to Entra-only authentication"
-source = "https://learn.microsoft.com/en-us/azure/azure-sql/database/authentication-azure-ad-only-authentication"
-
-[report.assessment.checks.redis_insecure_transport]
-title = "Redis insecure transport"
-observation = "The audit recorded Redis caches with the non-SSL port enabled or a minimum TLS version below 1.2."
-significance = "The non-SSL port carries credentials and cached data in clear text; an old TLS floor allows weak negotiation. Neither proves a client uses them, but both keep the option open."
-verification = "Check client connection strings for port 6379 and old TLS settings, switch them to 6380 with TLS 1.2, then disable the non-SSL port."
-policy = "Caches should expose only the TLS port with a 1.2 floor; exceptions need an owner and a date."
-action = "Disable the Redis non-SSL port"
-source = "https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/cache-remove-tls-10-11"
-
-[report.assessment.checks.local_auth_enabled]
-title = "Key-based local authentication permitted"
-observation = "The audit recorded Cognitive Services and AI Search accounts that still accept API keys, including accounts where the setting was not present and therefore defaults to permitted."
-significance = "API keys are long-lived, unscoped secrets that bypass conditional access. Disabling local authentication forces Entra identities and role assignments."
-verification = "Find the callers using keys, migrate them to managed identities with the appropriate data-plane roles, then disable local authentication and confirm the callers still succeed."
-policy = "AI and search endpoints handling internal data should be Entra-only; public demo endpoints may keep keys with a documented scope."
-action = "Retire API-key authentication"
-source = "https://learn.microsoft.com/en-us/azure/ai-services/authentication"
-
-[report.assessment.checks.aks_local_accounts_enabled]
-title = "AKS local accounts enabled"
-observation = "The audit recorded AKS clusters whose Kubernetes local accounts remain enabled, or where the setting was not present and therefore defaults to enabled."
-significance = "Local accounts provide a static cluster-admin credential outside Entra. With Entra integration on, they are a bypass; with it off, they are the only path and the cluster has no identity-backed access at all."
-verification = "Enable Entra integration if it is not already on, move administrators to Entra groups with Azure RBAC for Kubernetes, then disable local accounts and rotate any previously issued kubeconfig."
-policy = "Production clusters should run Entra-only access; break-glass access should be documented rather than left permanently enabled."
-action = "Disable AKS local accounts"
-source = "https://learn.microsoft.com/en-us/azure/aks/manage-local-accounts-managed-azure-ad"
-
-[report.assessment.checks.certificates_expiring]
-title = "Certificates expiring"
-observation = "The audit recorded App Service certificates that had expired, or were due to expire within 30 days of the collection time."
-significance = "An expired certificate breaks TLS for every hostname bound to it. Auto-renewal covers managed certificates, but imported and Key Vault certificates depend on someone renewing them."
-verification = "Confirm whether the certificate is still bound, whether renewal is automated, and renew or retire it before the expiry date. Re-collect afterwards to clear the observation."
-policy = "Track certificate ownership and renewal dates outside the platform; treat an expiry inside the review window as a scheduled task, not an incident."
-action = "Renew expiring certificates"
-source = "https://learn.microsoft.com/en-us/azure/app-service/configure-ssl-certificate"
-
-[report.assessment.checks.defender_unhealthy_high]
-title = "High-severity Defender recommendations"
-observation = "The audit recorded Defender for Cloud recommendations that were in an unhealthy state at high severity for the affected resource."
-significance = "Defender's own assessment already ranks these as the most consequential gaps. They are recommendations, not confirmed exploits, and depend on the plans enabled in each subscription."
-verification = "Open each recommendation in Defender for Cloud, confirm the affected resource and its remediation steps, and record exemptions where the finding is accepted."
-policy = "High-severity Defender recommendations should have an owner and a target date; exemptions should be recorded in Defender, not in a spreadsheet."
-action = "Work the high-severity Defender recommendations"
-source = "https://learn.microsoft.com/en-us/azure/defender-for-cloud/review-security-recommendations"
-
-[report.assessment.checks.defender_plan_off]
-title = "Defender plans on the Free tier"
-observation = "The audit recorded Defender for Cloud plans set to the Free tier in a subscription, meaning that workload type has no threat protection and its assessments are limited to the foundational set."
-significance = "Every other Defender observation in this report is bounded by which plans are on. A plan on the Free tier is a blind spot, not a finding of safety."
-verification = "Decide per subscription which plans the workloads warrant, enable them, and re-collect to see the assessments and alerts they produce."
-policy = "Plan coverage is a budget decision; record which plans are deliberately off and why so the gap is understood rather than rediscovered."
-action = "Review Defender plan coverage"
-source = "https://learn.microsoft.com/en-us/azure/defender-for-cloud/enable-all-plans"
-
-[report.assessment.checks.basic_sku_public_ips_and_lbs]
-title = "Retired Basic SKU networking"
-observation = "The audit recorded public IP addresses and load balancers on the Basic SKU, which Azure retired on 30 September 2025."
-significance = "Retired SKUs receive no support and may stop working at Microsoft's discretion. Basic SKUs also lack availability zones and the Standard security-by-default posture."
-verification = "Plan the migration to Standard SKU following Microsoft's upgrade guidance, which changes the default inbound posture and may need NSG rules added."
-policy = "No new Basic SKU resources should be created; existing ones need a migration owner and date."
-action = "Migrate Basic SKU networking to Standard"
-source = "https://learn.microsoft.com/en-us/azure/load-balancer/skus"
-
-[report.assessment.checks.private_dns_zones_unlinked]
-title = "Private DNS zones without links"
-observation = "The audit recorded private DNS zones linked to no virtual network."
-significance = "A zone with no links resolves nothing; it may be a leftover, a zone awaiting a link, or one used only for private-endpoint registration that has since been removed."
-verification = "Check whether a private endpoint or workload still expects the zone, link it or remove it."
-policy = "Zone ownership should be recorded alongside the private endpoints that use it."
-action = "Review unlinked private DNS zones"
-source = "https://learn.microsoft.com/en-us/azure/dns/private-dns-virtual-network-links"
-
-[report.assessment.checks.orphaned_snapshots]
-title = "Snapshots of deleted disks"
-observation = "The audit recorded disk snapshots whose source disk no longer exists in the estate."
-significance = "Such snapshots cost storage indefinitely and are rarely restorable to their original purpose. They may still be an intentional archive."
-verification = "Confirm whether the snapshot backs an image or a retention requirement; delete or move it to a documented archive otherwise."
-policy = "Snapshot retention should be a policy with a lifetime, not the default of forever."
-action = "Review orphaned snapshots"
-source = "https://learn.microsoft.com/en-us/azure/virtual-machines/snapshot-copy-managed-disk"
-
-[report.assessment.checks.route_tables_without_subnets]
-title = "Route tables without subnets"
-observation = "The audit recorded route tables associated with no subnet."
-significance = "A detached route table affects nothing; it may be a leftover from a redesign or a table prepared for a subnet not yet created."
-verification = "Confirm intent with the network owner and remove tables that no design references."
-policy = "Network artefacts should be removed with the design that created them."
-action = "Review detached route tables"
-source = "https://learn.microsoft.com/en-us/azure/virtual-network/manage-route-table"
-
-[report.assessment.checks.unused_user_assigned_identities]
-title = "Unreferenced managed identities"
-observation = "The audit recorded user-assigned managed identities that no collected resource references. Federated credentials and AKS kubelet identities are not visible to this check."
-significance = "An identity nobody uses may still hold role assignments, which is standing privilege with no consumer. It may also be used by a resource type outside the inventory."
-verification = "Check role assignments and federated credentials on each identity, confirm no workload uses it, then remove it and its assignments."
-policy = "Identities should be created with their consumer and removed with it."
-action = "Review unreferenced managed identities"
-source = "https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview"
-
-[report.assessment.checks.sql_public_network_access]
-title = "Database public-network configuration"
-observation = "The audit recorded database services whose public-network access setting was enabled or treated as enabled by the collected rule."
-significance = "A public service endpoint expands the set of possible access paths. Authentication, firewall rules and service-specific controls still determine which requests succeed; an enabled setting is not proof of unrestricted internet access."
-verification = "Review publicNetworkAccess, firewall and virtual-network rules, private endpoints and the clients using each service. Test intended access paths before restricting the public endpoint."
-policy = "Confirm whether each workload requires public access and record the approved network boundary. Treat missing properties and default assumptions in the original rule as verification items."
-action = "Review database network boundaries"
-source = "https://learn.microsoft.com/en-us/azure/cosmos-db/how-to-configure-firewall"
-
-[report.assessment.checks.storage_public_blob_access]
-title = "Storage anonymous-access permission"
-observation = "The audit recorded storage accounts with the account-level permission for anonymous blob access enabled."
-significance = "This permits containers to be configured for anonymous access. It does not establish that any container or blob is currently public; container access level and network controls also matter."
-verification = "Inspect container access levels and known anonymous consumers. Disable the account permission where anonymous delivery is not intended, after validating dependent services."
-policy = "Public content delivery may be intentional. Document its scope and separate it from confidential data rather than treating every permitted account as a confirmed disclosure."
-action = "Verify storage anonymous-access requirements"
-source = "https://learn.microsoft.com/en-us/azure/storage/blobs/anonymous-read-access-configure"
-
-[report.assessment.checks.disks_unencrypted_or_pmk]
-title = "Disk encryption key ownership"
-observation = "The audit recorded managed disks using platform-managed encryption keys. These disks are encrypted at rest."
-significance = "Platform-managed encryption is an Azure encryption option. Customer-managed keys add control and operational responsibility; their absence does not establish that a disk is unencrypted."
-verification = "Confirm whether policy requires customer-managed keys or double encryption. If it does, review disk encryption sets, key permissions, rotation and recovery before planning a change."
-policy = "Treat this as a key-management policy decision. Retain the recorded medium severity as audit history without presenting it as proof of missing encryption."
-action = "Confirm the disk key-management policy"
-source = "https://learn.microsoft.com/en-us/azure/virtual-machines/disk-encryption"
-
-[report.assessment.checks.keyvault_no_purge_protection]
-title = "Key Vault purge protection"
-observation = "The audit recorded vaults without purge protection enabled."
-significance = "Purge protection affects the ability to permanently delete soft-deleted vault data. A missing safeguard can make accidental or unauthorised deletion harder to recover from."
-verification = "Check soft-delete retention, purge protection and the services relying on these keys and secrets. Validate the intended retention before enabling an irreversible protection setting."
-policy = "Agree retention and deletion responsibilities, including keys used to encrypt other services."
-action = "Review vault deletion safeguards"
-source = "https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview"
-
-[report.assessment.checks.keyvault_public_access]
-title = "Key Vault network boundary"
-observation = "The audit recorded vault network settings that allow a public endpoint with a permissive default network action."
-significance = "Network access and permission to read a secret are separate controls. Review the network boundary alongside authentication and authorisation rather than describing the vault contents as publicly readable."
-verification = "Check firewall exceptions, private endpoints, DNS and applications that use the vault. Confirm intended access before narrowing network rules."
-policy = "Record approved clients and network access paths, including management and recovery access."
-action = "Review vault network access"
-source = "https://learn.microsoft.com/en-us/azure/key-vault/general/network-security"
-
-[report.assessment.checks.public_ip_exposed_resources]
-title = "Resources associated with public IPs"
-observation = "The audit recorded resources attached to public IP addresses."
-significance = "A public IP provides a possible ingress or egress endpoint. It does not by itself establish which ports are reachable or which service is exposed."
-verification = "Trace each address to its NIC, load balancer or gateway and review network rules, listeners and intended clients. Verify effective exposure before changing the address."
-policy = "Public endpoints may be intentional. Record ownership and the expected exposed service."
-action = "Trace and verify public endpoints"
-source = "https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-addresses"
-
-[report.assessment.checks.unassociated_nsgs]
-title = "Network security groups without an association"
-observation = "The audit recorded network security groups without a NIC or subnet association."
-significance = "An unassociated NSG is not enforcing rules on those resources. It may be intentionally staged or left behind; the record does not establish that another resource lacks protection."
-verification = "Confirm whether the NSG is referenced by deployment templates or planned changes. Identify an owner before attaching or removing it."
-policy = "Review lifecycle and deployment ownership; do not infer cost savings from this inventory alone."
-action = "Confirm the purpose of unassociated NSGs"
-source = "https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview"
-
-[report.assessment.reference_fields]
+[report.settings.fields]
 provisioning_state = "Provisioning state"
 state = "Service state"
 public_access = "Public network access"
@@ -1705,111 +1478,985 @@ local_accounts = "Local accounts disabled"
 vnet_type = "Virtual network mode"
 sql_admin_auth = "Microsoft Entra-only authentication"
 
-[report.assessment.checks.web_app_https_only_disabled]
-title = "Web applications allowing HTTP"
-observation = "The audit recorded web applications that do not enforce HTTPS-only access."
-significance = "Applications may accept requests over HTTP unless another layer redirects or blocks them. Review the complete ingress path, including proxies and custom domains."
-verification = "Test HTTP and HTTPS behaviour, redirects and dependent clients. Enable HTTPS-only where required after confirming certificates and client compatibility."
-policy = "Define transport requirements for public and private application endpoints."
-action = "Verify application HTTPS enforcement"
+# What each check means and how to fix it. `fix` is a list of steps: every
+# sentence is printed as one.
+
+[report.checks.aks_local_accounts_enabled]
+title = "Clusters with local accounts"
+action = "Turn off local accounts on Kubernetes clusters"
+why = "A local account is a fixed cluster-admin credential that Microsoft Entra ID does not control. Whoever holds it keeps full access until it is rotated."
+fix = "Move administrators to Entra groups with Azure RBAC for Kubernetes. Turn off local accounts on the cluster. Rotate the cluster certificates so that old credentials stop working."
+source = "https://learn.microsoft.com/en-us/azure/aks/local-accounts"
+
+[report.checks.aks_public_api_server]
+title = "Kubernetes API open to the internet"
+action = "Limit who can reach the Kubernetes API"
+why = "The API server manages the whole cluster. A public address lets anyone try to sign in, although they still need a valid identity."
+fix = "List the networks that administrators and pipelines use. Set authorised IP ranges, or move to a private cluster. Check that deployments still work."
+source = "https://learn.microsoft.com/en-us/azure/aks/api-server-authorized-ip-ranges"
+
+[report.checks.aks_rbac_disabled]
+title = "Clusters without role-based access"
+action = "Turn on role-based access in Kubernetes"
+why = "Without Kubernetes RBAC, anyone who can reach the cluster API with a valid credential can do almost anything in it."
+fix = "Check which identities use the cluster today. Turn on RBAC, or plan a new cluster if Azure does not allow the change. Give each identity only the roles it needs."
+source = "https://learn.microsoft.com/en-us/azure/aks/concepts-identity"
+
+[report.checks.backendless_app_gateways]
+title = "Application gateways with nothing behind them"
+action = "Remove or finish the empty application gateways"
+why = "A gateway with no backend serves no application, but it still costs money for every hour it runs."
+fix = "Ask the owner whether a deployment is still planned. Check its listeners and rules for anything in use. Delete it if nothing depends on it."
+source = "https://learn.microsoft.com/en-us/azure/application-gateway/application-gateway-components"
+
+[report.checks.backendless_load_balancers]
+title = "Load balancers with nothing behind them"
+action = "Remove or finish the empty load balancers"
+why = "A load balancer with no backend passes no traffic. A Standard one can still cost money for its rules."
+fix = "Check for NAT and outbound rules that are still in use. Ask the owner whether a deployment is still planned. Delete it if nothing depends on it."
+source = "https://learn.microsoft.com/en-us/azure/load-balancer/components"
+
+[report.checks.backup_job_failures]
+title = "Failed backup jobs"
+action = "Find out why backups failed"
+why = "A failed job can leave a gap in what you are able to restore. A later job may have closed it."
+fix = "Read the error on each failed job. Check that a later job succeeded. Test a restore from the latest recovery point."
+source = "https://learn.microsoft.com/en-us/azure/backup/backup-azure-monitoring-built-in-monitor"
+
+[report.checks.basic_sku_public_ips_and_lbs]
+title = "Retired Basic networking"
+action = "Move Basic addresses and load balancers to Standard"
+why = "Microsoft has retired the Basic SKU, so it is out of support and has no availability zones."
+fix = "List what uses each address or load balancer. Move it to the Standard SKU. Add security rules, because Standard blocks inbound traffic by default."
+source = "https://learn.microsoft.com/en-us/azure/load-balancer/skus"
+
+[report.checks.broad_privileged_role_assignments]
+title = "Broad privileged roles"
+action = "Cut back broad privileged roles"
+why = "These people and applications can change resources or grant access over a wide area. One stolen sign-in would go a long way."
+fix = "Confirm who or what each assignment is for. Replace it with a narrower role or scope. Use Privileged Identity Management for the access that has to stay."
+source = "https://learn.microsoft.com/en-us/azure/role-based-access-control/best-practices"
+
+[report.checks.certificates_expiring]
+title = "Certificates about to expire"
+action = "Renew certificates before they expire"
+why = "When a certificate expires, browsers and applications stop trusting every address that uses it."
+fix = "Check whether the certificate is still in use. Renew it, or switch to a managed certificate that renews itself. Collect again to check the new date."
+source = "https://learn.microsoft.com/en-us/azure/app-service/configure-ssl-certificate"
+
+[report.checks.defender_plan_off]
+title = "Defender plans switched off"
+action = "Decide which Defender plans to switch on"
+why = "Defender only watches the services whose plan is on. No alerts from the others means that nobody is looking, not that they are safe."
+fix = "Decide which plans each subscription needs. Switch them on in Defender for Cloud. Collect again to see what they report."
+source = "https://learn.microsoft.com/en-us/azure/defender-for-cloud/connect-azure-subscription"
+
+[report.checks.defender_unhealthy_high]
+title = "High-severity Defender recommendations"
+action = "Work through the Defender recommendations"
+why = "Microsoft Defender for Cloud ranks these as the most serious gaps it can see. They are weaknesses, not signs of an attack."
+fix = "Open each recommendation in Defender for Cloud. Follow its steps, starting with the one that affects the most resources. Record an exemption for anything you accept."
+source = "https://learn.microsoft.com/en-us/azure/defender-for-cloud/implement-security-recommendations"
+
+[report.checks.disks_unencrypted_or_pmk]
+title = "Disks on Microsoft-managed keys"
+action = "Decide whether disks need your own keys"
+why = "These disks are encrypted, but with keys that Microsoft holds. Some policies ask for keys that you control and can revoke."
+fix = "Check whether a policy asks for customer-managed keys. If it does, create a disk encryption set with a key in Key Vault. Move the disks to it, and plan how keys rotate."
+source = "https://learn.microsoft.com/en-us/azure/virtual-machines/disk-encryption"
+
+[report.checks.empty_app_service_plans]
+title = "App Service plans with no apps"
+action = "Delete App Service plans with no apps"
+why = "A paid plan costs the same whether or not an app runs on it."
+fix = "Check that no deployment is waiting for the plan. Delete it, or move it to the Free tier."
+source = "https://learn.microsoft.com/en-us/azure/app-service/overview-hosting-plans"
+
+[report.checks.empty_sql_elastic_pools]
+title = "Elastic pools with no databases"
+action = "Delete elastic pools with no databases"
+why = "A pool charges for the capacity it reserves, even when no database uses it."
+fix = "Check that no migration is waiting for the pool. Delete it if nothing needs it."
+source = "https://learn.microsoft.com/en-us/azure/azure-sql/database/elastic-pool-overview"
+
+[report.checks.guest_configuration_non_compliant]
+title = "Machines that fail their baseline"
+action = "Bring machines back to their baseline"
+why = "The settings inside these machines did not match the baseline you assigned when Azure last checked."
+fix = "Open the report for each machine to see what differs. Fix the setting, or record an exemption. Wait for the next check to confirm it."
+source = "https://learn.microsoft.com/en-us/azure/governance/machine-configuration/overview"
+
+[report.checks.keyvault_no_purge_protection]
+title = "Key vaults that can be purged"
+action = "Turn on purge protection for key vaults"
+why = "Without purge protection, someone with enough access can delete keys and secrets for good, and anything they encrypt is lost with them."
+fix = "Check how long each vault should keep deleted items. Turn on purge protection. Plan for it to stay on, because it cannot be turned off."
+source = "https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview"
+
+[report.checks.keyvault_public_access]
+title = "Key vaults open to all networks"
+action = "Close key vaults to public networks"
+why = "A caller still needs permission to read a secret, but can try from anywhere. A network limit stops a stolen credential from working elsewhere."
+fix = "List the applications that read each vault. Give them a private endpoint or an allowed network. Set public network access to Disabled."
+source = "https://learn.microsoft.com/en-us/azure/key-vault/general/network-security"
+
+[report.checks.local_auth_enabled]
+title = "Services that accept keys"
+action = "Stop using keys to sign in to services"
+why = "A key gives full access to whoever holds it, does not say who used it, and works until someone changes it."
+fix = "Find the applications that use a key. Move them to a managed identity. Turn off local authentication."
+source = "https://learn.microsoft.com/en-us/azure/ai-services/disable-local-auth"
+
+[report.checks.missing_required_tags]
+title = "Resources without required tags"
+action = "Add the missing tags"
+why = "Without these tags it is hard to tell who owns a resource or which budget pays for it."
+fix = "Find the owner of each resource. Add the missing tags. Use Azure Policy to add them to new resources."
+source = "https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources"
+
+[report.checks.nsg_management_ports_open]
+title = "Management ports open to the internet"
+action = "Close remote access ports to the internet"
+why = "Attackers scan the internet for open RDP and SSH ports all day and try stolen passwords on them."
+fix = "Check which machines each rule covers. Use Azure Bastion or just-in-time access instead. Delete the rule, or limit it to your own addresses."
+source = "https://learn.microsoft.com/en-us/azure/defender-for-cloud/just-in-time-access-overview"
+
+[report.checks.nsg_open_to_internet]
+title = "Rules that allow the whole internet"
+action = "Narrow rules that allow the whole internet"
+why = "These rules let any address on the internet through. What it can reach depends on the port and on what is listening."
+fix = "Check which resources each rule covers. Limit it to the addresses and ports that are needed. Delete the rule if nobody needs it."
+source = "https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview"
+
+[report.checks.orphaned_nat_gateways]
+title = "NAT gateways with no subnet"
+action = "Remove detached NAT gateways"
+why = "A NAT gateway costs money for every hour it exists, whether or not a subnet uses it."
+fix = "Check that no network design is waiting for it. Attach it to a subnet, or delete it and its public address."
+source = "https://learn.microsoft.com/en-us/azure/nat-gateway/nat-overview"
+
+[report.checks.orphaned_resources]
+title = "Resources attached to nothing"
+action = "Clear out resources attached to nothing"
+why = "These are often left behind when something else is deleted. Some still cost money."
+fix = "Ask the owner whether each one is still needed. Take a snapshot of any disk that might be. Delete the rest."
+source = "https://learn.microsoft.com/en-us/azure/advisor/advisor-cost-recommendations"
+
+[report.checks.orphaned_snapshots]
+title = "Snapshots of deleted disks"
+action = "Review snapshots of deleted disks"
+why = "A snapshot costs money until it is deleted, and few people remember what an old one was for."
+fix = "Check whether a snapshot is kept on purpose. Delete the ones that nobody needs."
+source = "https://learn.microsoft.com/en-us/azure/virtual-machines/snapshot-copy-managed-disk"
+
+[report.checks.patch_installation_failures]
+title = "Failed updates"
+action = "Find out why updates failed"
+why = "A failed update can leave a machine exposed or waiting for a restart. A later run may have fixed it."
+fix = "Read the error for each run. Check whether a later run succeeded. Restart the machine if it is waiting."
+source = "https://learn.microsoft.com/en-us/azure/update-manager/overview"
+
+[report.checks.patch_security_updates_pending]
+title = "Machines waiting for security updates"
+action = "Install the pending security updates"
+why = "Each missing update is a known weakness, and attackers know about it too."
+fix = "Check when each machine was last assessed. Install the updates in the next maintenance window. Assess it again to check."
+source = "https://learn.microsoft.com/en-us/azure/update-manager/overview"
+
+[report.checks.policy_exemptions_expiring]
+title = "Policy exemptions about to end"
+action = "Review policy exemptions before they end"
+why = "When an exemption ends, the resource counts as non-compliant again, and a policy that blocks changes may start to block them."
+fix = "Ask the owner whether the reason still holds. Fix the resource, or extend the exemption with a new date."
+source = "https://learn.microsoft.com/en-us/azure/governance/policy/concepts/exemption-structure"
+
+[report.checks.policy_non_compliant]
+title = "Azure Policy not met"
+action = "Bring resources back in line with policy"
+why = "These resources break a rule that your organisation or Microsoft assigned. Azure recorded it but may not have stopped it."
+fix = "Start with the policy that fails most often. Fix the resources, or run a remediation task if the policy offers one. Record an exemption for anything you accept."
+source = "https://learn.microsoft.com/en-us/azure/governance/policy/how-to/get-compliance-data"
+
+[report.checks.postgres_without_geo_backup]
+title = "PostgreSQL backups kept in one region"
+action = "Decide whether PostgreSQL needs backups in a second region"
+why = "The server is backed up, but every copy is in one region. If that region fails, you cannot restore until it recovers."
+fix = "Decide how much data you can afford to lose. Plan a new server if you need geo-redundant backup, because it can only be set at creation. Move the data across."
+source = "https://learn.microsoft.com/en-us/azure/postgresql/backup-restore/concepts-backup-restore"
+
+[report.checks.postgres_without_zone_ha]
+title = "PostgreSQL in a single zone"
+action = "Decide whether PostgreSQL needs a standby"
+why = "If its zone fails, the database is down until Azure brings the zone back."
+fix = "Decide how long the application can be down. Check that the region and tier support a standby. Turn on zone-redundant high availability if you need it."
+source = "https://learn.microsoft.com/en-us/azure/postgresql/high-availability/concepts-high-availability"
+
+[report.checks.private_dns_zones_unlinked]
+title = "Private DNS zones with no network"
+action = "Link or remove unused private DNS zones"
+why = "A private DNS zone that no network is linked to answers no lookups."
+fix = "Check whether a private endpoint still needs the zone. Link it to the right network, or delete it."
+source = "https://learn.microsoft.com/en-us/azure/dns/private-dns-virtual-network-links"
+
+[report.checks.public_ip_exposed_resources]
+title = "Resources with a public address"
+action = "Check what each public address exposes"
+why = "A public address makes a resource visible to the whole internet. What it exposes depends on the rules in front of it."
+fix = "Trace each address to what it serves. Put a load balancer, gateway or Bastion in front where you can. Remove the addresses that nobody needs."
+source = "https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-addresses"
+
+[report.checks.redis_insecure_transport]
+title = "Redis caches that allow plain text"
+action = "Turn off unencrypted access to Redis"
+why = "The non-SSL port sends passwords and cached data in clear text."
+fix = "Find the clients that use port 6379. Move them to port 6380 with TLS 1.2. Turn off the non-SSL port."
+source = "https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/cache-remove-tls-10-11"
+
+[report.checks.route_tables_without_subnets]
+title = "Route tables with no subnet"
+action = "Remove unused route tables"
+why = "A route table with no subnet does nothing, and makes the network harder to understand."
+fix = "Check that no network design is waiting for it. Delete it if nobody needs it."
+source = "https://learn.microsoft.com/en-us/azure/virtual-network/manage-route-table"
+
+[report.checks.sql_entra_only_auth_off]
+title = "SQL servers that accept passwords"
+action = "Move SQL Server sign-in to Entra ID"
+why = "A SQL login is a password that Entra ID does not protect, so multi-factor sign-in and conditional access do not apply to it."
+fix = "Find the applications that use a SQL login. Move them to a managed identity. Turn on Entra-only authentication."
+source = "https://learn.microsoft.com/en-us/azure/azure-sql/database/authentication-azure-ad-only-authentication"
+
+[report.checks.sql_public_network_access]
+title = "Databases open to public networks"
+action = "Close databases to public networks"
+why = "Anyone who gets hold of a credential can try it from anywhere. A firewall rule narrows this but does not remove it."
+fix = "Check that clients can use a private endpoint. Set public network access to Disabled. Collect again to check."
+source = "https://learn.microsoft.com/en-us/azure/azure-sql/database/connectivity-settings"
+
+[report.checks.sql_weak_tls]
+title = "SQL servers that allow old TLS"
+action = "Raise the minimum TLS version on SQL Server"
+why = "Versions of TLS before 1.2 have known weaknesses, and these servers still accept them."
+fix = "Check for clients that still use an old version. Set the minimum to TLS 1.2. Test each application."
+source = "https://learn.microsoft.com/en-us/azure/azure-sql/database/connectivity-settings"
+
+[report.checks.stopped_allocated_vms]
+title = "Stopped machines that still cost money"
+action = "Deallocate stopped machines"
+why = "A machine shut down from inside the operating system still holds its hardware, so Azure still charges for it."
+fix = "Ask the owner whether the machine is needed. Stop it from Azure so that it is deallocated. Note that a dynamic address may change."
+source = "https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing"
+
+[report.checks.storage_http_allowed]
+title = "Storage that allows plain HTTP"
+action = "Require HTTPS for storage"
+why = "These accounts accept requests that are not encrypted, so data and tokens could be read on the way."
+fix = "Check for clients that still use HTTP. Turn on secure transfer."
+source = "https://learn.microsoft.com/en-us/azure/storage/common/storage-require-secure-transfer"
+
+[report.checks.storage_local_redundancy]
+title = "Storage kept in one datacentre"
+action = "Decide which storage needs more copies"
+why = "Every copy of this data is in one datacentre. A fire or flood there could destroy all of them."
+fix = "Decide which data you could not replace. Move it to zone-redundant or geo-redundant storage. Leave the data you can make again."
+source = "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+
+[report.checks.storage_public_blob_access]
+title = "Anonymous blob access allowed"
+action = "Turn off anonymous access to blobs"
+why = "These accounts let someone make a container public. That does not mean one is public now."
+fix = "Look for containers that are public today. Give anonymous users another way in if they need one. Turn off anonymous access on the account."
+source = "https://learn.microsoft.com/en-us/azure/storage/blobs/anonymous-read-access-prevent"
+
+[report.checks.storage_public_network_access]
+title = "Storage open to all networks"
+action = "Close storage to public networks"
+why = "A caller still needs a key or an identity, but can try from anywhere. A leaked key would work from any network."
+fix = "List the clients that use each account. Give them a private endpoint or an allowed network. Set the default network action to Deny."
+source = "https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security"
+
+[report.checks.storage_shared_key_access]
+title = "Storage that accepts account keys"
+action = "Stop using storage account keys"
+why = "An account key gives full access to the data, cannot be limited, and does not say who used it."
+fix = "Find the applications that use a key or a key-based SAS token. Move them to a managed identity. Turn off shared key access."
+source = "https://learn.microsoft.com/en-us/azure/storage/common/shared-key-authorization-prevent"
+
+[report.checks.storage_weak_tls]
+title = "Storage that allows old TLS"
+action = "Raise the minimum TLS version on storage"
+why = "Versions of TLS before 1.2 have known weaknesses, and these accounts still accept them."
+fix = "Check for clients that still use an old version. Set the minimum to TLS 1.2."
+source = "https://learn.microsoft.com/en-us/azure/storage/common/transport-layer-security-configure-minimum-version"
+
+[report.checks.unassociated_ddos_plans]
+title = "DDoS plans that protect nothing"
+action = "Use or remove the DDoS protection plan"
+why = "A DDoS protection plan has a high fixed monthly price, and this one protects no network."
+fix = "Check whether another subscription shares the plan. Link the networks that need it, or delete it."
+source = "https://learn.microsoft.com/en-us/azure/ddos-protection/ddos-protection-overview"
+
+[report.checks.unassociated_nsgs]
+title = "Security groups attached to nothing"
+action = "Attach or remove unused security groups"
+why = "A security group with no subnet or network interface enforces nothing. Someone may believe that it does."
+fix = "Check whether a deployment is waiting for it. Attach it where it was meant to go, or delete it."
+source = "https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview"
+
+[report.checks.unprovisioned_expressroute_circuits]
+title = "ExpressRoute circuits not in service"
+action = "Finish or cancel idle ExpressRoute circuits"
+why = "Azure charges for a circuit from the day it is created, even before the provider connects it."
+fix = "Ask the provider for the state of the order. Finish the setup, or delete the circuit."
+source = "https://learn.microsoft.com/en-us/azure/expressroute/expressroute-workflows"
+
+[report.checks.unused_user_assigned_identities]
+title = "Identities that nothing uses"
+action = "Remove identities that nothing uses"
+why = "An unused identity may still hold roles, so it is access that nobody watches."
+fix = "Check its role assignments and federated credentials. Check that nothing outside this report uses it. Delete it and its roles."
+source = "https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview"
+
+[report.checks.vms_without_azure_backup]
+title = "Machines with no backup seen"
+action = "Check that every machine is backed up"
+why = "azdocs saw no Azure Backup for these machines. Another product may back them up, or the vault may be out of view."
+fix = "Check whether another product covers the machine. Add it to a backup policy if not. Test a restore."
+source = "https://learn.microsoft.com/en-us/azure/backup/backup-azure-vms-introduction"
+
+[report.checks.vms_without_managed_disks]
+title = "Machines on unmanaged disks"
+action = "Move machines to managed disks"
+why = "Microsoft retired unmanaged disks in March 2026. Azure stops machines that still use them."
+fix = "Check that each machine is backed up. Move its disks to managed disks. Delete the old disk files once it works."
+source = "https://learn.microsoft.com/en-us/azure/virtual-machines/unmanaged-disks-deprecation"
+
+[report.checks.vnet_gateways_without_connections]
+title = "Network gateways with no connection"
+action = "Use or remove idle network gateways"
+why = "A gateway costs money for every hour it exists, and this one has no connection."
+fix = "Check whether people use it for point-to-site VPN. Delete it if nobody does."
+source = "https://learn.microsoft.com/en-us/azure/vpn-gateway/vpn-gateway-about-vpngateways"
+
+[report.checks.web_app_https_only_disabled]
+title = "Web apps that allow plain HTTP"
+action = "Require HTTPS for web apps"
+why = "These apps answer requests that are not encrypted, so sign-in details could be read on the way."
+fix = "Check that each address has a certificate. Turn on HTTPS Only."
 source = "https://learn.microsoft.com/en-us/azure/app-service/configure-ssl-bindings"
 
-[report.assessment.checks.storage_http_allowed]
-title = "Storage transport enforcement"
-observation = "The audit recorded storage accounts that do not require secure transfer."
-significance = "Without secure-transfer enforcement, compatible clients may use unencrypted transport. The setting does not tell us whether clients actually do so."
-verification = "Review clients, HTTPS use and the secure-transfer setting before enforcing encrypted transport."
-policy = "Require encrypted transport for data in transit and record any compatibility exception with an owner and review date."
-action = "Review storage secure-transfer enforcement"
-source = "Source: the original stored finding and its collection-time query evidence."
+[report.checks.web_app_weak_tls_or_ftps]
+title = "Web apps with weak TLS or FTP"
+action = "Raise TLS and close FTP on web apps"
+why = "Old versions of TLS have known weaknesses, and plain FTP sends passwords in clear text."
+fix = "Check for clients and pipelines that rely on them. Set the minimum to TLS 1.2. Set FTP to FTPS only, or turn it off."
+source = "https://learn.microsoft.com/en-us/azure/app-service/deploy-ftp"
 
-[report.assessment.checks.storage_weak_tls]
-title = "Storage TLS configuration"
-observation = "The audit recorded storage accounts with a minimum TLS setting below the rule's expected level."
-significance = "A lower minimum TLS setting can allow older client protocols. It describes the permitted protocol floor, not the protocol negotiated by current clients."
-verification = "Check the effective TLS requirement and client compatibility, then apply the organisation's supported minimum."
-policy = "Set the supported protocol floor and plan client upgrades before changing an account used by older integrations."
-action = "Review storage TLS requirements"
-source = "Source: the original stored finding and its collection-time query evidence."
+[report.checks.unknown]
+title = "A check of your own"
+action = "Review this check"
+why = "This check came from your own query pack, so azdocs has no advice for it."
+fix = "Read the query to see what it looks for. Decide what each result needs."
+# A check of your own has no page to link to.
+source = "none"
 
-[report.assessment.checks.web_app_weak_tls_or_ftps]
-title = "Web application TLS and deployment transport"
-observation = "The audit recorded web applications with TLS or FTPS settings flagged by the rule."
-significance = "Application traffic and deployment traffic have separate transport controls. A finding in either setting needs verification against the clients and deployment tools that use that endpoint."
-verification = "Review minimum TLS, SCM deployment access and FTPS policy with application and deployment owners."
-policy = "Define requirements for both application and deployment endpoints, including how exceptions and legacy clients will be retired."
-action = "Review application and deployment transport"
-source = "Source: the original stored finding and its collection-time query evidence."
+[report.document]
+infrastructure = "Infrastructure report"
+infrastructure_subtitle = "What is deployed, where it runs and how it connects."
+prepared_for = "Prepared for"
+collected = "Collected"
+scope = "Scope"
+scope_subscriptions = { one = "{count} subscription", other = "{count} subscriptions" }
+# chrono date patterns: https://docs.rs/chrono/latest/chrono/format/strftime
+date = "%-d %B %Y"
+dated = "Snapshot %-d %B %Y, %H:%M UTC"
+infrastructure_everything = "Every resource, with its settings and connections."
+findings = "Findings report"
+findings_subtitle = "What needs attention, in the order to fix it."
+findings_everything = "Every finding, and the evidence behind it."
+full = "Full report"
+full_subtitle = "Infrastructure and findings, with every resource listed."
+full_everything = "Infrastructure and findings, with all the evidence."
+full_contents = "Both reports in one document, with every resource and finding listed at the back."
+summary = "Summary"
+one_page = "The estate on one page"
+about_one_page = "Size, shape and what to fix first"
+one_page_lead = "**{resources}** in {subscriptions}, with **{findings}**. {high} of them are high severity."
+one_page_clear = "**{resources}** in {subscriptions}, with **no findings**."
+appendix = "Appendix"
+appendix_subtitle = "Everything behind the two reports, for looking things up."
+register = "Resource register"
+register_lead = "Every resource, by subscription, group and name."
+register_table_resource = "Resource"
+register_table_type = "Type"
+register_table_region = "Region"
+register_table_findings = "Findings"
+found = "Findings register"
+found_lead = "Every finding, by check, with what each one is on."
+found_table = "Finding"
+showing = "Showing {shown} of {total}. The Excel workbook lists them all."
+showing_everything = "Showing {shown} of {total}. The pages at the back list them all."
+contents = "Contents"
+nothing = "No resources were recorded in this snapshot."
 
-[report.assessment.checks.aks_public_api_server]
-title = "Kubernetes API endpoint configuration"
-observation = "The audit recorded AKS clusters with a public API endpoint."
-significance = "The Kubernetes API is a management endpoint. A public address increases the need to verify permitted network sources and authentication; it does not imply anonymous administrative access."
-verification = "Check authorised IP ranges, identity controls and administrative access paths before changing the endpoint."
-policy = "Agree how administrators and deployment systems should reach the API, including authorised source networks and emergency access."
-action = "Review Kubernetes administrative access"
-source = "Source: the original stored finding and its collection-time query evidence."
+[report.slides]
+layout_cover = "Cover"
+layout_headline = "Headline figure"
+layout_charts = "Charts"
+subscriptions_title = "{subscription} holds {share}% of all resources"
+in_groups = { one = "resources in {count} group", other = "resources in {count} groups" }
+closing = { one = "Based on {count} query", other = "Based on {count} queries" }
+closing_whole = "azdocs read Azure on {date}, and every query answered."
+closing_failed = { one = "azdocs read Azure on {date}. One query failed, so something here may be missing.", other = "azdocs read Azure on {date}. {count} queries failed, so something here may be missing." }
+rows_read = "Rows read"
+pictures = "azdocs has a picture of {total} of them. These are the first {shown}."
+public_network = "Public network: {state}"
+whole = "Estate summary"
+whole_subtitle = "What you run in Azure, and what to fix first."
+summary_title = "{high} of {findings} are high severity"
+updates_title = "Missing updates are {share}% of the high findings"
+found_something = { one = "check found something", other = "checks found something" }
+found_nothing = { one = "check found nothing", other = "checks found nothing" }
+affected_title = { one = "{count} resource, identity or subscription has something to fix", other = "{count} resources, identities and subscriptions have something to fix" }
+policy_and_plans = "Policy and Defender plans"
+policy_and_plans_title = "{share}% of policy checks passed, and {percent}% of Defender plans are on"
+policy_title = "{share}% of policy checks passed"
+plans_title = "{share}% of Defender plans are on"
+plans = "Where each Defender plan is on"
+plan_on = "On"
+plan_off = "Off"
+to_win_note = "Dark is won already. Pale is still to win."
+score_title = "“{control}” would raise the score most, by {points} points"
+day = "%-d %b %Y"
+best_offer = "{name} would save the most"
+a_year = "{name} a year in possible savings"
+detail = "The detail is in"
+detail_in = "The full report and Excel workbook"
 
-[report.assessment.checks.aks_rbac_disabled]
-title = "Kubernetes role-based access control"
-observation = "The audit recorded AKS clusters whose RBAC setting was flagged as disabled."
-significance = "Kubernetes role-based access control governs permissions inside the cluster. Its configuration needs a separate review from Azure permissions over the AKS resource."
-verification = "Verify Kubernetes RBAC, Microsoft Entra integration and administrative identities against cluster policy."
-policy = "Define least-privilege roles for cluster users and service accounts, with a controlled process for privileged administration."
-action = "Verify Kubernetes access controls"
-source = "Source: the original stored finding and its collection-time query evidence."
+[report.infrastructure]
+section = "Infrastructure"
+glance = "At a glance"
+glance_group = "**{group}** is the largest group, with {count} resources."
+glance_region = "{share}% of the estate runs in {region}."
+resources = { one = "resource", other = "resources" }
+groups = { one = "resource group", other = "resource groups" }
+connections = { one = "connection", other = "connections" }
+networks_count = { one = "virtual network", other = "virtual networks" }
+composition = "What it is made of"
+by_subscription = "By subscription"
+largest_groups = "Largest resource groups"
+map = "Where it runs"
+map_note = { one = "{count} resource has no region on the map.", other = "{count} resources have no region on the map: global services, or none recorded." }
+no_group = "No resource group"
+unknown = "Not recorded"
 
-[report.assessment.checks.nsg_open_to_internet]
-title = "Internet-sourced network security rules"
-observation = "The audit recorded network security rules matching the audit's internet-access criteria."
-significance = "A matching rule may permit internet-sourced traffic, but priority, association, destination and other controls determine the effective path. The stored rule alone does not establish end-to-end reachability."
-verification = "Review rule priority, direction, ports, source ranges and effective rules on associated NICs and subnets."
-policy = "Document permitted public entry points and restrict administrative access to approved paths; verify dependencies before changing rules."
-action = "Verify internet-sourced NSG rules"
-source = "Source: the original stored finding and its collection-time query evidence."
+networks = "Networks"
+networks_overlap = { one = "One pair of networks uses overlapping address ranges. The two cannot be peered until one side is readdressed.", other = "{count} pairs of networks use overlapping address ranges. Those pairs cannot be peered until one side is readdressed." }
+networks_clear = "No two networks use the same addresses, so any of them could be peered."
+networks_single = "One virtual network was recorded."
+address_space = "Address space in use"
+address_space_note = "Blue is the share of each range given to a subnet. The rest is free."
+column_network = "Network"
+column_allocated = "In subnets"
+column_overlaps = "Overlaps"
+no_overlaps = "None"
+subnets = { one = "{count} subnet", other = "{count} subnets" }
+peerings = { one = "{count} peering", other = "{count} peerings" }
+more_ranges = "{range} and {count} more"
+overlap_pairs = "Which ranges overlap"
+endpoints = "Private endpoints by target"
+endpoints_note = "A private endpoint does not by itself turn off public access."
 
-[report.assessment.checks.vms_without_managed_disks]
-title = "Virtual-machine disk management"
-observation = "The audit recorded virtual machines whose disks were flagged as unmanaged."
-significance = "Disk management affects the storage lifecycle and the options available for operating the virtual machine. The finding does not establish backup status or whether a migration will preserve all dependencies."
-verification = "Confirm the disk configuration, migration compatibility and backup dependencies before planning migration."
-policy = "Agree the supported disk model and a migration, validation and rollback approach with the workload owner."
-action = "Review virtual-machine disk management"
-source = "Source: the original stored finding and its collection-time query evidence."
+connected = "How it connects"
+connected_lead = "{cross} of {total} recorded connections run from one resource group to another. They come from each resource's settings, not from measured traffic."
+links = "Connections by kind"
+shared = "Used by several groups"
+shared_note = "Talk to every group that uses one of these before you change it."
+shared_detail = "{groups} groups"
+network_diagram = "Peered networks"
+network_diagram_lead = "Peered networks, their subnets and what sits in each."
 
-[report.assessment.checks.orphaned_resources]
-title = "Resources without an expected attachment"
-observation = "The audit recorded resources that the audit considered unattached or orphaned."
-significance = "An absent attachment may indicate abandoned infrastructure, a staged deployment or deliberate standby capacity. Configuration alone cannot establish that deletion is safe or quantify savings."
-verification = "Check deployment ownership and recent usage before removing anything; establish actual billing impact separately."
-policy = "Require an owner, dependency review and retention decision before removal; verify costs using billing evidence."
-action = "Review ownership of unattached resources"
-source = "Source: the original stored finding and its collection-time query evidence."
+compute = "Compute, storage and ownership"
+backup_missing = { one = "{count} of {total} virtual machines has no backup that azdocs could see.", other = "{count} of {total} virtual machines have no backup that azdocs could see." }
+backup_all = "Every virtual machine has a backup that azdocs could see."
+backup_unknown = "The backup check did not finish, so backups are not known."
+no_machines = "No virtual machines were recorded."
+machines = "Virtual machines"
+column_machine = "Virtual machine"
+column_size = "Size"
+column_system = "System"
+column_state = "State"
+column_backup = "Backup"
+column_findings = "Findings"
+backup_seen = "Protected"
+backup_none = "None seen"
+backup_not_checked = "Not checked"
+storage = "Storage copies"
+tags = "Resources with a tag"
+tags_detail = "{tagged} of {total}"
 
-[report.assessment.checks.missing_required_tags]
-title = "Missing required resource tags"
-observation = "The audit recorded resources missing at least one tag required by the collection-time audit."
-significance = "Missing classification keys make ownership and cost allocation harder to establish. A present key may still hold an empty or unsuitable value, so key presence alone does not establish useful classification."
-verification = "Use the stored missing-key evidence to identify owners and correct omissions; do not substitute today's tag policy."
-policy = "Use the collection-time missing keys as evidence and confirm the current required keys, accepted values and exception process with their owners."
-action = "Resolve historical required-tag omissions"
-source = "Source: the original stored finding and its collection-time query evidence."
+services = "Applications and data"
+services_open = { one = "{count} database server accepts connections from public networks.", other = "{count} database servers accept connections from public networks." }
+services_closed = "No database server accepts connections from public networks."
+applications = "Applications"
+databases = "Databases"
+column_application = "Application"
+column_database = "Server or account"
+column_kind = "Kind"
+column_plan = "Version or plan"
+databases_held = { one = "{count} database", other = "{count} databases" }
+column_group = "Resource group"
+column_public = "Public network"
+public_allowed = "Allowed"
+public_blocked = "Blocked"
 
-[report.assessment.checks.unknown]
-title = "Recorded configuration check"
-observation = "The original audit recorded the observations shown below."
-significance = "This check is not in the built-in guidance catalogue. Its stored title and evidence require review in the context of the query used at collection time."
-verification = "Review the original evidence and obtain the query definition used for this snapshot before deciding whether a change is required."
-policy = "No control assurance or remediation requirement is inferred from a custom check name."
-action = "Review the original check evidence"
-source = "Source: the original stored finding and its collection-time query evidence."
+subscription_section = "Infrastructure · Subscriptions"
+subscription_lead = "{share}% of all resources. The largest group is **{group}**."
+tagged = "with a tag"
+findings = { one = "finding", other = "findings" }
+regions = "Regions"
+group_table = "Every resource group"
+column_name = "Resource group"
+column_mostly = "Mostly"
+column_resources = "Resources"
+column_connections = "Links out"
+group_table_note = "Links out counts connections that cross to another resource group."
+study = "{resources} resources of {types} types, mostly {family}."
+study_links = { one = "{count} connection leads to another group.", other = "{count} connections lead to other groups." }
+
+websites = "Websites"
+websites_lead = { one = "{count} public web address was found on these resources.", other = "{count} public web addresses were found on these resources." }
+website_table = "Web addresses"
+column_address = "Address"
+column_owner = "Resource"
+column_picture = "Picture"
+
+changes = "Since the last snapshot"
+changes_lead = "Compared with the snapshot of {date}."
+changes_none = "Nothing has changed since the snapshot of {date}."
+changes_added = "added"
+changes_removed = "removed"
+changes_changed = "changed"
+added = "Resources added"
+removed = "Resources removed"
+changed = "Resources changed"
+column_resource = "Resource"
+column_type = "Type"
+column_settings = "Settings changed"
+
+about_glance = "Size, service families, subscriptions and regions"
+about_networks = "Address space, overlaps and private endpoints"
+about_connected = "Connections by kind, and what several groups share"
+about_compute = "Machines, backup, storage copies and tags"
+about_services = "Database servers and applications"
+about_websites = "Public web addresses"
+about_changes = "Resources added, removed and changed"
+about_subscription = { one = "Profile, and its resource group", other = "Profile, and its {count} resource groups" }
+
+detail_section = "Infrastructure · In detail"
+detail_networks = "Every network"
+detail_networks_lead = "Subnets, peerings, security rules and addresses, as each resource records them."
+detail_networks_about = { one = "{count} subnet, with peerings, rules and addresses", other = "{count} subnets, with peerings, rules and addresses" }
+subnet_table = "Subnets"
+column_subnet = "Subnet"
+column_range = "Range"
+column_in_use = "In use"
+column_security = "Security group"
+subnet_table_note = "In use counts the network interfaces and endpoints a subnet records."
+peering_table = "Peerings"
+column_peer = "Peered with"
+column_forwarded = "Forwarded traffic"
+column_gateway = "Uses its gateway"
+overlap_table = "Overlapping ranges"
+column_overlaps_with = "Overlaps with"
+rule_table = "Security rules"
+column_rule = "Rule"
+column_access = "Access"
+inbound = "Inbound"
+outbound = "Outbound"
+allow = "Allow"
+deny = "Deny"
+column_name_only = "Name"
+column_from = "From"
+column_to = "To"
+column_ports = "Ports"
+rule_table_note = "Rules added to each security group, by priority. Azure's own default rules are left out."
+any = "Any"
+address_table = "Public addresses"
+column_ip = "IP address"
+column_attached = "Attached to"
+not_attached = "Nothing"
+endpoint_table = "Private endpoints"
+column_endpoint = "Private endpoint"
+column_reaches = "Reaches"
+column_approval = "Approval"
+
+detail_connections = "Every connection"
+detail_connections_lead = "Read each line from left to right. Second lines name the resource group."
+detail_connections_about = { one = "{count} connection", other = "{count} connections" }
+connection_table = "Connections"
+column_relation = "Connection"
+elsewhere = "Not in this snapshot"
+
+resources_section = "Infrastructure · Every resource"
+resources_lead = "Every resource by resource group, with the settings Azure reported. Passwords, keys, scripts and internal identifiers are left out, lists of objects are counted, and a provisioning state appears only when it is not Succeeded."
+resources_about = { one = "{count} resource", other = "{count} resources" }
+group_lead = { one = "{count} resource.", other = "{count} resources." }
+
+[report.infrastructure.storage_copies]
+LRS = "One datacentre"
+ZRS = "Several zones"
+GRS = "Two regions"
+RAGRS = "Two regions, readable"
+GZRS = "Zones, and a second region"
+RAGZRS = "Zones, and a second region, readable"
+
+# The Findings report. `**` around words sets them in bold.
+[report.risk]
+section = "Findings"
+detail_section = "In full"
+
+# Fix these first
+first = "Fix these first"
+about_first = "What to do first, and where the findings are"
+first_lead = { one = "**{count} finding** from {checks}. Start with these.", other = "**{count} findings** from {checks}. Start with these." }
+checks = { one = "{count} check", other = "{count} checks" }
+findings = { one = "{count} finding", other = "{count} findings" }
+resources = { one = "{count} resource", other = "{count} resources" }
+none = "No findings"
+none_lead = "The checks that ran found nothing. That is not proof that nothing is wrong."
+failed = { one = "{count} query failed, so there may be more.", other = "{count} queries failed, so there may be more." }
+update_action = "Install the missing system updates"
+rebuild_action = "Rebuild the container images on {resource}"
+update_detail = "{updates} of the {high} high findings are missing updates."
+update_detail_busiest = "{updates} of the {high} high findings are missing updates, and {count} of those are on {resource}."
+action_kinds = "{resources}: {kinds}."
+action_kind = "{count} {kind}"
+action_plain = "{resources}, in {subscriptions}."
+by_severity = "All findings by severity"
+places = "Where they are"
+no_group = "Not in a group"
+where_updates = { one = "Leaves out {count} missing update.", other = "Leaves out the {count} missing updates, which would hide everything else." }
+by_check = "Resources affected, by check"
+by_check_note = "The first {shown} of {total}, worst first."
+
+# Security posture
+posture = "Security posture"
+about_posture = "Secure score, benchmark, policy and Defender plans"
+posture_lead = "**{control}** would win the most: {points} points."
+posture_done = "Every point on offer has been won."
+posture_missing = "This snapshot has no {what}."
+secure_score = "Secure score"
+points = "{current} of {max} points"
+policy_met = "Policy checks passed"
+plans_on = "Defender plans on"
+of = "{part} of {total}"
+to_win = "Points still to win, by control"
+to_win_note = "The solid part is the score today. The pale part is what is left. It covers {subscriptions}."
+unhealthy = { one = "{count} resource to fix", other = "{count} resources to fix" }
+benchmark_data = "benchmark results"
+policy = "Azure Policy"
+passed = "Passed"
+not_passed = "Failed"
+not_assessed = "Not assessed"
+met = "Met"
+not_met = "Not met"
+exempt = "Exempt or unknown"
+
+# Identity and cost
+access = "Identity and cost"
+about_access = "Who holds roles, and what Advisor would save"
+access_lead = { one = "**{count} assignment** gives broad control over the estate.", other = "**{count} assignments** give broad control over the estate." }
+savings_lead = "Reservations could save up to **{amount} a year**."
+holders = "Roles held, by type of holder"
+roles = "Roles used most"
+savings = "The best offer for each reservation"
+savings_note = { one = "Advisor's estimate, from past use.", other = "Advisor's estimates, from past use. It made {count} offers for these. The others are for a shorter term or a different period." }
+saving_name = "{kind} · {sku}"
+saving_detail = "{subscription}, for {years}"
+years = { one = "{count} year", other = "{count} years" }
+advice = "Other ways to spend less"
+column_advice = "What Advisor suggests"
+column_impact = "Impact"
+
+# Coming changes
+coming = "Coming changes"
+about_coming = "What Microsoft is changing, by date"
+coming_lead = { one = "Microsoft has **{count} notice** open for this estate.", other = "Microsoft has **{count} notices** open for this estate." }
+coming_soon = { one = "{count} has a date in the next 90 days.", other = "{count} have a date in the next 90 days." }
+by_month = "Notices by month"
+month = "%b"
+later = "Later"
+upcoming = "Still to come"
+passed_dates = "The date has passed"
+passed_note = "These notices are still open. Check that nothing you run depends on what has gone."
+undated = "No date"
+column_date = "Date"
+column_change = "What is changing"
+column_type = "Type"
+retirement = "Retirement"
+maintenance = "Maintenance"
+security = "Security"
+outage = "Outage"
+advisory = "Advisory"
+
+# Every check
+every_check = "Every check"
+about_every_check = "All checks that found something, worst first"
+every_check_lead = "azdocs ran {ran}, and {found} of them found something."
+every_check_plain = "{found} found something."
+column_check = "Check"
+column_severity = "Severity"
+column_count = "Findings"
+column_affected = "Affected"
+
+# One check
+severity_title = "{severity} severity"
+severity_lead = "{findings} from {checks}."
+check_lead = "**{severity}.** {findings}, affecting {affected}."
+check_lead_estate = "**{severity}.** {findings}."
+affected = { one = "{count} resource", other = "{count} resources" }
+why = "Why it matters"
+fix = "How to fix it"
+guidance = "Read Microsoft's guidance"
+own_check = "{name} (your own check)"
+affected_table = "What is affected"
+column_resource = "Resource"
+column_subscription = "Subscription"
+column_found = "What was found"
+asks_most = "What it asks for most"
+asks_where = "Where it asks most"
+asks_updates = { one = "Leaves out {count} missing update.", other = "Leaves out {count} missing updates." }
+asks_table = "Everything it asks for"
+asks_first = "The first {shown} of {total}. The table has them all."
+asks_together = "Update {updates}"
+column_ask = "Recommendation"
+column_on = "On"
+plan_table = "Defender plans that are off"
+column_plan = "Plan"
+column_off_in = "Off in"
+column_on_in = "On in"
+role_table = "Who holds them"
+column_holder = "Holder"
+column_role = "Role"
+column_scope = "Over"
+column_since = "Since"
+times = "{name} ×{count}"
+
+# Names for things that are not resources
+subscription = "Subscription"
+management_group = "Management group"
+tenant = "Whole tenant"
+identity = "Identity {id}"
+container_place = "{namespace} on {cluster}"
+defender_plan = "Defender plan"
+
+# Changes since the last snapshot
+changes = "What changed"
+about_changes = "Findings since the snapshot before"
+changes_lead = "Since the snapshot of {date}."
+changes_none = "No finding has appeared or gone since the snapshot of {date}."
+changes_new = "new findings"
+changes_gone = "findings gone"
+changes_table = "By check"
+column_new = "New"
+column_gone = "Gone"
+new_table = "New findings"
+gone_table = "Findings gone"
+
+# In full
+by_resource = "Findings by resource"
+about_by_resource = "Everything found on each resource, by group"
+by_resource_lead = "Everything found on each resource. A finding about a whole subscription or tenant is under its own name."
+missing_updates = "Missing updates"
+score_page = "Secure score and Defender"
+about_score_page = "Every control, plan and recommendation"
+score_page_lead = "What Microsoft Defender for Cloud recorded, with nothing left out of the lists."
+control_table = "Secure score by control"
+column_control = "Control"
+column_score = "Score"
+column_max = "Of"
+column_unhealthy = "To fix"
+plan_table_full = "Defender plans"
+defender_table = "Defender recommendations"
+defender_table_note = "Counts are resources. A recommendation with nothing to fix is listed too."
+column_healthy = "Fine"
+column_not_applicable = "Does not apply"
+benchmark_page = "Benchmarks"
+about_benchmark_page = "Every control, and where it passed"
+benchmark_page_lead = "The result of each control in each subscription. “Not assessed” is neither a pass nor a fail."
+column_passed_in = "Passed in"
+column_failed_in = "Failed in"
+column_not_in = "Not assessed in"
+policy_page = "Azure Policy, in full"
+about_policy_page = "Every policy checked, and every exemption"
+policy_page_lead = "How many resources met each policy. The check “{check}” names the ones that did not."
+policy_table = "Policies checked"
+column_policy = "Policy"
+column_met = "Met"
+column_not_met = "Not met"
+column_exempt = "Other"
+assignment_table = "Where policies are assigned"
+column_assignment = "Assignment"
+column_enforced = "Enforced"
+enforced = "Yes"
+not_enforced = "No"
+exemption_table = "Exemptions"
+column_exemption = "Exemption"
+column_category = "Reason"
+column_area = "Area"
+column_expires = "Ends"
+never = "Never"
+roles_page = "Role assignments"
+about_roles_page = { one = "{count} assignment", other = "{count} assignments, by role" }
+roles_page_lead = "Who can do what. azdocs names a holder when it is a resource in this snapshot, and gives its number when it is not."
+cost_page = "Advisor's offers"
+about_cost_page = "Every reservation offer and suggestion"
+cost_page_lead = "Offers for the same thing replace each other, so do not add them up."
+offer_table = "Reservation offers"
+column_offer = "Offer"
+column_term = "Term"
+column_period = "Past use"
+column_yearly = "Saves a year"
+days = { one = "{count} day", other = "{count} days" }
+running_page = "Backups, health and changes"
+about_running_page = "What Azure recorded about running the estate"
+running_page_lead = "What azdocs saw when it collected. No entry is not proof that nothing happened."
+backup_table = "Protected items"
+column_item = "Item"
+column_state = "State"
+column_last_backup = "Last backup"
+job_table = "Backup jobs"
+job_note = "Counted by item, because every job of a kind reads the same."
+column_operation = "Job"
+column_result = "Result"
+column_jobs = "Jobs"
+column_latest = "Latest"
+health_table = "Resource health"
+change_table = "Recent changes"
+column_when = "When"
+column_what = "Change"
+column_by = "By"
+collected = "What was collected"
+about_collected = "Every query, and what it returned"
+collected_lead = "azdocs asked Azure {queries}. A query that returned nothing may mean there is nothing, or that the account azdocs uses cannot see it."
+queries = { one = "{count} question", other = "{count} questions" }
+query_count = { one = "query", other = "queries" }
+row_count = "rows returned"
+query_failed = "failed"
+query_table = "Queries"
+query_note = "Too long to print, so left out here: {lists}. The Excel workbook has them."
+query_note_elsewhere = "The full Infrastructure report has what Azure returned about each resource."
+column_query = "Query"
+column_rows = "Rows"
+returned = "Returned rows"
+returned_nothing = "Returned nothing"
+query_error = "Failed"
+outcome_unknown = "Not recorded"
+
+# How Azure writes the holder of a role
+[report.risk.holder_kinds]
+ServicePrincipal = "Applications and services"
+User = "People"
+Group = "Groups"
+ForeignGroup = "Groups in another tenant"
+Device = "Devices"
+
+[report.risk.holder_kind]
+ServicePrincipal = "Application or service"
+User = "Person"
+Group = "Group"
+ForeignGroup = "Group in another tenant"
+Device = "Device"
+
+# How Azure writes what a reservation is for, in lower case
+[report.risk.reservations]
+virtualmachines = "Virtual machines"
+fabriccapacity = "Fabric capacity"
+cosmosdb = "Cosmos DB"
+sqldatabases = "SQL databases"
+sqldatawarehouse = "SQL data warehouse"
+appservice = "App Service"
+blockblob = "Blob storage"
+rediscache = "Azure Cache for Redis"
+postgresql = "PostgreSQL"
+mysql = "MySQL"
+manageddisk = "Managed disks"
+databricks = "Databricks"
+synapse = "Synapse"
+
+# How Azure writes the name of a Defender plan
+[report.risk.terms]
+# How a word in a query's or benchmark's own name is written.
+acr = "ACR"
+ai = "AI"
+aks = "AKS"
+api = "API"
+apis = "APIs"
+arc = "Arc"
+avd = "AVD"
+cdn = "CDN"
+cosmos = "Cosmos"
+cspm = "CSPM"
+dbs = "databases"
+ddos = "DDoS"
+defender = "Defender"
+dns = "DNS"
+entra = "Entra"
+er = "ExpressRoute"
+expressroute = "ExpressRoute"
+frontdoor = "Front Door"
+ftps = "FTPS"
+geo = "geo"
+ha = "high availability"
+http = "HTTP"
+https = "HTTPS"
+ip = "IP"
+ips = "IPs"
+keyvault = "Key Vault"
+lb = "load balancer"
+lbs = "load balancers"
+mysql = "MySQL"
+nat = "NAT"
+nsg = "NSG"
+nsgs = "NSGs"
+pmk = "platform key"
+postgres = "Postgres"
+rbac = "RBAC"
+redis = "Redis"
+sku = "SKU"
+sql = "SQL"
+tls = "TLS"
+vm = "VM"
+vms = "VMs"
+vnet = "VNet"
+vnets = "VNets"
+vpn = "VPN"
+waf = "WAF"
+
+[report.risk.plans]
+AI = "AI services"
+Api = "APIs"
+AppServices = "App Service"
+Arm = "Resource Manager"
+CloudPosture = "Cloud posture"
+ContainerRegistry = "Container registries (old plan)"
+Containers = "Containers"
+CosmosDbs = "Cosmos DB"
+Discovery = "Discovery"
+Dns = "DNS"
+FoundationalCspm = "Foundational posture"
+KeyVaults = "Key Vault"
+KubernetesService = "Kubernetes (old plan)"
+OpenSourceRelationalDatabases = "Open-source databases"
+SqlServerVirtualMachines = "SQL Server on machines"
+SqlServers = "SQL databases"
+StorageAccounts = "Storage"
+VirtualMachines = "Servers"
 
 [common.websites]
-links_title = "Website capture details"
 website = "Website"
 capture_time = "Captured"
-attempt_time = "Last attempt"
-capture_note = "Capture note"
 failure_detail = "Failure details"
 collect_again = "Collect another snapshot"
 stage_inventory = "Azure inventory"
@@ -1988,114 +2635,6 @@ note = "Control states across accessible subscriptions, grouped by standard. Ski
 title = "Defender regulatory assessments"
 note = "Passed, failed and skipped counts are resource occurrences across assessments; resources can be counted more than once. Missing counts remain unknown. These assessments do not establish certification or compliance of unassessed resources."
 
-[report.assessment.checks.stopped_allocated_vms]
-title = "Stopped virtual machines still allocated"
-observation = "The VM power state was stopped, rather than deallocated."
-significance = "Allocated compute can continue to incur charges while the operating system is stopped."
-verification = "Confirm owner intent and workloads, and review the effect on temporary disks and IP addresses before deallocating."
-policy = "Use a workload-specific shutdown policy; verify savings against billing."
-action = "Review stopped allocated VMs"
-source = "https://github.com/microsoft/finops-toolkit/tree/dev/src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Recommendations/queries"
-
-[report.assessment.checks.empty_app_service_plans]
-title = "App Service plans without apps"
-observation = "A non-Free App Service plan reported zero hosted sites."
-significance = "An empty plan may retain paid capacity or be reserved for an upcoming deployment."
-verification = "Check deployment slots, automation, ownership and intended capacity before removal."
-policy = "Retain only justified standby capacity; validate the billing impact."
-action = "Review empty paid App Service plans"
-source = "https://github.com/microsoft/finops-toolkit/tree/dev/src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Recommendations/queries"
-
-[report.assessment.checks.backendless_load_balancers]
-title = "Load balancers without backend pools"
-observation = "A Standard load balancer reported no configured backend pools."
-significance = "The configuration may be incomplete or deliberately staged. This is not a traffic measurement."
-verification = "Review inbound NAT, outbound rules, frontend IPs, dependencies and ownership."
-policy = "Remove or reconfigure only after the owner confirms the resource is unnecessary."
-action = "Review backendless load balancers"
-source = "https://github.com/microsoft/finops-toolkit/tree/dev/src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Recommendations/queries"
-
-[report.assessment.checks.backendless_app_gateways]
-title = "Application gateways without backend endpoints"
-observation = "No backend addresses or NIC IP configurations were recorded across the gateway pools."
-significance = "The gateway may retain provisioned capacity; the observation does not measure utilization."
-verification = "Review listeners, rules, pool configuration and deployment intent before changing the gateway."
-policy = "Establish ownership and dependency impact before removal; verify actual costs."
-action = "Review application gateway backend configuration"
-source = "https://github.com/microsoft/finops-toolkit/tree/dev/src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Recommendations/queries"
-
-[report.assessment.checks.orphaned_nat_gateways]
-title = "NAT gateways without subnets"
-observation = "No associated subnets were recorded for the NAT gateway."
-significance = "A detached gateway may be unused, reserved, or awaiting deployment."
-verification = "Check intended egress design, attached public IPs and deployment automation."
-policy = "Confirm owner approval and billing impact before removing capacity."
-action = "Review detached NAT gateways"
-source = "https://github.com/microsoft/finops-toolkit/tree/dev/src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Recommendations/queries"
-
-[report.assessment.checks.empty_sql_elastic_pools]
-title = "SQL elastic pools without databases"
-observation = "No database with a matching normalized elastic pool ARM ID was observed."
-significance = "Provisioned pool capacity may remain chargeable, but absent cross-scope visibility can hide members."
-verification = "Confirm database membership with sufficient access and check planned migrations or deployments."
-policy = "Review retained capacity with the database owner before resizing or deleting."
-action = "Review empty SQL elastic pools"
-source = "https://github.com/microsoft/finops-toolkit/tree/dev/src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Recommendations/queries"
-
-[report.assessment.checks.policy_non_compliant]
-title = "Azure Policy non-compliant evaluations"
-observation = "Azure Policy recorded a NonCompliant evaluation for the identified resource and assignment."
-significance = "This is the policy service verdict at evaluation time. It does not independently establish exploitability or a regulatory breach."
-verification = "Read the policy definition, initiative reference, assignment scope and evaluation timestamp; check exemptions and remediation state."
-policy = "Use the assigned policy and its owner to decide remediation priority; retain other states separately."
-action = "Review non-compliant Azure Policy evaluations"
-source = "https://learn.microsoft.com/en-us/azure/governance/policy/samples/resource-graph-samples"
-
-[report.assessment.checks.policy_exemptions_expiring]
-title = "Expired or expiring Azure Policy exemptions"
-observation = "The exemption expired or was due within 90 days when collection ran."
-significance = "Expiry can remove an approved exception; an expired record alone does not establish a resource violation."
-verification = "Confirm exemption scope, owner, justification and expiry with the policy owner."
-policy = "Renew only justified exceptions or remediate affected resources; use the recorded snapshot date."
-action = "Review exemption expiry with policy owners"
-source = "https://learn.microsoft.com/en-us/azure/governance/policy/samples/resource-graph-samples"
-
-[report.assessment.checks.vms_without_azure_backup]
-title = "VMs without observed active Azure Backup protection"
-observation = "No accessible AzureIaasVM protected item in the Protected state matched the VM ARM ID."
-significance = "This is absence of observed active Azure Backup evidence, not proof that the VM has no backup. Other products, inaccessible vaults or delayed ARG indexing can explain it."
-verification = "Verify access to all relevant vaults, protection state, recovery points, restore tests and any third-party backup solution."
-policy = "Apply workload recovery requirements and documented exceptions; do not infer protection from vault existence."
-action = "Verify VM backup coverage and recovery evidence"
-source = "https://azure.github.io/Azure-Proactive-Resiliency-Library-v2/azure-resources/Compute/virtualMachines/"
-
-[report.assessment.checks.storage_local_redundancy]
-title = "Storage using local redundancy"
-observation = "The storage SKU explicitly selected locally redundant storage."
-significance = "LRS does not provide the zone or regional resilience of other replication choices. It may be appropriate for disposable or reproducible data."
-verification = "Check service and region support, data criticality, recovery requirements and migration constraints."
-policy = "Select redundancy against the workload recovery objectives and cost; this is not a universal policy violation."
-action = "Review storage redundancy requirements"
-source = "https://azure.github.io/Azure-Proactive-Resiliency-Library-v2/azure-resources/Storage/storageAccounts/"
-
-[report.assessment.checks.postgres_without_zone_ha]
-title = "PostgreSQL without zone-redundant HA"
-observation = "The flexible server reported Disabled or SameZone high availability."
-significance = "Same-zone or disabled HA provides different failure protection from zone-redundant HA. Missing modes are not treated as disabled."
-verification = "Check regional and SKU support, standby configuration, failover requirements and application retry behavior."
-policy = "Agree HA requirements with the database owner, accounting for non-production workloads."
-action = "Review PostgreSQL availability requirements"
-source = "https://azure.github.io/Azure-Proactive-Resiliency-Library-v2/azure-resources/DBforPostgreSQL/flexibleServers/"
-
-[report.assessment.checks.postgres_without_geo_backup]
-title = "PostgreSQL geo-redundant backup disabled"
-observation = "The flexible server explicitly reported geo-redundant backup as Disabled."
-significance = "This does not mean backups are disabled. Regional disaster recovery may rely on another documented mechanism."
-verification = "Review backup retention, geo-restore support, recovery objectives and tested alternatives."
-policy = "Choose backup geography according to recovery and data-residency requirements."
-action = "Review PostgreSQL regional recovery plans"
-source = "https://azure.github.io/Azure-Proactive-Resiliency-Library-v2/azure-resources/DBforPostgreSQL/flexibleServers/"
-
 [report.posture.datasets.policy_assignments]
 title = "Policy assignment inventory"
 note = "Assignment inventory includes the requested inherited scope. Enforcement mode and excluded scopes affect interpretation; an assignment does not establish a passing evaluation."
@@ -2179,78 +2718,6 @@ note = "Counts use the collected VM and Arc inventory, deduplicated by full ARM 
 [report.posture.datasets.evidence_freshness]
 title = "Evidence age at collection"
 note = "Ages are evaluated at the snapshot timestamp using the threshold recorded with each query. Future, invalid and missing dates stay separate. Review thresholds are configurable and are not Microsoft retention guarantees."
-
-[report.assessment.checks.broad_privileged_role_assignments]
-title = "Broad privileged access"
-observation = "A built-in Owner, User Access Administrator or RBAC Administrator role was assigned at subscription or management-group scope."
-significance = "The assignment can grant broad resource or access-management authority. Legitimate administration, conditions and scope inheritance must be considered."
-verification = "Resolve the principal, review assignment conditions and owner intent, then verify privileged access and emergency-access arrangements."
-policy = "Use the organisation's access-review policy; this observation does not calculate effective permissions or PIM eligibility."
-action = "Review broad privileged assignments"
-source = "https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/privileged"
-
-[report.assessment.checks.patch_security_updates_pending]
-title = "Pending security or critical updates"
-observation = "The recorded assessment reported at least one pending security or critical update."
-significance = "The machine may require patching, but the assessment can predate remediation and classification counts can overlap."
-verification = "Check assessment time, OS vendor guidance, maintenance windows and the current machine assessment."
-policy = "Apply workload patch deadlines; missing or stale assessment data must not be treated as compliant."
-action = "Review pending security updates"
-source = "https://learn.microsoft.com/en-us/azure/update-manager/query-logs"
-
-[report.assessment.checks.patch_installation_failures]
-title = "Failed patch installations"
-observation = "An observed installation run reported Failed status or a positive failed-patch count."
-significance = "Failed updates can leave a workload exposed or awaiting a restart; another run may have succeeded later."
-verification = "Review the job timestamps, error details, subsequent runs and reboot status."
-policy = "Use approved maintenance windows and patch exception procedures."
-action = "Investigate failed patch runs"
-source = "https://learn.microsoft.com/en-us/azure/update-manager/query-logs"
-
-[report.assessment.checks.guest_configuration_non_compliant]
-title = "Non-compliant guest configuration"
-observation = "A guest assignment explicitly reported NonCompliant."
-significance = "A deployed OS baseline did not match the evaluated machine state at the recorded assessment."
-verification = "Inspect the baseline version, assignment report, evaluation time and any approved exceptions."
-policy = "Apply the assigned baseline and exception process; this check does not enable or change Machine Configuration."
-action = "Review guest configuration failures"
-source = "https://learn.microsoft.com/en-us/azure/governance/machine-configuration/how-to/view-compliance"
-
-[report.assessment.checks.backup_job_failures]
-title = "Failed backup or restore jobs"
-observation = "The provider recorded a backup or restore job with Failed status."
-significance = "Recovery evidence may be affected, but a later successful job can change the operational situation."
-verification = "Check job details, subsequent successes, latest recovery points and workload recovery requirements."
-policy = "Assess backup and restore objectives together; a configured policy alone does not prove recoverability."
-action = "Investigate failed backup or restore jobs"
-source = "https://learn.microsoft.com/en-us/azure/backup/query-backups-using-azure-resource-graph"
-
-[report.assessment.checks.unassociated_ddos_plans]
-title = "DDoS plans without associations"
-observation = "The plan returned an explicitly empty virtual-network association list."
-significance = "An unused or staged plan can retain cost; shared or planned use may justify keeping it."
-verification = "Confirm complete scope visibility, ownership, planned deployment and billing before changing the plan."
-policy = "Review intended protection coverage and commercial commitments before removal."
-action = "Review unassociated DDoS plans"
-source = "https://github.com/microsoft/finops-toolkit/tree/dev/src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Recommendations/queries"
-
-[report.assessment.checks.unprovisioned_expressroute_circuits]
-title = "ExpressRoute provider provisioning"
-observation = "The circuit reported a non-empty service-provider state other than Provisioned."
-significance = "Provisioning may be incomplete or intentionally in transition; the observation does not measure traffic or cost."
-verification = "Confirm the provider order, circuit state, deployment plan and billing arrangements."
-policy = "Treat as an operational and cost review candidate, not automatic waste."
-action = "Review ExpressRoute provisioning"
-source = "https://github.com/microsoft/finops-toolkit/tree/dev/src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Recommendations/queries"
-
-[report.assessment.checks.vnet_gateways_without_connections]
-title = "Gateways without observed connections"
-observation = "No accessible connection resources matched the gateway and no point-to-site address pool was configured."
-significance = "The gateway may be staged, disconnected or used through configuration outside the accessible scope."
-verification = "Review point-to-site use, all connection scopes, intended deployment and telemetry before making changes."
-policy = "Configuration absence is not proof of idle traffic or a safe deletion candidate."
-action = "Review gateway purpose and connections"
-source = "https://github.com/microsoft/finops-toolkit/tree/dev/src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Recommendations/queries"
 
 [common.access]
 title = "Credential permissions"
@@ -2413,7 +2880,6 @@ next_view = "Next view"
 previous_view = "Previous view"
 export_action = "Export"
 find_anything = "Find anything"
-export_requires_database = "You can preview styles here. Open a snapshot database to export files."
 all_findings = "All findings"
 estate_inventory = "Inventory"
 estate_split = "Map"
@@ -2576,7 +3042,6 @@ tenant_reference_hint = "Use a short, permanent name for the CLI, such as produc
 collect_next = "Continue to collection"
 collection_setup = "Save a tenant before collecting your first snapshot."
 access_hint = "The connection test uses the current fields. Save changes before collecting."
-sample_label = "Demo"
 setup_source = "Open a saved database or collect a snapshot to start reviewing your estate."
 tenant_menu = "Switch tenant"
 snapshot_menu = "Switch snapshot"
@@ -2586,7 +3051,6 @@ expand_subscriptions = "Open a subscription to see its groups and connections."
 query_text = "Recorded KQL"
 subscription_findings = "Subscription · {name}"
 terms = { id = "ID", ids = "IDs", ai = "AI", sql = "SQL", ip = "IP", ips = "IPs", api = "API", dns = "DNS", url = "URL", urls = "URLs", tls = "TLS", http = "HTTP", https = "HTTPS", vm = "VM", vms = "VMs", nsg = "NSG", nsgs = "NSGs", rbac = "RBAC", sku = "SKU", azure = "Azure", entra = "Entra", defender = "Defender", aks = "AKS", vnet = "VNet", vnets = "VNets", kql = "KQL", os = "OS", aad = "AAD" }
-export_extensions = { field-report = ".pdf", word-report = ".docx", data-workbook = ".xlsx", diagram-workbook = ".drawio" }
 export_iac_title = "Infrastructure as Code"
 client_secret = "Client secret"
 match_count = "List matching resources ({count})"
@@ -2634,20 +3098,41 @@ open_download = "Open the download page"
 notes = "Release notes"
 homebrew = "Homebrew installed this copy, so update it with:"
 
+[gpui.iac]
+files = "Files"
+show_files = "Show files"
+hide_files = "Hide files"
+close_file = "Close {name}"
+file_count = { one = "{count} file", other = "{count} files" }
+line_count = { one = "{count} line", other = "{count} lines" }
+line = "Line {line} of {count}"
+coverage = "What it covers"
+native = "Own resource type"
+fallback = "General fallback"
+copy_file = "Copy file"
+checks = "Before you deploy"
+todos = { one = "{count} TODO to resolve", other = "{count} TODOs to resolve" }
+next = "Next"
+nothing = "Nothing here to write as code"
+nothing_detail = "Choose another subscription or resource group."
+
 [gpui.iac_presets.iac-bicep]
 label = "Bicep"
+language = "Bicep"
 action = "Bicep templates"
 detail = "Subscription-scoped main.bicep, per-resource-group modules, and a bicepparam starter file."
 includes = "Offline starter Bicep templates; review write-only secrets and API versions before deployment."
 
 [gpui.iac_presets.iac-terraform]
 label = "Terraform"
+language = "Terraform HCL"
 action = "Terraform configuration"
 detail = "HCL files using azurerm resources with azapi_resource fallbacks and Terraform 1.5+ import blocks."
 includes = "Offline starter Terraform configuration; review variables and imports before applying."
 
 [gpui.iac_presets.iac-azcli]
 label = "Azure CLI"
+language = "Bash and Azure CLI"
 action = "Azure CLI scripts"
 detail = "POSIX-quoted Bash scripts with deploy.sh and per-resource-group provisioning scripts."
 includes = "Offline starter shell scripts; supply required environment variables before running."

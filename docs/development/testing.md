@@ -38,6 +38,7 @@ flowchart TD
 | TUI | `TestBackend` buffer snapshots + key-event sequences | `tests/tui_test.rs` |
 | Maps | Pure-function tests over a synthetic 1,000-resource estate: drawn + folded + aggregated always equals total, deterministic output, fan-out folding, scope filters counted | `src/topology/mod.rs` |
 | Desktop window | GPUI's test platform: opens the workspaces, clicks, types and checks what is shown and laid out | `desktop/gpui/src/shell/tests.rs`, `desktop/gpui/src/explorer/tests.rs` |
+| The sample estate | Contoso rendered, then read back: names, references, addresses and history | `tests/sample_estate_test.rs`, `tests/sample_kql_test.rs`, `cli/tests/sample_command.rs` |
 | The program | The real executable: config output, and the MCP server spoken to in JSON-RPC | `cli/tests/config.rs`, `cli/tests/mcp.rs` |
 | Website capture | The real executable photographing a local site; needs a graphical session | `cli/tests/capture.rs` (ignored by default) |
 | Updates | Release answers, downloads and checksums against a local server, and replacing an unsigned app. Two ignored tests ask GitHub, and install a copy of a signed app named by `AZDOCS_SIGNED_APP` | `src/update.rs` |
@@ -57,7 +58,7 @@ managed node group, a PostgreSQL flexible server, a Container Apps
 environment, monitoring plumbing (data collection rule, Application
 Insights, metric alert, backup vault) and a web app on its plan carrying a
 user-assigned identity. One row per finding query is stored, so every
-check the assessment explains has an occurrence.
+check the Findings report explains has an occurrence.
 
 `seed_estate` writes that estate as one snapshot. `seed_history` first
 writes an **older sibling** (no private endpoint or SQL server yet, a

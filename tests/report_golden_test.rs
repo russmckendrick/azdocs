@@ -188,7 +188,12 @@ fn html_report_applies_custom_branding() {
 
     let rendered = html::render(&report, &branding, &[]).unwrap();
 
-    assert!(rendered.contains("--accent:#112233"), "custom accent color");
+    let accent = &branding.tokens.palette.accent;
+    assert_ne!(accent, &BrandingContext::default().tokens.palette.accent);
+    assert!(
+        rendered.contains(&format!("--accent:{accent}")),
+        "links take the company's colour"
+    );
     assert!(
         rendered.contains("<h1>Contoso Cloud Review</h1>"),
         "custom title"
@@ -251,7 +256,9 @@ fn xlsx_workbook_writes_all_sheets() {
         "Inventory",
         "Findings",
         "Governance",
-        "networking queries",
+        "What to fix",
+        "Networking queries",
+        "Chart data",
     ] {
         assert!(
             workbook.contains(&format!("name=\"{sheet}\"")),
@@ -275,7 +282,7 @@ fn xlsx_governance_sheet_carries_the_worst_groups() {
     let strings = xlsx_part(&std::fs::read(&out).unwrap(), "xl/sharedStrings.xml");
     for expected in [
         "Distinct keys",
-        "Share of tagged %",
+        "Share of tagged",
         "below threshold",
         "Non-compliant",
         "Missed tags",

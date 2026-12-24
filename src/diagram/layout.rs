@@ -5,7 +5,8 @@
 //! layout, the SVG emitter and the report formats all agree on how much fits.
 
 use super::graph::{EstateGraph, LayoutMode, Node, NodeKind};
-use super::page::{A4_PORTRAIT, DiagramDetail, Rung, rung_for};
+use super::page::{self, A4_PORTRAIT, DiagramDetail, Rung, rung_for};
+use super::text::text_width;
 
 /// Placement for one node, `(x, y)` relative to its parent.
 #[derive(Debug, Clone, Copy)]
@@ -32,8 +33,14 @@ pub fn box_count(graph: &EstateGraph) -> usize {
 /// Density rung this graph will be drawn at. Emitters call it so their font
 /// and icon sizes match the geometry laid out here.
 pub fn rung(graph: &EstateGraph) -> Rung {
+    if graph.layout == LayoutMode::Columns {
+        return page::ROWS;
+    }
     rung_for(box_count(graph))
 }
+
+/// Room between two outermost boxes for the label on the line that joins them.
+const LABELLED_GUTTER: f64 = 104.0;
 
 /// Compute placements for every node, sized for a single A4 portrait page.
 ///
@@ -48,9 +55,21 @@ pub fn layout(graph: &EstateGraph) -> Vec<Placement> {
 /// Lay out for a given detail level: a report summary fits the portrait page,
 /// a standalone export gets the wider canvas its full content needs.
 pub fn layout_for(graph: &EstateGraph, detail: DiagramDetail) -> Vec<Placement> {
-    let rung = rung(graph);
-    if graph.layout == LayoutMode::Relational {
-        return hub_and_spoke(graph, &rung, detail.canvas_width());
+    let mut rung = rung(graph);
+    match graph.layout {
+        LayoutMode::Relational => return hub_and_spoke(graph, &rung, detail.canvas_width()),
+        LayoutMode::Columns => return columns(graph, &rung),
+        LayoutMode::Containment => {}
+    }
+    // Only a standalone picture has width to spare for it.
+    if detail == DiagramDetail::Full
+        && graph.edges.iter().any(|edge| {
+            edge.label.is_some()
+                && graph.nodes[edge.source].parent.is_none()
+                && graph.nodes[edge.target].parent.is_none()
+        })
+    {
+        rung.outer_gutter = LABELLED_GUTTER;
     }
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); graph.nodes.len()];
     let mut roots = Vec::new();
@@ -73,17 +92,110 @@ pub fn layout_for(graph: &EstateGraph, detail: DiagramDetail) -> Vec<Placement> 
     for &root in &roots {
         measure(graph, &children, root, &rung, 0, &mut placements);
     }
-    justify(
-        graph,
-        &children,
-        &roots,
-        &rung,
-        0,
-        detail.canvas_width(),
-        0.0,
-        &mut placements,
-    );
+    // What is set apart goes below the rest, across the full measure.
+    let (apart, main): (Vec<usize>, Vec<usize>) = roots
+        .into_iter()
+        .partition(|&root| graph.nodes[root].kind == NodeKind::Zone);
+    let mut top = 0.0;
+    for nodes in [main, apart] {
+        if nodes.is_empty() {
+            continue;
+        }
+        let bottom = justify(
+            graph,
+            &children,
+            &nodes,
+            &rung,
+            0,
+            detail.canvas_width(),
+            top,
+            &mut placements,
+        );
+        top = bottom + rung.gutter * 2.0;
+    }
     placements
+}
+
+/// Lay out rows and what they are joined to, for [`LayoutMode::Columns`].
+///
+/// Every row takes one height, whatever it holds. A box on the right stands
+/// level with the first row that uses it, or midway when the rows beside that
+/// one use it too, so a line only bends when its box is already taken.
+fn columns(graph: &EstateGraph, rung: &Rung) -> Vec<Placement> {
+    /// Room for the lines to cross from one side to the other.
+    const LANE: f64 = 260.0;
+    let column = rung.leaf_width + 2.0 * rung.padding;
+    let inset = |root: usize| title_band_for(&graph.nodes[root], column, rung) + rung.padding;
+    let children = |root: usize| {
+        (0..graph.nodes.len()).filter(move |&index| graph.nodes[index].parent == Some(root))
+    };
+    let mut placements = vec![
+        Placement {
+            x: rung.padding,
+            y: 0.0,
+            width: rung.leaf_width,
+            height: rung.leaf_height,
+        };
+        graph.nodes.len()
+    ];
+    let roots: Vec<usize> = (0..graph.nodes.len())
+        .filter(|&index| graph.nodes[index].parent.is_none())
+        .collect();
+    let Some((&right, left)) = roots.split_last() else {
+        return placements;
+    };
+
+    let step = rung.leaf_height + rung.gutter;
+    let mut top = 0.0;
+    let mut rows: Vec<(usize, f64)> = Vec::new();
+    for &root in left {
+        let mut y = inset(root);
+        for child in children(root) {
+            placements[child].y = y;
+            rows.push((child, top + y));
+            y += step;
+        }
+        placements[root] = Placement {
+            x: 0.0,
+            y: top,
+            width: column,
+            height: y - rung.gutter + rung.padding,
+        };
+        top += placements[root].height + rung.outer_gutter;
+    }
+
+    let level = |target: usize| {
+        let mut run = rows
+            .iter()
+            .skip_while(|(row, _)| !joined(graph, *row, target))
+            .take_while(|(row, _)| joined(graph, *row, target))
+            .map(|&(_, y)| y);
+        let first = run.next()?;
+        Some((first + run.last().unwrap_or(first)) / 2.0)
+    };
+    let mut wanted: Vec<(usize, f64)> = children(right)
+        .map(|child| (child, level(child).unwrap_or(f64::INFINITY)))
+        .collect();
+    wanted.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+    let mut free = inset(right);
+    for (child, y) in wanted {
+        placements[child].y = if y.is_finite() { y.max(free) } else { free };
+        free = placements[child].y + step;
+    }
+    placements[right] = Placement {
+        x: column + LANE,
+        y: 0.0,
+        width: column,
+        height: (free - rung.gutter + rung.padding).max(top - rung.outer_gutter),
+    };
+    placements
+}
+
+fn joined(graph: &EstateGraph, a: usize, b: usize) -> bool {
+    graph
+        .edges
+        .iter()
+        .any(|edge| (edge.source, edge.target) == (a, b) || (edge.source, edge.target) == (b, a))
 }
 
 /// Lay a peering graph out around its best-connected VNet.
@@ -301,34 +413,38 @@ fn shelf(
         band + 2.0 * pad + rows as f64 * height + (rows.saturating_sub(1)) as f64 * rung.gutter;
 }
 
+/// Whether a container's name and the range or count beside it share a line.
+///
+/// Every consumer asks this, not its own arithmetic: the layout reserves the
+/// second line, and the emitters write on it.
+pub(crate) fn header_fits(node: &Node, width: f64, rung: &Rung) -> bool {
+    let font = rung.container_label_px;
+    let Some(sublabel) = &node.sublabel else {
+        return true;
+    };
+    // Two of these kinds have no glyph before the name.
+    let glyph = match node.kind {
+        NodeKind::Subnet | NodeKind::Zone => 0.0,
+        _ => font + 10.0,
+    };
+    // 12px at either side and between the two. The name is set in a heavier
+    // weight than the measure is taken in.
+    let name = glyph + text_width(&node.label, font) * 1.07;
+    36.0 + name + text_width(sublabel, font - 1.0) <= width
+}
+
 /// Height the title band needs to hold this container's label at `width`.
 ///
-/// `Rung::title_band` is a constant sized for one line. A VNet header is its
-/// name *and* its CIDR, and in a narrow subnet column that pair wraps — so the
-/// second line printed below the band, across the content beneath it.
-///
-/// Every consumer reads this, not the constant: the layout reserves the space,
-/// draw.io declares the same figure as its `startSize`, and the SVG draws
-/// inside it. draw.io positions a swimlane's children by their own geometry
-/// regardless of `startSize`, so an emitter that grew the band on its own
-/// would simply rule the divider through the first row.
+/// `Rung::title_band` is sized for one line. A network's header is its name
+/// *and* its range, and in a narrow column the range takes a line of its own.
+/// draw.io positions a swimlane's children by their own geometry whatever its
+/// `startSize`, so an emitter that grew the band by itself would print the
+/// second line over the first row.
 pub(crate) fn title_band_for(node: &Node, width: f64, rung: &Rung) -> f64 {
-    if !node.kind.is_container() {
+    if !node.kind.is_container() || header_fits(node, width, rung) {
         return rung.title_band;
     }
-    let font = rung.container_label_px;
-    let characters = node.label.chars().count()
-        + node
-            .sublabel
-            .as_deref()
-            .map_or(0, |s| s.chars().count() + 2);
-    // The inset matches the 12px the emitters leave either side, plus the
-    // stencil that shares the band. 0.58em is the average advance of the bold
-    // sans a header is set in; erring wide keeps the estimate conservative.
-    let usable = (width - 24.0 - (font + 6.0)).max(font * 4.0);
-    let per_line = (usable / (font * 0.58)).floor().max(4.0);
-    let lines = (characters as f64 / per_line).ceil().max(1.0);
-    (lines * (font + 4.0) + 10.0).max(rung.title_band)
+    rung.title_band.max(rung.container_label_px * 2.0 + 14.0)
 }
 
 /// Convert parent-relative placements (draw.io child geometry) into absolute
@@ -670,6 +786,73 @@ mod tests {
             nodes,
             edges: vec![],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
+        }
+    }
+
+    fn joined_columns(targets: &[usize]) -> EstateGraph {
+        let mut nodes = vec![container(NodeKind::Vnet, None)];
+        nodes.extend(targets.iter().map(|_| leaf(Some(0))));
+        let right = nodes.len();
+        nodes.push(container(NodeKind::Zone, None));
+        let most = targets.iter().max().map_or(0, |most| most + 1);
+        nodes.extend((0..most).map(|_| leaf(Some(right))));
+        EstateGraph {
+            nodes,
+            edges: targets
+                .iter()
+                .enumerate()
+                .map(|(row, target)| crate::diagram::graph::DiagEdge {
+                    source: 1 + row,
+                    target: right + 1 + target,
+                    label: None,
+                    style: crate::diagram::graph::EdgeStyle::Association,
+                })
+                .collect(),
+            layout: LayoutMode::Columns,
+            ..EstateGraph::default()
+        }
+    }
+
+    #[test]
+    fn unit_columns_stand_level_when_each_row_has_its_own_target() {
+        let graph = joined_columns(&[0, 1, 2]);
+
+        let placed = absolutize(&graph, &layout_for(&graph, DiagramDetail::Full));
+
+        for edge in &graph.edges {
+            assert_eq!(placed[edge.source].y, placed[edge.target].y);
+        }
+    }
+
+    #[test]
+    fn unit_columns_never_overlap_when_targets_are_shared() {
+        let graph = joined_columns(&[0, 0, 0, 1, 0, 2]);
+
+        let placed = absolutize(&graph, &layout_for(&graph, DiagramDetail::Full));
+
+        assert_eq!(placed[8].y, placed[2].y, "midway beside the rows it serves");
+        let mut right: Vec<f64> = placed[8..].iter().map(|p| p.y).collect();
+        right.sort_by(f64::total_cmp);
+        for pair in right.windows(2) {
+            assert!(pair[1] - pair[0] >= page::ROWS.leaf_height + page::ROWS.gutter);
+        }
+    }
+
+    #[test]
+    fn unit_what_is_set_apart_goes_below_across_the_sheet() {
+        let graph = graph_with(vec![
+            container(NodeKind::Vnet, None),
+            container(NodeKind::Zone, None),
+            container(NodeKind::Vnet, Some(1)),
+            container(NodeKind::Vnet, None),
+        ]);
+
+        let placed = layout_for(&graph, DiagramDetail::Full);
+
+        assert_eq!(placed[1].width, DiagramDetail::Full.canvas_width());
+        for network in [0, 3] {
+            assert!(placed[1].y > placed[network].y + placed[network].height);
         }
     }
 
@@ -874,6 +1057,7 @@ mod relational_tests {
             nodes,
             edges,
             layout: LayoutMode::Relational,
+            ..EstateGraph::default()
         }
     }
 
@@ -996,6 +1180,7 @@ mod relational_tests {
             nodes,
             edges: Vec::new(),
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
 
         let placed = layout_for(&graph, DiagramDetail::Full);
@@ -1037,6 +1222,7 @@ mod relational_tests {
                 nodes,
                 edges,
                 layout: LayoutMode::Relational,
+                ..EstateGraph::default()
             };
 
             let placed = layout_for(&graph, DiagramDetail::Full);

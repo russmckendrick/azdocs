@@ -14,14 +14,24 @@ use std::{
 #[derive(Clone, Default)]
 pub(super) struct Export {
     pub(super) preset: Preset,
+    pub(super) paper: Paper,
     pub destination: Option<PathBuf>,
     pub theme: Option<String>,
-    pub reference: bool,
+    pub everything: bool,
     pub subscription: Option<usize>,
     pub group: Option<usize>,
     pub severity: Option<SeverityArg>,
 }
 impl Export {
+    /// The subscription and the group by name, as the exporters take them.
+    pub fn scope(&self, e: &Estate) -> (Option<String>, Option<String>) {
+        let group = self.group.map(|i| &e.groups[i]);
+        let subscription = group
+            .map(|g| g.subscription.clone())
+            .or_else(|| self.subscription.map(|i| e.subscriptions[i].id.clone()));
+        (subscription, group.map(|g| g.name.clone()))
+    }
+
     pub fn write(
         self,
         e: &Estate,
@@ -31,26 +41,26 @@ impl Export {
     ) -> anyhow::Result<Outcome> {
         let snap = e.snapshot();
         let d = &w.desktop.exports;
+        let (sub, group) = self.scope(e);
         let dir = self.destination.context(d.choose_directory.clone())?;
-        let path = e
-            .path
-            .as_ref()
-            .context(w.desktop.shell.open_database.clone())?;
-        let store = Store::open_read_only(path)?.with_tenant(Some(&snap.tenant));
+        let store = Store::open_read_only(&e.database)?.with_tenant(Some(&snap.tenant));
         let mut config = doc.for_snapshot(&snap.tenant)?;
-        let group = self.group.map(|i| &e.groups[i]);
-        let sub = group
-            .map(|g| g.subscription.clone())
-            .or_else(|| self.subscription.map(|i| e.subscriptions[i].id.clone()));
-        let group = group.map(|g| g.name.clone());
         if cancel.is_cancelled() {
             return Ok(Outcome::Stopped(d.cancelled.clone()));
         }
-        let outputs = if let Some(format) = self.preset.report() {
+        let outputs = if self.preset != Preset::Diagram {
+            let (report, format) = match self.preset.report() {
+                Some(report) => (report, self.paper.format()),
+                // The workbook holds all of it, so there is nothing to choose.
+                None => (PrintedReport::Full, ReportFormat::Xlsx),
+            };
             let args = ReportArgs {
+                report,
+                everything: self.everything
+                    && self.preset.report().is_some()
+                    && self.paper.holds_everything(),
                 snapshot: snap.id.clone(),
                 format,
-                include_reference: self.reference && self.preset.supports_reference(),
                 theme: self.theme,
                 out: Some(dir),
                 subscription: sub,
@@ -302,6 +312,20 @@ mod tests {
     use super::*;
     use crate::work::{deep, tests::on_a_system_thread};
 
+    /// Each report as each kind of file, and the workbooks.
+    fn every_export() -> Vec<(Preset, Paper, &'static str)> {
+        let mut all = vec![
+            (Preset::Data, Paper::Pdf, "xlsx"),
+            (Preset::Diagram, Paper::Pdf, "drawio"),
+        ];
+        for report in Preset::REPORTS {
+            for (paper, extension) in Paper::ALL.into_iter().zip(["pdf", "docx", "pptx"]) {
+                all.push((report, paper, extension));
+            }
+        }
+        all
+    }
+
     #[core::prelude::v1::test]
     fn unit_connection_result_uses_readable_counts_and_reports_only_actual_issues() {
         use azdocs::auth::diagnostics::{
@@ -349,9 +373,10 @@ mod tests {
         )
         .unwrap();
         let doc = ConfigDocument::load(None).unwrap();
-        for preset in Preset::ALL {
+        for (preset, paper, extension) in every_export() {
             let export = Export {
                 preset,
+                paper,
                 destination: Some(dir.path().to_owned()),
                 ..Default::default()
             };
@@ -363,8 +388,30 @@ mod tests {
             };
             assert!(outputs.iter().any(|p| p.starts_with(dir.path())
                 && p.metadata().unwrap().len() > 0
-                && p.extension().unwrap().to_string_lossy()
-                    == labels.gpui.export_extensions[preset.id()].trim_start_matches('.')));
+                && p.extension().unwrap() == extension));
+        }
+    }
+
+    #[core::prelude::v1::test]
+    fn unit_sample_exports_every_format_without_a_database_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Labels::builtin().unwrap();
+        let sample = Estate::load(Source::default(), &w).unwrap();
+        assert_eq!(sample.path, None);
+        let doc = ConfigDocument::parse("", None).unwrap();
+        for (preset, paper, extension) in every_export() {
+            let job = Export {
+                preset,
+                paper,
+                destination: Some(dir.path().to_owned()),
+                ..Default::default()
+            };
+            let done = job.write(&sample, &doc, &w, &CancelToken::default());
+            let Outcome::Files(files) = done.unwrap() else {
+                panic!()
+            };
+            assert!(files.iter().any(|f| f.extension().unwrap() == extension
+                && f.metadata().unwrap().len() > 0));
         }
     }
 
@@ -393,9 +440,10 @@ mod tests {
             .unwrap(),
         );
         let doc = Arc::new(ConfigDocument::parse("", None).unwrap());
-        for preset in Preset::ALL {
+        for (preset, paper, extension) in every_export() {
             let job = Export {
                 preset,
+                paper,
                 destination: Some(dir.path().to_owned()),
                 ..Default::default()
             };
@@ -409,6 +457,7 @@ mod tests {
                 panic!()
             };
             assert!(!files.is_empty());
+            assert!(files.iter().any(|f| f.extension().unwrap() == extension));
             for file in files {
                 assert!(file.starts_with(dir.path()));
                 assert!(file.metadata().unwrap().len() > 0);

@@ -105,6 +105,9 @@ pub enum Command {
         snapshot: String,
     },
 
+    /// Write a sample estate, Contoso, as a database to try azdocs with
+    Sample(SampleArgs),
+
     /// Open the desktop app
     #[cfg(feature = "app")]
     App {
@@ -132,6 +135,22 @@ pub enum Command {
         /// Shell to generate completions for
         shell: Shell,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct SampleArgs {
+    /// Database file to write; it must not exist yet
+    #[arg(value_name = "FILE")]
+    pub path: PathBuf,
+
+    /// Date of the newest snapshot, as YYYY-MM-DD; the others count back from
+    /// it (default: this morning)
+    #[arg(long, value_name = "DATE")]
+    pub date: Option<chrono::NaiveDate>,
+
+    /// Render this estate file instead of Contoso
+    #[arg(long, value_name = "FILE")]
+    pub estate: Option<PathBuf>,
 }
 
 /// How a command prints its result.
@@ -268,9 +287,17 @@ pub struct ReportArgs {
     #[arg(long, value_enum, default_value_t = ReportFormat::Md)]
     pub format: ReportFormat,
 
-    /// Also generate the complete technical reference for PDF and Word
-    #[arg(long, default_value_t = false)]
-    pub include_reference: bool,
+    /// Which report to make, for PDF, Word and PowerPoint
+    #[arg(long, value_enum, value_name = "REPORT", default_value_t = PrintedReport::Full)]
+    pub report: PrintedReport,
+
+    /// Print everything the report covers, with nothing cut: every resource
+    /// and connection, or every finding and its evidence. The overview is
+    /// the default
+    // The old name asked for a separate technical reference; scripts that
+    // pass it still get the detail it held.
+    #[arg(long, default_value_t = false, alias = "include-reference")]
+    pub everything: bool,
 
     /// Theme for styled reports (overrides [branding] theme)
     #[arg(long, value_name = "NAME")]
@@ -295,11 +322,40 @@ pub struct ReportArgs {
 }
 
 impl ReportArgs {
+    pub fn depth(&self) -> crate::report::ReportDepth {
+        if self.everything {
+            crate::report::ReportDepth::Everything
+        } else {
+            crate::report::ReportDepth::Overview
+        }
+    }
+
     pub fn scope(&self) -> crate::report::ReportScope {
         crate::report::ReportScope {
             subscription: self.subscription.clone(),
             resource_group: self.resource_group.clone(),
             min_severity: self.severity.map(Into::into),
+        }
+    }
+}
+
+/// `--report` on the command line; mirrors `report::ReportKind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum PrintedReport {
+    /// What is deployed, where it runs and how it connects
+    Infrastructure,
+    /// What needs attention, in the order to fix it
+    Findings,
+    /// Both in one document, with every resource and finding listed behind
+    Full,
+}
+
+impl From<PrintedReport> for crate::report::ReportKind {
+    fn from(value: PrintedReport) -> Self {
+        match value {
+            PrintedReport::Infrastructure => Self::Infrastructure,
+            PrintedReport::Findings => Self::Findings,
+            PrintedReport::Full => Self::Full,
         }
     }
 }
@@ -332,6 +388,8 @@ pub enum ReportFormat {
     Xlsx,
     Pdf,
     Docx,
+    /// A summary to present, for PowerPoint
+    Pptx,
     All,
 }
 
@@ -372,7 +430,7 @@ pub enum DiagramType {
     Vnets,
     /// One diagram per resource group
     ResourceGroups,
-    /// Multi-sheet draw.io file: network, peerings, per-VNet, per-RG
+    /// Multi-sheet draw.io file: an index, networks, regions and each resource group
     Workbook,
 }
 
@@ -597,12 +655,12 @@ mod tests {
 
     #[test]
     fn report_parses_theme_override() {
-        let cli = Cli::parse_from(["azdocs", "report", "--theme", "field-report"]);
+        let cli = Cli::parse_from(["azdocs", "report", "--theme", "house-style"]);
         let Command::Report(args) = cli.command else {
             panic!("expected report subcommand");
         };
 
-        assert_eq!(args.theme.as_deref(), Some("field-report"));
+        assert_eq!(args.theme.as_deref(), Some("house-style"));
     }
 
     #[test]

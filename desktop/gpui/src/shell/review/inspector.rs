@@ -249,25 +249,23 @@ impl Review {
                     );
             }
         }
-        if e.path.is_some() {
-            let owner = self.owner.clone();
-            let id = base.to_owned();
-            let target = if r.badge == h.added {
-                None
-            } else {
-                r.id.clone()
-            };
-            view = view.child(
-                plain("open-baseline")
-                    .self_start()
-                    .label(w.gpui.old_snapshot.clone())
-                    .on_click(move |_, win, cx| {
-                        let _ = owner.update(cx, |s, cx| {
-                            s.open_window_at(Some(id.clone()), target.clone(), win, cx)
-                        });
-                    }),
-            );
-        }
+        let owner = self.owner.clone();
+        let id = base.to_owned();
+        let target = if r.badge == h.added {
+            None
+        } else {
+            r.id.clone()
+        };
+        view = view.child(
+            plain("open-baseline")
+                .self_start()
+                .label(w.gpui.old_snapshot.clone())
+                .on_click(move |_, win, cx| {
+                    let _ = owner.update(cx, |s, cx| {
+                        s.open_window_at(Some(id.clone()), target.clone(), win, cx)
+                    });
+                }),
+        );
         if r.edits.is_empty() {
             view
         } else {

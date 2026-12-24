@@ -24,6 +24,8 @@ flowchart LR
    Let an [AI assistant](mcp.md) answer questions from it
 5. [Diff snapshots](snapshots.md) over time, extend the [query pack](queries.md), wire it into [CI](ci.md)
 
+No Azure subscription to hand? [`azdocs sample`](cli.md#sample) writes a made-up estate to explore.
+
 Capture [website screenshots](website-screenshots.md) from the desktop and include them in offline exports.
 
 The [command-line reference](cli.md) lists global flags, environment variables,

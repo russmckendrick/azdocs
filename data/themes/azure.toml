@@ -1,108 +1,146 @@
-# Azure: the desktop app carried into print. The navy navigation frame becomes
-# the cover, Azure blue carries headings and links, and tables and summary
-# figures take the workspace's cool neutral tints. Values mirror the light
-# `--az-*` roles in desktop/gpui/assets/tokens.css.
+# Azure: the desktop app carried into print. White pages, quiet grey panels and
+# colour kept for data, with a full-bleed cover in a colour of its own for each
+# report. Values mirror the light `--az-*` roles and the `--cat-*` data colours
+# in desktop/gpui/assets/tokens.css.
 
 title = "Azure"
-description = "The desktop's navy frame and Azure blue, with tinted tables and a gradient cover."
+description = "The app's own look: white pages, grey panels, bold headings and a full-bleed cover for each report."
 
 [palette]
-primary = "#0668cc"
-primary_dark = "#102239"
-primary_tint = "#e9f4ff"
-accent = "$primary"
+primary = "#1d1d1f"
+primary_dark = "#1d1d1f"
+primary_tint = "#f5f5f7"
+# Links, section names and cross-references. Darkened so that brand blue
+# passes AA as small text on white and on a panel.
+accent = "darken($primary, 0.2)"
 accent_tint = "lighten($primary, 0.9)"
 on_primary = "#ffffff"
-band = "#1a4169"
+band = "#0b56dc"
 on_band = "#ffffff"
-ink = "#14233a"
-muted = "#53677e"
-rule = "#d6e1eb"
+ink = "#1d1d1f"
+muted = "#606065"
+rule = "#dcdce0"
 surface = "#ffffff"
-zebra = "#f4f8fc"
-# Figures take the desktop's data colours: --az-primary bars, the --cat-*
-# service families, and the Overview map's --map-* surface.
-bar = "#0878e8"
-bar_track = "#eef4f9"
+zebra = "#f5f5f7"
+card = "#f5f5f7"
+bar = "#0a7aef"
+bar_track = "#e6e6ea"
 
+# One colour per service family, in the order the reports list them. Amber and
+# orange are under 3:1 on a panel, so every figure also names its families.
 [palette.series]
-network = "#107c10"
-compute = "#0078d4"
-data = "#c19c00"
-identity = "#8457e8"
-monitoring = "#19b8d9"
-integration = "#d83b01"
-other = "#52697d"
+compute = "#447ff5"
+network = "#15a58e"
+data = "#e4a329"
+identity = "#8c69df"
+integration = "#f2744f"
+monitoring = "#b8518f"
+other = "#a9b1c2"
+
+[palette.status]
+pass = "#34c759"
+fail = "#ff3b30"
+unknown = "#c9c9cf"
 
 [palette.map]
-sea = "#d6e9f6"
-land = "#c5dcae"
-land_south = "#e6dcb6"
-coast = "#93b37c"
-grid = "mix(#d6e9f6, #ffffff, 0.7)"
-marker = "#0878e8"
-marker_ring = "#0878e8"
-leader = "#53677e"
+sea = "$card"
+land = "#dcdce1"
+land_south = "#dcdce1"
+coast = "#dcdce1"
+grid = "$card"
+marker = "#0a7aef"
+marker_ring = ""
+leader = "#606065"
 
 [palette.severity.high]
-text = "darken(#d64535, 0.12)"
-fill = "lighten(#d64535, 0.87)"
+text = "#c0000e"
+fill = "lighten(#ff3b30, 0.87)"
+mark = "#ff3b30"
 
 [palette.severity.medium]
-text = "darken(#e59b18, 0.42)"
-fill = "lighten(#e59b18, 0.84)"
+text = "#9c4100"
+fill = "lighten(#ff9500, 0.84)"
+mark = "#ff9500"
 
 [palette.severity.low]
-text = "#53677e"
-fill = "#eef4f9"
+text = "#0060bf"
+fill = "lighten(#0a7aef, 0.88)"
+mark = "#0a7aef"
 
 [palette.severity.info]
-text = "#327bc2"
-fill = "lighten(#327bc2, 0.88)"
+text = "#606065"
+fill = "#ececef"
+mark = "#8e8e93"
+
+[palette.covers.infrastructure]
+top = "#0b56dc"
+bottom = "#052a7d"
+sheet_1 = "#1f74f5"
+sheet_2 = "#3f9bff"
+sheet_3 = "#6fd0ff"
+
+[palette.covers.findings]
+top = "#d3122a"
+bottom = "#7a0016"
+sheet_1 = "#f2323f"
+sheet_2 = "#ff5c4a"
+sheet_3 = "#ff9070"
+
+[palette.covers.full]
+top = "#23252c"
+bottom = "#0c0d10"
+sheet_1 = "#474a55"
+sheet_2 = "#2f8dff"
+sheet_3 = "#ff4a3d"
+
+[palette.covers.appendix]
+top = "#4a4d57"
+bottom = "#1d1e23"
+sheet_1 = "#646874"
+sheet_2 = "#858996"
+sheet_3 = "#abafba"
 
 [palette.dark]
-surface = "#0b1420"
-ink = "#f1f6fa"
-muted = "#a8bacb"
-rule = "#25384a"
-tint = "#142231"
-zebra = "#101c2a"
-accent = "#2997ff"
+surface = "#1c1c1e"
+ink = "#f5f5f7"
+muted = "#a1a1a6"
+rule = "#38383a"
+tint = "#2c2c2e"
+zebra = "#242426"
+accent = "#4da3ff"
 
 [typography]
-pdf_use_docx_fonts = false
-serif = "IBM Plex Sans"
-sans = "IBM Plex Sans"
+serif = "Inter"
+sans = "Inter"
 mono = "IBM Plex Mono"
 docx_serif = "Arial"
 docx_sans = "Arial"
 docx_mono = "Courier New"
 base_pt = 10.5
-reference_scale = 0.9
 small_pt = 8.5
 table_pt = 9.0
-table_header_pt = 9.0
-title_pt = 32.0
-subtitle_pt = 13.0
-h1_pt = 20.0
-h2_pt = 14.5
+table_header_pt = 8.5
+title_pt = 66.0
+subtitle_pt = 16.0
+h1_pt = 23.0
+h2_pt = 15.0
 h3_pt = 12.0
-stat_value_pt = 22.0
-stat_label_pt = 8.5
+stat_value_pt = 30.0
+stat_label_pt = 9.0
 line_height = 1.45
+heading_weight = 700
+title_weight = 800
+title_tracking_em = -0.045
 
 [layout]
-reference_table_borders = true
-reference_table_inset_pt = 3.0
-cover = "block"
-cover_background = "azure-gradient.svg"
-table = "banded"
-stat = "card"
+cover = "poster"
+cover_background = "azdocs-sheets.svg"
+slide_background = "azdocs-sheets-wide.svg"
+table = "card"
+stat = "bare"
 heading_numbering = false
-divider_pages = false
-running_header = true
-zebra_rows = true
+zebra_rows = false
 rule_pt = 0.5
-radius_pt = 4.0
-table_inset_pt = 6.0
+radius_pt = 9.0
+table_inset_pt = 5.0
 cover_band_pt = 0.0

@@ -92,7 +92,7 @@ fn legend(graph: &EstateGraph, labels: &DiagramLabels, out: &mut String) {
         escape(&labels.legend.title)
     );
     for kind in kinds {
-        let (label, _) = super::svg::legend_words(&kind, labels);
+        let label = super::svg::legend_words(&kind, labels);
         let class = class_for(&kind).unwrap_or("resource");
         let _ = writeln!(out, "        lg_{class}[\"{}\"]", escape(label));
         let _ = writeln!(out, "        class lg_{class} {class}");
@@ -201,6 +201,7 @@ mod tests {
             ],
             edges: vec![],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
 
         let output = render(&graph, &labels());
@@ -245,6 +246,7 @@ mod tests {
                 },
             ],
             layout: LayoutMode::default(),
+            ..EstateGraph::default()
         };
 
         let output = render_for(&graph, DiagramDetail::Summary, &labels());

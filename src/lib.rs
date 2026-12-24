@@ -14,6 +14,7 @@ pub mod model;
 pub mod net;
 pub mod querypack;
 pub mod report;
+pub mod sample;
 pub mod store;
 pub mod topology;
 pub mod tui;

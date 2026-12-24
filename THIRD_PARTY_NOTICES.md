@@ -6,24 +6,24 @@ queries or software dependencies.
 
 ## Fonts
 
-Inter is the desktop interface face, bundled in `desktop/gpui/assets/` under the
-SIL Open Font License 1.1. Copyright © 2016 The Inter
+Inter is the face of the printed reports, bundled in `data/fonts/`, and of the desktop
+interface on Linux, bundled in `desktop/gpui/assets/`, under the SIL Open Font License 1.1. Copyright © 2016 The Inter
 Project Authors, with Reserved Font Name “Inter”; the licence text is in
-[Inter-OFL.txt](desktop/gpui/assets/Inter-OFL.txt).
+[Inter-OFL.txt](desktop/gpui/assets/Inter-OFL.txt), with a copy beside the report fonts in
+[data/fonts/Inter-OFL.txt](data/fonts/Inter-OFL.txt).
 Upstream: [Inter](https://github.com/rsms/inter).
 
-IBM Plex Serif, Sans and Mono are included under the SIL Open Font License 1.1.
+IBM Plex Sans and Mono are included under the SIL Open Font License 1.1.
 Copyright © 2017 IBM Corp., with Reserved Font Name “Plex”. Font files are in
-`data/fonts/` and `data/fonts-pdf/`; the complete notice and licence
-are in [data/fonts/OFL.txt](data/fonts/OFL.txt). Upstream:
+`data/fonts/`; the complete notice and licence are in [data/fonts/OFL.txt](data/fonts/OFL.txt). Upstream:
 [IBM Plex](https://github.com/IBM/plex).
 
 The native PDF renderer also loads Libertinus Serif and DejaVu Sans Mono as
 fallbacks from `typst-assets`. Its bundled font copyright and licence notices
 are retained in [docs/licenses/typst-assets-NOTICE.txt](docs/licenses/typst-assets-NOTICE.txt),
 copied from `typst-assets` 0.13.1. Refresh this notice when that dependency changes.
-Installed Charter, Arial and Courier New files are not distributed in this
-repository; PDF may embed locally installed faces, while Word names them.
+Arial and Courier New are not distributed in this repository; Word and PowerPoint
+files name them for the reader's machine to supply.
 
 ## Microsoft Azure architecture icons
 

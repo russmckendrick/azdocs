@@ -1,24 +1,27 @@
 ---
 source: tests/report_golden_test.rs
-assertion_line: 119
 expression: structure
 ---
-Summary: 57 rows
-Inventory: 53 rows
-Findings: 36 rows
-Governance: 13 rows
-Operational evidence: 72 rows
-Locations: 4 rows
-Websites: 3 rows
-Changes: 24 rows
-Trend: 3 rows
-Query provenance: 21 rows
-avd queries: 3 rows
-compliance queries: 9 rows
-cost queries: 3 rows
-governance queries: 10 rows
-inventory queries: 4 rows
-monitoring queries: 6 rows
-networking queries: 4 rows
-operations queries: 3 rows
-resilience queries: 7 rows
+Summary: 60 rows
+Inventory: 57 rows
+Resource groups: 9 rows
+What to fix: 26 rows
+Findings: 40 rows
+Governance: 21 rows
+Services: 47 rows
+Locations: 8 rows
+Websites: 7 rows
+Operational evidence: 75 rows
+Changes: 32 rows
+Trend: 7 rows
+Query provenance: 9 rows
+AVD queries: 8 rows
+Compliance queries: 16 rows
+Cost queries: 8 rows
+Governance queries: 17 rows
+Inventory queries: 9 rows
+Monitoring queries: 12 rows
+Networking queries: 9 rows
+Operations queries: 8 rows
+Resilience queries: 13 rows
+Chart data: 56 rows

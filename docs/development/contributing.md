@@ -16,8 +16,8 @@ lists setup and validation commands.
    Add mocked or fixture tests for interpretation and ingestion as appropriate.
 4. A new category becomes an inventory evidence section and an XLSX query sheet.
    Update the [query reference](../reference/queries.md), its counts and source
-   notes. Custom checks use generic assessment guidance unless the shared
-   assessment analysis explicitly supports them.
+   notes. A check without its own entry under `[report.checks]` in the labels gets
+   generic guidance in the Findings report.
 
 ### Add an edge kind
 
@@ -82,22 +82,27 @@ golden-test it from the fixture estate. If it is a *styled* format, take
 `&BrandingContext` and read every colour and size from `branding.tokens` —
 never hardcode a palette.
 
-### Change the PDF/DOCX report
+### Change a printed report
 
-Edit chapter composition in `src/report/assessment.rs`: `build` creates the
-main assessment and `reference` creates the optional technical companion.
-`src/report/document.rs` defines their shared `PrintDocument` and block types,
-cover metadata and supporting builders. `src/report/metadata.rs` selects
-reference settings from `data/reference_fields.toml`.
-The Typst and DOCX backends are exhaustive renderers of those blocks and must
-not reconstruct report-specific loops or lookup maps.
+Edit the page in `src/report/compose/`: `infrastructure.rs`, `findings.rs`, `full.rs`,
+and `register.rs` and `evidence.rs` for what `--everything` adds. `slides.rs` is the
+presentation and `dashboard.rs` the first sheet of the workbook. A figure that more than
+one of them shows belongs in `insight.rs` or `risk.rs`, so that they cannot disagree.
+`document.rs` defines the `PrintDocument` and its block types.
 
-Reordering content or adding content made from an existing block changes only
-the shared builder. Adding a genuinely new visual primitive requires a new
-exhaustive block variant plus implementations in both
-`templates/typst/report.typ`/`theme.typ` and `report/docx/sections.rs`/`style.rs`.
-Add a semantic-model test and extend the rendered parity/OOXML tests whenever
-the block stream changes.
+The Typst, Word and PowerPoint backends are exhaustive renderers of those blocks and must
+not reconstruct report-specific loops or lookup maps. A new visual primitive needs a
+block variant plus implementations in `templates/typst/report.typ`/`theme.typ` and
+`report/docx/sections.rs`/`style.rs`. A new kind of chart is a `Chart` form in
+`report/figure`, which all of them then have.
+
+If you change a cover, change `report/preview.rs` too: the desktop draws its pictures of
+the covers there. Look at both, side by side:
+
+```sh
+cargo test --test report_preview -- --ignored --nocapture
+cargo test --test report_covers_test -- --ignored --nocapture
+```
 
 ### Add a document theme
 
@@ -105,7 +110,8 @@ Drop a TOML file into `data/themes/`. Do not add Rust: if a theme needs
 something the schema cannot express, add a new *variant* to one of the layout
 strategy enums in `report/theme/mod.rs` and implement it in every emitter
 (`templates/typst/theme.typ`, `report/docx/style.rs`, `report/site.rs`,
-`templates/html/report.html.j2`). See
+`report/preview.rs`, `templates/html/report.html.j2`). `common::user_themes` in the
+tests covers the variants the built-in theme does not use. See
 [reference/themes.md](../reference/themes.md).
 
 ### Change wording

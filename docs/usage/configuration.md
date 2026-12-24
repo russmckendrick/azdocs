@@ -105,7 +105,6 @@ labels = "en"
 
 [report]
 max_group_diagrams = 60
-max_figure_nodes = 6
 max_evidence_rows = 20
 ```
 
@@ -161,12 +160,11 @@ overrides clear the inherited path.
 ## Report limits
 
 `[report]` sets how much the printed formats show before pointing at the data
-exports. `max_evidence_rows` caps every evidence, change and website table in
-the PDF, DOCX, Markdown and HTML; `max_figure_nodes` is the number of boxes an
-assessment figure holds before a relationship family is split across pages;
-`max_group_diagrams` is how many resource groups the technical reference draws
-individually. Each value must be at least 1. Every cap is stated in the
-output where it applies, and the CSV and XLSX exports are never capped.
+exports. `max_evidence_rows` is how many rows a table in the PDF and Word reports prints
+before it says how many it left out; `--everything` ignores it.
+`max_group_diagrams` is how many resource groups `--everything` draws, largest first. Each value must be at least 1. Every cap is stated in the
+output where it applies, and the CSV and Excel exports are never capped.
+`max_figure_nodes` is still accepted, so older files load, and no longer does anything.
 
 ## Tenant selection
 
@@ -248,14 +246,13 @@ chosen database without moving existing files.
 ## Branding
 
 The `[branding]` section themes every styled report format — the HTML report
-and docs site, the PDF, the DOCX and the XLSX. Every field is optional; the
+and docs site, the PDF, Word, PowerPoint and Excel. Every field is optional; the
 defaults reproduce the stock look. Colors must be six-digit `#rrggbb` values,
 and the logo may be a `.png`, `.jpg`, `.gif`, or `.svg` file.
 
 `theme` selects a **document theme**: colours, type scale and layout
-strategies, all defined in TOML rather than code. `azure` (the default) carries
-the desktop design language into print; `field-report` is the quieter
-paper-and-ink alternative. You can add an organisation
+strategies, all defined in TOML rather than code. `azure`, the built-in one, carries
+the desktop design language into print. You can add an organisation
 theme under `<config dir>/azdocs/themes/`; brand colours stay reserved for
 identity, links and signals rather than document chrome. See
 [reference/themes.md](../reference/themes.md).
@@ -271,18 +268,14 @@ warning and falls back to A4 in the DOCX while the PDF still honours it.
 
 ### Fonts
 
-Field Report prefers installed Charter, Arial and Courier New for PDF and
-Word. PDF falls back to the bundled IBM Plex families when these faces are
-unavailable; font resolution stays offline. Point `font_dir` at a
-directory of `.ttf`/`.otf` files and set `font_family`/`mono_family` to replace
-the working faces.
+The PDF is set in the bundled Inter and IBM Plex Mono; font resolution stays
+offline. Point `font_dir` at a directory of `.ttf`/`.otf` files and set
+`font_family`/`mono_family` to replace them.
 
-The DOCX cannot do this: OOXML names a font and Word resolves it on the
-reader's machine, and azdocs cannot embed fonts into a `.docx`. The shipped
-theme therefore asks Word for Charter, Arial and Courier New. Older Office
-installs substitute their configured defaults. Override `docx_serif`,
-`docx_sans` and `docx_mono` in a theme file if your organisation deploys its
-own typefaces.
-
+Word and PowerPoint cannot do this: they name a font and resolve it on the
+reader's machine, and azdocs cannot embed fonts into their files. The built-in theme
+asks for Arial and Courier New, which come with Office. Override `docx_serif`,
+`docx_sans` and `docx_mono` in a theme file if your organisation deploys its own
+typefaces.
 
 Next: [Collecting](collecting.md)

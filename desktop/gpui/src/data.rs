@@ -1,18 +1,16 @@
-//! Both sources become the same immutable, snapshot-scoped index. No database
-//! connection crosses threads or survives a read.
+//! A snapshot of the open database, or of the sample when none is open, as an
+//! immutable index. No database connection crosses threads or survives a read.
 use anyhow::{Context as _, Result};
 use azdocs::topology::{endpoints::resolve_subnet_endpoints, groups::bucket_resources};
 use azdocs::{
-    collect::ingest::{resource_from_row, resource_group_from_row, subscription_from_row},
     labels::Labels,
     model::{
-        Edge, EdgeKind, Finding, Resource, ResourceGroup, Severity, Subscription,
-        azure_types::display_name, azure_values::display_location, normalize_arm_id,
+        Edge, EdgeKind, Finding, Resource, ResourceGroup, Subscription, azure_types::display_name,
+        azure_values::display_location, normalize_arm_id,
     },
-    report::posture::{EvidenceTable, PostureReport},
+    report::posture::EvidenceTable,
     store::Store,
 };
-use serde::Deserialize;
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -70,10 +68,8 @@ pub(crate) struct Snapshot {
     pub status: String,
 }
 
-#[derive(Deserialize, Clone)]
+#[derive(Clone)]
 pub(crate) struct Observation {
-    #[serde(rename = "createdAt")]
-    created_at: chrono::DateTime<chrono::Utc>,
     pub id: String,
     pub date: String,
     pub status: String,
@@ -83,56 +79,6 @@ pub(crate) struct Observation {
     pub subscriptions: u64,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Sample {
-    id: String,
-    status: String,
-    tenant: String,
-    created_at: String,
-    subscriptions: Vec<Value>,
-    resource_groups: Vec<Value>,
-    resources: Vec<Value>,
-    findings: Vec<Issue>,
-    comparison: Value,
-    query_runs: Vec<Run>,
-    history: Vec<Observation>,
-    required: Vec<String>,
-    edges: Vec<SampleEdge>,
-    queries: BTreeMap<String, Vec<Value>>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SampleEdge {
-    source_id: String,
-    target_id: String,
-    kind: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Issue {
-    query_name: String,
-    category: String,
-    resource_id: Option<String>,
-    pub title: String,
-    pub severity: Severity,
-    pub detail: Option<Value>,
-}
-
-impl From<Issue> for Finding {
-    fn from(i: Issue) -> Self {
-        Self {
-            query_name: i.query_name,
-            category: i.category,
-            resource_id: i.resource_id.map(|s| normalize_arm_id(&s)),
-            severity: i.severity,
-            title: i.title,
-            detail: i.detail,
-        }
-    }
-}
 struct Inventory {
     subscriptions: Vec<Subscription>,
     groups: Vec<ResourceGroup>,
@@ -181,8 +127,6 @@ impl Row {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub(crate) struct Run {
     pub category: String,
     pub query_name: String,
@@ -196,7 +140,11 @@ pub(crate) struct Estate {
     pub runs: Vec<Run>,
     pub history: Vec<Observation>,
     pub required: Option<Vec<String>>,
+    /// The database the user opened. `None` is the sample, which has no file
+    /// of theirs to name, to export from or to write screenshots into.
     pub path: Option<PathBuf>,
+    /// Where the rows are, whichever it is.
+    pub database: PathBuf,
     pub snapshots: Vec<Snapshot>,
     pub current: usize,
     pub subscriptions: Vec<Branch>,
@@ -212,157 +160,92 @@ pub(crate) struct Estate {
     pub source_groups: Vec<ResourceGroup>,
     pub source_subs: Vec<Subscription>,
     pub edges: Vec<Edge>,
-    pub comparison: Option<Value>,
-    sample_queries: BTreeMap<String, Vec<Value>>,
 }
 
 impl Estate {
     pub fn load(source: Source, labels: &Labels) -> Result<Arc<Self>> {
-        let (
-            snapshots,
-            current,
-            mut inventory,
-            queries,
-            sample_queries,
-            comparison,
-            runs,
-            history,
-            required,
-        ) = if let Some(path) = &source.path {
-            let store = Store::open_read_only(path)?;
-            let entries = store.list_snapshots()?;
-            let document = load_config().ok();
-            let snapshots: Vec<_> = entries
-                .iter()
-                .map(|entry| entry.snapshot.clone())
-                .filter(|s| s.status.is_usable())
-                .map(|s| Snapshot {
-                    id: s.id,
-                    name: document
-                        .as_ref()
-                        .and_then(|doc| {
-                            doc.values
-                                .tenants
-                                .values()
-                                .find(|p| p.tenant_id.eq_ignore_ascii_case(&s.tenant_id))
-                        })
-                        .map_or_else(|| s.tenant_id.clone(), |p| p.name.clone()),
-                    tenant: s.tenant_id,
-                    date: s.created_at.format("%d %b %Y · %H:%M UTC").to_string(),
-                    status: s.status.as_str().into(),
-                })
-                .collect();
-            let current = snapshots
-                .iter()
-                .position(|s| source.snapshot.as_ref().is_none_or(|id| id == &s.id))
-                .with_context(|| labels.desktop.shell.empty_title.clone())?;
-            let id = &snapshots[current].id;
-            let store = store.with_tenant(Some(&snapshots[current].tenant));
-            let inventory = Inventory {
-                subscriptions: store.subscriptions(id)?,
-                groups: store.resource_groups(id)?,
-                resources: store.resources(id)?,
-                findings: store.findings(id)?,
-                edges: store.edges(id)?,
-            };
-            let queries = store.query_result_names(id)?;
-            let runs = store
-                .query_runs(id)?
-                .into_iter()
-                .map(|r| Run {
-                    query_name: r.query_name,
-                    category: r.category,
-                    row_count: r.row_count,
-                    duration_ms: r.duration_ms,
-                    error: r.error,
-                    provenance: r.provenance.and_then(|v| serde_json::to_value(v).ok()),
-                })
-                .collect();
-            let history = entries
-                .iter()
-                .filter(|v| {
-                    v.snapshot.status.is_usable()
-                        && v.snapshot.tenant_id == snapshots[current].tenant
-                })
-                .map(|v| Observation {
-                    created_at: v.snapshot.created_at,
-                    id: v.snapshot.id.clone(),
-                    date: v.snapshot.created_at.format("%d %b %Y · %H:%M").to_string(),
-                    status: v.snapshot.status.as_str().to_owned(),
-                    notes: v.snapshot.notes.clone(),
-                    resources: v.resources,
-                    findings: v.findings,
-                    subscriptions: v.subscriptions,
-                })
-                .collect();
-            let required = document
-                .and_then(|doc| doc.for_snapshot(&snapshots[current].tenant).ok())
-                .map(|config| config.audit.required_tags);
-            (
-                snapshots,
-                current,
-                inventory,
-                queries,
-                BTreeMap::new(),
-                None,
-                runs,
-                history,
-                required,
-            )
-        } else {
-            let sample: Sample = serde_json::from_str(include_str!("../assets/estate.json"))?;
-            let snapshot = Snapshot {
-                id: sample.id,
-                name: sample.tenant.clone(),
-                tenant: sample.tenant,
-                date: sample.created_at,
-                status: sample.status,
-            };
-            let inventory = Inventory {
-                subscriptions: sample
-                    .subscriptions
-                    .iter()
-                    .map(subscription_from_row)
-                    .collect::<Option<_>>()
-                    .context("sample subscriptions")?,
-                groups: sample
-                    .resource_groups
-                    .iter()
-                    .map(resource_group_from_row)
-                    .collect::<Option<_>>()
-                    .context("sample groups")?,
-                resources: sample
-                    .resources
-                    .iter()
-                    .map(resource_from_row)
-                    .collect::<Option<_>>()
-                    .context("sample resources")?,
-                findings: sample.findings.into_iter().map(Into::into).collect(),
-                edges: sample
-                    .edges
-                    .into_iter()
-                    .map(|edge| {
-                        Ok(Edge {
-                            source_id: normalize_arm_id(&edge.source_id),
-                            target_id: normalize_arm_id(&edge.target_id),
-                            kind: EdgeKind::parse(&edge.kind).context("sample edge")?,
-                            properties: None,
-                        })
-                    })
-                    .collect::<Result<_>>()?,
-            };
-            (
-                vec![snapshot],
-                0,
-                inventory,
-                sample.queries.keys().cloned().collect(),
-                sample.queries,
-                Some(sample.comparison),
-                sample.query_runs,
-                sample.history,
-                Some(sample.required),
-            )
+        let (database, sample) = match &source.path {
+            Some(path) => (path.clone(), None),
+            None => {
+                let sample = crate::sample_estate::open()?;
+                (sample.database.clone(), Some(sample))
+            }
         };
+        let store = Store::open_read_only(&database)?;
+        let entries = store.list_snapshots()?;
+        // Contoso is in nobody's config, and says its own name and tags.
+        let document = match sample {
+            Some(_) => None,
+            None => load_config().ok(),
+        };
+        let company = sample.as_ref().map(|sample| sample.company.clone());
+        let snapshots: Vec<_> = entries
+            .iter()
+            .map(|entry| entry.snapshot.clone())
+            .filter(|s| s.status.is_usable())
+            .map(|s| Snapshot {
+                id: s.id,
+                name: document
+                    .as_ref()
+                    .and_then(|doc| {
+                        doc.values
+                            .tenants
+                            .values()
+                            .find(|p| p.tenant_id.eq_ignore_ascii_case(&s.tenant_id))
+                    })
+                    .map(|p| p.name.clone())
+                    .or_else(|| company.clone())
+                    .unwrap_or_else(|| s.tenant_id.clone()),
+                tenant: s.tenant_id,
+                date: s.created_at.format("%d %b %Y · %H:%M UTC").to_string(),
+                status: s.status.as_str().into(),
+            })
+            .collect();
+        let current = snapshots
+            .iter()
+            .position(|s| source.snapshot.as_ref().is_none_or(|id| id == &s.id))
+            .with_context(|| labels.desktop.shell.empty_title.clone())?;
+        let id = &snapshots[current].id;
+        let store = store.with_tenant(Some(&snapshots[current].tenant));
+        let mut inventory = Inventory {
+            subscriptions: store.subscriptions(id)?,
+            groups: store.resource_groups(id)?,
+            resources: store.resources(id)?,
+            findings: store.findings(id)?,
+            edges: store.edges(id)?,
+        };
+        let queries = store.query_result_names(id)?;
+        let runs: Vec<_> = store
+            .query_runs(id)?
+            .into_iter()
+            .map(|r| Run {
+                query_name: r.query_name,
+                category: r.category,
+                row_count: r.row_count,
+                duration_ms: r.duration_ms,
+                error: r.error,
+                provenance: r.provenance.and_then(|v| serde_json::to_value(v).ok()),
+            })
+            .collect();
+        let history = entries
+            .iter()
+            .filter(|v| {
+                v.snapshot.status.is_usable() && v.snapshot.tenant_id == snapshots[current].tenant
+            })
+            .map(|v| Observation {
+                id: v.snapshot.id.clone(),
+                date: v.snapshot.created_at.format("%d %b %Y · %H:%M").to_string(),
+                status: v.snapshot.status.as_str().to_owned(),
+                notes: v.snapshot.notes.clone(),
+                resources: v.resources,
+                findings: v.findings,
+                subscriptions: v.subscriptions,
+            })
+            .collect();
+        let required = sample.map(|sample| sample.required_tags).or_else(|| {
+            let config = document?.for_snapshot(&snapshots[current].tenant).ok()?;
+            Some(config.audit.required_tags)
+        });
         inventory.findings.sort_by(|a, b| {
             (a.severity, &a.query_name, &a.resource_id).cmp(&(
                 b.severity,
@@ -424,6 +307,7 @@ impl Estate {
         }
         Ok(Arc::new(Self {
             path: source.path,
+            database,
             runs,
             history,
             required,
@@ -432,7 +316,6 @@ impl Estate {
             edges: inventory.edges,
             findings: inventory.findings,
             governance,
-            comparison,
             snapshots,
             current,
             subscriptions,
@@ -447,7 +330,6 @@ impl Estate {
             pack_error,
             inventory: directory,
             descriptions,
-            sample_queries,
         }))
     }
 
@@ -497,24 +379,11 @@ impl Estate {
             anyhow::bail!("{error}");
         }
         let snapshot = self.snapshot();
-        let store = self
-            .path
-            .as_deref()
-            .map(Store::open_read_only)
-            .transpose()?
-            .map(|s| s.with_tenant(Some(&snapshot.tenant)));
+        let store = Store::open_read_only(&self.database)?.with_tenant(Some(&snapshot.tenant));
         let id = &self.rows[ix].resource.id;
         let mut results = vec![];
         for (name, column) in &self.join_columns {
-            let rows = if let Some(store) = &store {
-                store.query_results_for_resource(&snapshot.id, name, column, id)?
-            } else {
-                self.sample_queries[name]
-                    .iter()
-                    .filter(|r| self.query_resource(name, r) == Some(ix))
-                    .cloned()
-                    .collect()
-            };
+            let rows = store.query_results_for_resource(&snapshot.id, name, column, id)?;
             if !rows.is_empty() {
                 results.push((name.clone(), column.clone(), rows));
             }
@@ -524,47 +393,16 @@ impl Estate {
 
     pub(crate) fn summaries(&self, labels: &Labels) -> Result<Vec<EvidenceTable>> {
         let snapshot = self.snapshot();
-        if let Some(path) = &self.path {
-            let store = Store::open_read_only(path)?.with_tenant(Some(&snapshot.tenant));
-            let report = azdocs::report::ReportContext::build_for_desktop(&store, &snapshot.id)?;
-            return Ok(report.posture.tables(labels));
-        }
-        let date = self
-            .history
-            .iter()
-            .find(|entry| entry.id == snapshot.id)
-            .context("sample snapshot timestamp")?
-            .created_at;
-        let runs = self
-            .runs
-            .iter()
-            .map(|r| azdocs::model::QueryRun {
-                query_name: r.query_name.clone(),
-                category: r.category.clone(),
-                row_count: r.row_count,
-                duration_ms: r.duration_ms,
-                error: r.error.clone(),
-                rows_dropped: None,
-                provenance: None,
-            })
-            .collect::<Vec<_>>();
-        let resources = self
-            .rows
-            .iter()
-            .map(|row| row.resource.clone())
-            .collect::<Vec<_>>();
-        Ok(PostureReport::build(&self.sample_queries, &runs, date, &resources).tables(labels))
+        let store = Store::open_read_only(&self.database)?.with_tenant(Some(&snapshot.tenant));
+        let report = azdocs::report::ReportContext::build_for_desktop(&store, &snapshot.id)?;
+        Ok(report.posture.tables(labels))
     }
 
     pub fn query(&self, name: &str) -> Result<Vec<Value>> {
-        if let Some(path) = &self.path {
-            let snapshot = self.snapshot();
-            Ok(Store::open_read_only(path)?
-                .with_tenant(Some(&snapshot.tenant))
-                .query_results(&snapshot.id, name)?)
-        } else {
-            Ok(self.sample_queries.get(name).cloned().unwrap_or_default())
-        }
+        let snapshot = self.snapshot();
+        Ok(Store::open_read_only(&self.database)?
+            .with_tenant(Some(&snapshot.tenant))
+            .query_results(&snapshot.id, name)?)
     }
 }
 
@@ -683,6 +521,7 @@ impl Inventory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use azdocs::collect::ingest::resource_from_row;
     use azdocs::model::SnapshotStatus;
     use serde_json::json;
 

@@ -19,6 +19,11 @@ are cut from the Unreleased section at tag time; see
   through the sidebar.
 - Infrastructure as Code: starter Bicep, Terraform and Azure CLI files from a
   snapshot, with `azdocs iac` and in the desktop app.
+- A new sample estate, Contoso, modelled on Microsoft's own fictional company: about 340
+  resources in 14 subscriptions across seven regions, with an AI platform, containers,
+  data, desktops and six snapshots. The desktop app opens it when there is no database,
+  and exports reports and diagrams from it. `azdocs sample` writes it as a database. It is
+  described in two files, so new Azure services are easy to add.
 - **Show on map** wherever the desktop app names a resource. It opens the group,
   selects the resource and brings it into view.
 - **Focus mode** gives the map the whole window and keeps only the connections of
@@ -26,6 +31,15 @@ are cut from the Unreleased section at tag time; see
 - The estate map and Regions can be saved as an SVG, still or animated.
 - Charts in **Review**, beside the list. Findings, Tags and Changes each show how
   much, what and where, and selecting a bar or a cell filters the list.
+- Three printed reports in place of one. **Infrastructure** says what is deployed, where
+  it runs and how it connects. **Findings** says what to fix first and how. The **full**
+  report has both, with a summary in front and lists behind. Choose with
+  `azdocs report --report infrastructure|findings|full`. Each has its own cover, and
+  charts on nearly every page.
+- PowerPoint: `azdocs report --format pptx` writes a summary deck of the same report,
+  with real text, shapes and speaker notes to edit.
+- `azdocs report --everything` prints every resource, connection, finding and piece of
+  evidence, with nothing cut.
 - **Settings › About**, with the version, links, licences and updates. The app asks
   GitHub for a new version when it opens and once a day, unless you turn that off. A
   Mac app from the disk image can then replace itself, Homebrew copies show the
@@ -33,6 +47,19 @@ are cut from the Unreleased section at tag time; see
 
 ### Changed
 
+- The PDF, Word, Excel, HTML and draw.io files have the desktop app's look: white pages,
+  grey panels, bold headings and colour kept for data.
+- The Excel workbook opens on a summary with native charts and links to every sheet, and
+  every table can be sorted and filtered.
+- The draw.io workbook opens on an index that links to every sheet. It has new sheets for
+  private links and security groups, a link to each resource group in the portal, and
+  clearer network and resource group drawings.
+- **Publish** in the desktop app shows the real covers of your reports, and pictures of
+  the workbook and diagrams, to choose from.
+- **Infrastructure as Code** in the desktop app shows the code on each cover, how many
+  resources need a general fallback, and a list of what to resolve before you deploy.
+- `azdocs report --format all` includes PowerPoint.
+- The PDF is set in Inter. Word and PowerPoint use Arial.
 - A new logo: three snapshots leaning into an A, with a warm dot for the finding
   they share. It is in the app icons, reports and draw.io files.
 - The desktop app is now native, drawn with GPUI, and replaces the Tauri version.
@@ -63,6 +90,17 @@ are cut from the Unreleased section at tag time; see
 
 ### Removed
 
+- The Field Report theme. A configuration with `theme = "field-report"` stops
+  `azdocs report` with an error that names the themes there are; remove the line. The
+  desktop app uses the built-in theme.
+- Theme settings that only the old reports used: `cover = "editorial"`,
+  `table = "hairline"`, `pdf_use_docx_fonts`, `running_header`, `divider_pages`,
+  `reference_scale`, `reference_table_borders` and `reference_table_inset_pt`. A custom
+  theme that still has one of them does not load.
+- The assessment and the separate technical reference. `--include-reference` still works
+  and does what `--everything` does. In a custom wording file, `[report.assessment]` and
+  `[report.type_index]` have made way for the sections of the new reports.
+- `[report] max_figure_nodes` no longer does anything. It is still accepted.
 - The Windows setup `.exe`, and the Linux AppImage and RPM packages. Use the MSI,
   the DEB or the new archive.
 - Editing some advanced branding overrides for a single tenant in the app. They

@@ -7,6 +7,7 @@ mod explorer;
 mod glass;
 mod queries;
 mod record;
+mod sample_estate;
 mod shell;
 mod theme;
 mod updates;
@@ -162,6 +163,8 @@ pub fn run(launch: Launch) -> anyhow::Result<()> {
                 }
             })
             .detach();
+            cx.on_app_quit(|_| async { sample_estate::close() })
+                .detach();
             let setup = source.path.is_none();
             let opened = open_workspace(source, bounds, cx);
             cx.spawn(async move |cx| match opened.await {

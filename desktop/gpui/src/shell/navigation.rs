@@ -154,11 +154,7 @@ impl Shell {
             &w.desktop.settings.editor["tenants"],
             SourceAction::Manage,
         ));
-        let name = if e.path.is_some() {
-            &snap.name
-        } else {
-            &g.sample_label
-        };
+        let name = &snap.name;
         let p = palette(cx);
         let read_only = !self.route.writes();
         let kind = match &e.path {
@@ -309,12 +305,9 @@ impl Shell {
                                 .gap_1()
                                 .text_xs()
                                 .text_color(p.secondary)
-                                .when(e.path.is_some(), |v| {
-                                    v.child(
-                                        dot(if complete { p.success } else { p.warning })
-                                            .size(px(6.)),
-                                    )
-                                })
+                                .child(
+                                    dot(if complete { p.success } else { p.warning }).size(px(6.)),
+                                )
                                 .child(div().truncate().child(if self.loading.is_some() {
                                     w.desktop.shell.loading_title.clone()
                                 } else {

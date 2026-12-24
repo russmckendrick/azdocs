@@ -1,0 +1,694 @@
+# What Azure Resource Graph returns for each service, for the sample estate.
+#
+# `contoso.toml` says what the company runs; this file fills in the rest. To
+# teach the sample a new Azure service, add its type here with sensible, secure
+# defaults, then use it there. No Rust changes.
+#
+#   [types."Provider/kind"]   what a resource looks like unless it says otherwise.
+#                             `children` lists hold named members Azure gives ids;
+#                             `prefix` is Microsoft's abbreviation for its names,
+#                             left out where Azure names it or has none.
+#   [parts.name]              resources that always come together, with parameters.
+#   [[links]]                 settings Azure repeats on the far end of a reference.
+#
+# Placeholders: {name} {location} {group} {subscription_id} {tenant} and, in a
+# part, its parameters. {id:other-resource} {uuid:any words} {hash:any words}
+# {octet:any words} {date:days from the newest snapshot} {taken:days from this one}
+
+# ---------------------------------------------------------------- networking
+
+[types."Microsoft.Network/virtualNetworks"]
+prefix = "vnet"
+children = ["subnets", "virtualNetworkPeerings"]
+properties = { enableDdosProtection = false, privateEndpointVNetPolicies = "Disabled", subnets = [] }
+
+[types."Microsoft.Network/networkSecurityGroups"]
+prefix = "nsg"
+children = ["securityRules"]
+properties = { securityRules = [] }
+
+[types."Microsoft.Network/routeTables"]
+prefix = "rt"
+children = ["routes"]
+properties = { disableBgpRoutePropagation = true, routes = [] }
+
+[types."Microsoft.Network/publicIPAddresses"]
+prefix = "pip"
+sku = { name = "Standard", tier = "Regional" }
+zones = ["1", "2", "3"]
+properties = { publicIPAllocationMethod = "Static", publicIPAddressVersion = "IPv4", idleTimeoutInMinutes = 4, ipAddress = "203.0.113.{octet:{name}}" }
+
+[types."Microsoft.Network/networkInterfaces"]
+prefix = "nic"
+children = ["ipConfigurations"]
+properties = { enableAcceleratedNetworking = true, enableIPForwarding = false }
+
+[types."Microsoft.Network/azureFirewalls"]
+prefix = "afw"
+children = ["ipConfigurations"]
+zones = ["1", "2", "3"]
+properties = { sku = { name = "AZFW_VNet", tier = "Premium" }, threatIntelMode = "Deny" }
+
+[types."Microsoft.Network/firewallPolicies"]
+prefix = "afwp"
+properties = { sku = { tier = "Premium" }, threatIntelMode = "Deny", intrusionDetection = { mode = "Deny" }, dnsSettings = { enableProxy = true }, ruleCollectionGroups = [{ id = "platform" }, { id = "workloads" }] }
+
+[types."Microsoft.Network/bastionHosts"]
+prefix = "bas"
+children = ["ipConfigurations"]
+sku = { name = "Standard" }
+properties = { scaleUnits = 2, enableTunneling = true, dnsName = "bst-{uuid:{name}}.bastion.azure.com" }
+
+[types."Microsoft.Network/virtualNetworkGateways"]
+prefix = ["vgw", "vpng", "ergw"]
+children = ["ipConfigurations"]
+properties = { enableBgp = true, activeActive = false, vpnGatewayGeneration = "Generation2" }
+
+[types."Microsoft.Network/localNetworkGateways"]
+prefix = "lgw"
+properties = { bgpSettings = { asn = 65010 } }
+
+[types."Microsoft.Network/connections"]
+prefix = "con"
+properties = { connectionStatus = "Connected", routingWeight = 0 }
+
+[types."Microsoft.Network/expressRouteCircuits"]
+prefix = "erc"
+sku = { name = "Premium_MeteredData", tier = "Premium", family = "MeteredData" }
+properties = { circuitProvisioningState = "Enabled", serviceProviderProvisioningState = "Provisioned", globalReachEnabled = false }
+
+[types."Microsoft.Network/ddosProtectionPlans"]
+properties = {}
+
+[types."Microsoft.Network/dnsResolvers"]
+prefix = "dnspr"
+properties = { dnsResolverState = "Connected" }
+
+[types."Microsoft.Network/privateDnsZones"]
+location = "global"
+properties = { numberOfRecordSets = 6, maxNumberOfRecordSets = 25000 }
+
+[types."Microsoft.Network/privateDnsZones/virtualNetworkLinks"]
+location = "global"
+properties = { registrationEnabled = false, virtualNetworkLinkState = "Completed" }
+
+[types."Microsoft.Network/dnsZones"]
+location = "global"
+properties = { zoneType = "Public", maxNumberOfRecordSets = 10000, nameServers = ["ns1-04.azure-dns.com.", "ns2-04.azure-dns.net.", "ns3-04.azure-dns.org.", "ns4-04.azure-dns.info."] }
+
+[types."Microsoft.Network/privateEndpoints"]
+prefix = "pep"
+properties = {}
+
+[types."Microsoft.Network/loadBalancers"]
+prefix = ["lbi", "lbe"]
+children = ["frontendIPConfigurations", "backendAddressPools", "loadBalancingRules", "probes"]
+sku = { name = "Standard", tier = "Regional" }
+properties = {}
+
+[types."Microsoft.Network/applicationGateways"]
+prefix = "agw"
+children = ["gatewayIPConfigurations", "frontendIPConfigurations", "backendAddressPools", "httpListeners", "requestRoutingRules"]
+zones = ["1", "2", "3"]
+properties = { sku = { name = "WAF_v2", tier = "WAF_v2", capacity = 2 }, enableHttp2 = true, operationalState = "Running" }
+
+[types."Microsoft.Network/applicationGatewayWebApplicationFirewallPolicies"]
+prefix = "waf"
+properties = { policySettings = { mode = "Prevention", state = "Enabled", requestBodyCheck = true }, managedRules = { managedRuleSets = [{ ruleSetType = "Microsoft_DefaultRuleSet", ruleSetVersion = "2.1" }, { ruleSetType = "Microsoft_BotManagerRuleSet", ruleSetVersion = "1.1" }] } }
+
+[types."Microsoft.Cdn/profiles"]
+prefix = "afd"
+location = "global"
+kind = "frontdoor"
+sku = { name = "Premium_AzureFrontDoor" }
+properties = { frontDoorId = "{uuid:{name}}", resourceState = "Active", originResponseTimeoutSeconds = 60 }
+
+[types."Microsoft.Cdn/profiles/afdEndpoints"]
+prefix = "fde"
+location = "global"
+properties = { hostName = "{name}-{hash:{name}}.z01.azurefd.net", enabledState = "Enabled" }
+
+[types."Microsoft.Network/frontDoorWebApplicationFirewallPolicies"]
+prefix = "fdfp"
+location = "global"
+sku = { name = "Premium_AzureFrontDoor" }
+properties = { policySettings = { mode = "Prevention", enabledState = "Enabled", requestBodyCheck = "Enabled" }, managedRules = { managedRuleSets = [{ ruleSetType = "Microsoft_DefaultRuleSet", ruleSetVersion = "2.1" }, { ruleSetType = "Microsoft_BotManagerRuleSet", ruleSetVersion = "1.1" }] } }
+
+[types."Microsoft.Network/trafficManagerProfiles"]
+prefix = "traf"
+location = "global"
+properties = { profileStatus = "Enabled", trafficRoutingMethod = "Performance", dnsConfig = { relativeName = "{name}", fqdn = "{name}.trafficmanager.net", ttl = 60 }, monitorConfig = { protocol = "HTTPS", port = 443, path = "/healthz", profileMonitorStatus = "Online" } }
+
+# ------------------------------------------------------------------- compute
+
+[types."Microsoft.Compute/virtualMachines"]
+prefix = "vm"
+properties = { hardwareProfile = { vmSize = "Standard_D2s_v5" }, securityProfile = { securityType = "TrustedLaunch", encryptionAtHost = true, uefiSettings = { secureBootEnabled = true, vTpmEnabled = true } }, diagnosticsProfile = { bootDiagnostics = { enabled = true } }, extended = { instanceView = { powerState = { code = "PowerState/running", displayStatus = "VM running" } } } }
+
+[types."Microsoft.Compute/virtualMachines/extensions"]
+properties = { autoUpgradeMinorVersion = true, enableAutomaticUpgrade = true }
+
+[types."Microsoft.Compute/disks"]
+prefix = ["osdisk", "disk"]
+sku = { name = "Premium_LRS", tier = "Premium" }
+properties = { diskState = "Attached", publicNetworkAccess = "Disabled", networkAccessPolicy = "DenyAll", timeCreated = "{date:-260}" }
+
+[types."Microsoft.Compute/diskEncryptionSets"]
+prefix = "des"
+identity = { type = "SystemAssigned", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+properties = { encryptionType = "EncryptionAtRestWithCustomerKey", rotationToLatestKeyVersionEnabled = true }
+
+[types."Microsoft.Compute/virtualMachineScaleSets"]
+prefix = "vmss"
+sku = { name = "Standard_D4s_v5", tier = "Standard", capacity = 2 }
+zones = ["1", "2", "3"]
+properties = { orchestrationMode = "Flexible", platformFaultDomainCount = 1 }
+
+[types."Microsoft.Compute/snapshots"]
+prefix = "snap"
+sku = { name = "Standard_ZRS", tier = "Standard" }
+properties = { diskSizeGB = 128, diskState = "Unattached", incremental = true }
+
+[types."Microsoft.Web/serverfarms"]
+prefix = "asp"
+kind = "linux"
+sku = { name = "P1v3", tier = "PremiumV3", size = "P1v3", family = "Pv3", capacity = 3 }
+properties = { status = "Ready", zoneRedundant = true, reserved = true, numberOfSites = 0 }
+
+[types."Microsoft.Web/sites"]
+prefix = ["app", "func"]
+kind = "app,linux"
+properties = { state = "Running", enabled = true, httpsOnly = true, clientCertEnabled = false, publicNetworkAccess = "Disabled", defaultHostName = "{name}.azurewebsites.net", vnetRouteAllEnabled = true, siteConfig = { minTlsVersion = "1.2", ftpsState = "Disabled", alwaysOn = true, http20Enabled = true, linuxFxVersion = "DOTNETCORE|10.0" } }
+
+[types."Microsoft.Web/sites/slots"]
+kind = "app,linux"
+properties = { state = "Running", enabled = true, httpsOnly = true, publicNetworkAccess = "Disabled" }
+
+[types."Microsoft.Web/staticSites"]
+prefix = "stapp"
+sku = { name = "Standard", tier = "Standard" }
+properties = { provider = "DevOps", branch = "main", stagingEnvironmentPolicy = "Enabled", publicNetworkAccess = "Enabled", customDomains = [] }
+
+[types."Microsoft.Web/certificates"]
+properties = { issuer = "Contoso Issuing CA 02", thumbprint = "{hash:{name} a}{hash:{name} b}{hash:{name} c}{hash:{name} d}{hash:{name} e}" }
+
+[types."Microsoft.App/managedEnvironments"]
+prefix = "cae"
+properties = { zoneRedundant = true, publicNetworkAccess = "Disabled", workloadProfiles = [{ name = "Consumption", workloadProfileType = "Consumption" }], peerAuthentication = { mtls = { enabled = true } } }
+
+[types."Microsoft.App/containerApps"]
+prefix = "ca"
+properties = { runningStatus = "Running", configuration = { activeRevisionsMode = "Single", ingress = { external = false, targetPort = 8080, transport = "Auto", allowInsecure = false } }, template = { scale = { minReplicas = 2, maxReplicas = 10 } } }
+
+[types."Microsoft.ContainerRegistry/registries"]
+prefix = "cr"
+sku = { name = "Premium", tier = "Premium" }
+properties = { loginServer = "{name}.azurecr.io", adminUserEnabled = false, anonymousPullEnabled = false, publicNetworkAccess = "Disabled", networkRuleSet = { defaultAction = "Deny" }, zoneRedundancy = "Enabled", dataEndpointEnabled = true }
+
+[types."Microsoft.ContainerService/managedClusters"]
+prefix = "aks"
+sku = { name = "Base", tier = "Standard" }
+properties = { kubernetesVersion = "1.34", powerState = { code = "Running" }, enableRBAC = true, disableLocalAccounts = true, aadProfile = { managed = true, enableAzureRBAC = true }, apiServerAccessProfile = { enablePrivateCluster = true }, networkProfile = { networkPlugin = "azure", networkPluginMode = "overlay", networkPolicy = "cilium", networkDataplane = "cilium", outboundType = "userDefinedRouting" }, securityProfile = { defender = { securityMonitoring = { enabled = true } }, workloadIdentity = { enabled = true } }, autoUpgradeProfile = { upgradeChannel = "stable", nodeOSUpgradeChannel = "NodeImage" } }
+
+[types."Microsoft.HybridCompute/machines"]
+prefix = "arcs"
+identity = { type = "SystemAssigned", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+properties = { status = "Connected", agentVersion = "1.58.03228.2572", cloudMetadata = { provider = "N/A" }, detectedProperties = { manufacturer = "HPE", model = "ProLiant DL380 Gen10", processorCount = "2" }, lastStatusChange = "{date:-161}" }
+
+[types."Microsoft.HybridCompute/machines/extensions"]
+properties = { autoUpgradeMinorVersion = true }
+
+[types."Microsoft.DesktopVirtualization/hostPools"]
+prefix = "vdpool"
+properties = { hostPoolType = "Pooled", loadBalancerType = "BreadthFirst", maxSessionLimit = 12, preferredAppGroupType = "Desktop", startVMOnConnect = true, validationEnvironment = false, publicNetworkAccess = "EnabledForClientsOnly" }
+
+[types."Microsoft.DesktopVirtualization/applicationGroups"]
+prefix = "vdag"
+kind = "Desktop"
+properties = { applicationGroupType = "Desktop" }
+
+[types."Microsoft.DesktopVirtualization/workspaces"]
+prefix = "vdws"
+properties = { publicNetworkAccess = "Enabled" }
+
+[types."Microsoft.DesktopVirtualization/scalingPlans"]
+prefix = "vdscaling"
+properties = { hostPoolType = "Pooled", schedules = [{ name = "weekdays" }, { name = "weekend" }] }
+
+# ---------------------------------------------------------- data and storage
+
+[types."Microsoft.Storage/storageAccounts"]
+prefix = "st"
+kind = "StorageV2"
+sku = { name = "Standard_GZRS", tier = "Standard" }
+properties = { accessTier = "Hot", supportsHttpsTrafficOnly = true, minimumTlsVersion = "TLS1_2", allowBlobPublicAccess = false, allowSharedKeyAccess = false, defaultToOAuthAuthentication = true, publicNetworkAccess = "Disabled", networkAcls = { defaultAction = "Deny", bypass = "AzureServices", ipRules = [], virtualNetworkRules = [] }, encryption = { keySource = "Microsoft.Storage", requireInfrastructureEncryption = true }, primaryEndpoints = { blob = "https://{name}.blob.core.windows.net/", dfs = "https://{name}.dfs.core.windows.net/" } }
+
+[types."Microsoft.Sql/servers"]
+prefix = "sql"
+kind = "v12.0"
+properties = { version = "12.0", state = "Ready", publicNetworkAccess = "Disabled", minimalTlsVersion = "1.2", restrictOutboundNetworkAccess = "Enabled", fullyQualifiedDomainName = "{name}.database.windows.net", administrators = { administratorType = "ActiveDirectory", principalType = "Group", login = "sg-sql-administrators", sid = "{uuid:sg-sql-administrators}", tenantId = "{tenant}", azureADOnlyAuthentication = true } }
+
+[types."Microsoft.Sql/servers/databases"]
+prefix = "sqldb"
+kind = "v12.0,user,vcore"
+sku = { name = "GP_Gen5", tier = "GeneralPurpose", family = "Gen5", capacity = 4 }
+properties = { status = "Online", zoneRedundant = true, collation = "SQL_Latin1_General_CP1_CI_AS", requestedBackupStorageRedundancy = "GeoZone" }
+
+[types."Microsoft.SqlVirtualMachine/sqlVirtualMachines"]
+prefix = "vm"
+properties = { sqlServerLicenseType = "AHUB", sqlImageOffer = "SQL2022-WS2025", sqlImageSku = "Enterprise", sqlManagement = "Full" }
+
+[types."Microsoft.DocumentDB/databaseAccounts"]
+prefix = "cosno"
+kind = "GlobalDocumentDB"
+properties = { documentEndpoint = "https://{name}.documents.azure.com:443/", databaseAccountOfferType = "Standard", consistencyPolicy = { defaultConsistencyLevel = "Session" }, publicNetworkAccess = "Disabled", disableLocalAuth = true, minimalTlsVersion = "Tls12", enableAutomaticFailover = true, backupPolicy = { type = "Continuous" } }
+
+[types."Microsoft.DBforPostgreSQL/flexibleServers"]
+prefix = "pgsql"
+sku = { name = "Standard_D4ds_v5", tier = "GeneralPurpose" }
+properties = { version = "17", state = "Ready", fullyQualifiedDomainName = "{name}.postgres.database.azure.com", availabilityZone = "1", storage = { storageSizeGB = 256, autoGrow = "Enabled" }, highAvailability = { mode = "ZoneRedundant", standbyAvailabilityZone = "2", state = "Healthy" }, backup = { backupRetentionDays = 35, geoRedundantBackup = "Enabled" }, network = { publicNetworkAccess = "Disabled" }, authConfig = { activeDirectoryAuth = "Enabled", passwordAuth = "Disabled" }, dataEncryption = { type = "SystemManaged" } }
+
+# Azure Managed Redis.
+[types."Microsoft.Cache/redisEnterprise"]
+prefix = "amr"
+sku = { name = "Balanced_B5" }
+properties = { hostName = "{name}.{location}.redis.azure.net", minimumTlsVersion = "1.2", highAvailability = "Enabled", redisVersion = "7.4", publicNetworkAccess = "Disabled", resourceState = "Running" }
+
+[types."Microsoft.Cache/redis"]
+prefix = "redis"
+properties = { sku = { name = "Standard", family = "C", capacity = 1 }, minimumTlsVersion = "1.2", enableNonSslPort = false, publicNetworkAccess = "Enabled", redisVersion = "6.0", hostName = "{name}.redis.cache.windows.net" }
+
+[types."Microsoft.DataFactory/factories"]
+prefix = "adf"
+identity = { type = "SystemAssigned", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+properties = { version = "2018-06-01", publicNetworkAccess = "Disabled", repoConfiguration = { type = "FactoryVSTSConfiguration", accountName = "contoso", repositoryName = "{name}", collaborationBranch = "main" } }
+
+[types."Microsoft.Databricks/workspaces"]
+prefix = "dbw"
+sku = { name = "premium" }
+properties = { publicNetworkAccess = "Disabled", requiredNsgRules = "NoAzureDatabricksRules", workspaceUrl = "adb-{hash:{name}}.azuredatabricks.net" }
+
+[types."Microsoft.Fabric/capacities"]
+prefix = "fc"
+sku = { name = "F64", tier = "Fabric" }
+properties = { state = "Active", administration = { members = ["sg-data-platform@contoso.com"] } }
+
+[types."Microsoft.EventHub/namespaces"]
+prefix = "evhns"
+sku = { name = "Premium", tier = "Premium", capacity = 1 }
+properties = { status = "Active", publicNetworkAccess = "Disabled", disableLocalAuth = true, minimumTlsVersion = "1.2", zoneRedundant = true, serviceBusEndpoint = "https://{name}.servicebus.windows.net:443/" }
+
+[types."Microsoft.ServiceBus/namespaces"]
+prefix = "sbns"
+sku = { name = "Premium", tier = "Premium", capacity = 1 }
+properties = { status = "Active", publicNetworkAccess = "Disabled", disableLocalAuth = true, minimumTlsVersion = "1.2", zoneRedundant = true, serviceBusEndpoint = "https://{name}.servicebus.windows.net:443/" }
+
+[types."Microsoft.RecoveryServices/vaults"]
+prefix = "rsv"
+sku = { name = "RS0", tier = "Standard" }
+identity = { type = "SystemAssigned", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+properties = { publicNetworkAccess = "Disabled", redundancySettings = { standardTierStorageRedundancy = "GeoRedundant", crossRegionRestore = "Enabled" }, securitySettings = { immutabilitySettings = { state = "Locked" }, softDeleteSettings = { softDeleteState = "AlwaysON", softDeleteRetentionPeriodInDays = 30 }, multiUserAuthorization = "Enabled" } }
+
+# ------------------------------------------------------------------------ AI
+
+# Microsoft Foundry: the account, and the projects teams work in.
+[types."Microsoft.CognitiveServices/accounts"]
+prefix = ["aif", "oai", "cs", "di", "spch"]
+kind = "AIServices"
+sku = { name = "S0" }
+identity = { type = "SystemAssigned", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+properties = { endpoint = "https://{name}.cognitiveservices.azure.com/", customSubDomainName = "{name}", publicNetworkAccess = "Disabled", networkAcls = { defaultAction = "Deny" }, disableLocalAuth = true, restrictOutboundNetworkAccess = true, encryption = { keySource = "Microsoft.CognitiveServices" } }
+
+[types."Microsoft.CognitiveServices/accounts/projects"]
+prefix = "proj"
+kind = "AIServices"
+identity = { type = "SystemAssigned", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+properties = {}
+
+[types."Microsoft.Search/searchServices"]
+prefix = "srch"
+sku = { name = "standard" }
+identity = { type = "SystemAssigned", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+properties = { status = "running", hostingMode = "default", replicaCount = 3, partitionCount = 1, publicNetworkAccess = "disabled", disableLocalAuth = true, semanticSearch = "standard", encryptionWithCmk = { enforcement = "Unspecified" } }
+
+[types."Microsoft.MachineLearningServices/workspaces"]
+prefix = ["mlw", "hub", "proj"]
+kind = "Default"
+sku = { name = "Basic", tier = "Basic" }
+identity = { type = "SystemAssigned", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+properties = { publicNetworkAccess = "Disabled", managedNetwork = { isolationMode = "AllowOnlyApprovedOutbound" }, hbiWorkspace = true, v1LegacyMode = false }
+
+# ------------------------------------------- integration, identity, secrets
+
+[types."Microsoft.ApiManagement/service"]
+prefix = "apim"
+sku = { name = "PremiumV2", capacity = 1 }
+identity = { type = "SystemAssigned", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+properties = { gatewayUrl = "https://{name}.azure-api.net", publicNetworkAccess = "Enabled", virtualNetworkType = "Internal", platformVersion = "mtv1", publisherName = "Contoso", publisherEmail = "api-platform@contoso.com" }
+
+[types."Microsoft.Logic/workflows"]
+prefix = "logic"
+identity = { type = "SystemAssigned", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+properties = { state = "Enabled", createdTime = "{date:-210}", accessEndpoint = "https://prod-08.{location}.logic.azure.com:443/workflows/{hash:{name}}" }
+
+[types."Microsoft.EventGrid/systemTopics"]
+prefix = "egst"
+properties = { topicType = "Microsoft.Storage.StorageAccounts" }
+
+[types."Microsoft.AppConfiguration/configurationStores"]
+prefix = "appcs"
+sku = { name = "standard" }
+properties = { endpoint = "https://{name}.azconfig.io", publicNetworkAccess = "Disabled", disableLocalAuth = true, enablePurgeProtection = true, softDeleteRetentionInDays = 7 }
+
+[types."Microsoft.ManagedIdentity/userAssignedIdentities"]
+prefix = "id"
+properties = { clientId = "{uuid:{name} client}", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+
+[types."Microsoft.KeyVault/vaults"]
+prefix = "kv"
+properties = { vaultUri = "https://{name}.vault.azure.net/", tenantId = "{tenant}", sku = { family = "A", name = "premium" }, enableRbacAuthorization = true, enableSoftDelete = true, softDeleteRetentionInDays = 90, enablePurgeProtection = true, publicNetworkAccess = "Disabled", networkAcls = { defaultAction = "Deny", bypass = "AzureServices", ipRules = [], virtualNetworkRules = [] } }
+
+# ---------------------------------------------------------------- monitoring
+
+[types."Microsoft.OperationalInsights/workspaces"]
+prefix = "log"
+properties = { customerId = "{uuid:{name} customer}", sku = { name = "PerGB2018" }, retentionInDays = 180, workspaceCapping = { dailyQuotaGb = -1.0 }, publicNetworkAccessForIngestion = "Enabled", publicNetworkAccessForQuery = "Enabled", features = { disableLocalAuth = true, enableLogAccessUsingOnlyResourcePermissions = true } }
+
+[types."Microsoft.OperationsManagement/solutions"]
+properties = {}
+
+[types."Microsoft.Insights/components"]
+prefix = "appi"
+kind = "web"
+properties = { Application_Type = "web", RetentionInDays = 90, SamplingPercentage = 50.0, IngestionMode = "LogAnalytics", publicNetworkAccessForIngestion = "Enabled", publicNetworkAccessForQuery = "Enabled", DisableLocalAuth = true }
+
+[types."Microsoft.Insights/dataCollectionRules"]
+prefix = "dcr"
+properties = { immutableId = "dcr-{hash:{name}}" }
+
+[types."Microsoft.Insights/actionGroups"]
+prefix = "ag"
+location = "global"
+properties = { enabled = true }
+
+[types."Microsoft.Insights/metricAlerts"]
+location = "global"
+properties = { enabled = true, severity = 2, evaluationFrequency = "PT1M", windowSize = "PT5M", autoMitigate = true }
+
+[types."Microsoft.Dashboard/grafana"]
+prefix = "amg"
+sku = { name = "Standard" }
+identity = { type = "SystemAssigned", principalId = "{uuid:{name} principal}", tenantId = "{tenant}" }
+properties = { grafanaMajorVersion = "12", zoneRedundancy = "Enabled", publicNetworkAccess = "Disabled", apiKey = "Disabled", endpoint = "https://{name}.{hash:{name}}.grafana.azure.com" }
+
+# --------------------------------------------------------------------- parts
+
+# A virtual machine and everything Azure makes beside it. `name` is the part
+# after the abbreviation: `dc-prod-uks-001` gives `vm-dc-prod-uks-001`,
+# `nic-dc-prod-uks-001`, `osdisk-dc-prod-uks-001` and so on.
+[parts.vm]
+needs = ["subnet", "ip"]
+
+[parts.vm.params]
+size = "Standard_D2s_v5"
+os = "Windows"
+image = { publisher = "MicrosoftWindowsServer", offer = "WindowsServer", sku = "2025-datacenter-azure-edition", version = "latest" }
+zone = "1"
+os_disk_gb = 128
+# Sizes in GB, one disk each.
+data_disks = []
+encryption = { type = "EncryptionAtRestWithPlatformKey" }
+# The name of the vault that protects it, or nothing.
+backup = ""
+public_ip = "(unset)"
+agent = "AzureMonitor{os}Agent"
+# What Azure last recorded about it.
+power = "running"
+health = "Available"
+security_updates = 0
+critical_updates = 0
+job = "Completed"
+guest = "Compliant"
+
+[[parts.vm.items]]
+type = "Microsoft.Compute/virtualMachines"
+name = "vm-{name}"
+zones = ["{zone}"]
+[parts.vm.items.properties]
+vmId = "{uuid:vm-{name}}"
+hardwareProfile = { vmSize = "{size}" }
+osProfile = { computerName = "vm-{name}", adminUsername = "azureadmin" }
+storageProfile = { imageReference = "{image}", osDisk = { osType = "{os}", name = "osdisk-{name}", createOption = "FromImage", caching = "ReadWrite", diskSizeGB = "{os_disk_gb}", managedDisk = { id = "{id:osdisk-{name}}" } }, dataDisks = [] }
+networkProfile = { networkInterfaces = [{ id = "{id:nic-{name}}", properties = { primary = true } }] }
+extended = { instanceView = { powerState = { code = "PowerState/{power}", displayStatus = "VM {power}" } } }
+
+[[parts.vm.items]]
+type = "Microsoft.Network/networkInterfaces"
+name = "nic-{name}"
+properties = { ipConfigurations = [{ name = "ipconfig1", properties = { primary = true, privateIPAddress = "{ip}", privateIPAllocationMethod = "Static", subnet = { id = "{subnet}" }, publicIPAddress = "{public_ip}" } }] }
+
+[[parts.vm.items]]
+type = "Microsoft.Compute/disks"
+name = "osdisk-{name}"
+zones = ["{zone}"]
+properties = { osType = "{os}", diskSizeGB = "{os_disk_gb}", encryption = "{encryption}" }
+
+[[parts.vm.items]]
+type = "Microsoft.Compute/disks"
+name = "disk-{name}-{nnn}"
+each = "{data_disks}"
+zones = ["{zone}"]
+managedBy = "{id:vm-{name}}"
+properties = { diskSizeGB = "{item}", encryption = "{encryption}" }
+
+[[parts.vm.items]]
+type = "Microsoft.Compute/virtualMachines/extensions"
+name = "vm-{name}/{agent}"
+properties = { publisher = "Microsoft.Azure.Monitor", type = "{agent}", typeHandlerVersion = "1.38" }
+
+[[parts.vm.items]]
+table = "patchassessmentresources"
+type = "Microsoft.Compute/virtualMachines/patchAssessmentResults"
+name = "assessment-{name}"
+id = "{id:vm-{name}}/patchAssessmentResults/latest"
+properties = { osType = "{os}", status = "Succeeded", rebootPending = false, lastModifiedDateTime = "{taken:-0.4}", availablePatchCountByClassification = { security = "{security_updates}", critical = "{critical_updates}", other = 2 } }
+
+[[parts.vm.items]]
+table = "healthresources"
+type = "Microsoft.ResourceHealth/availabilityStatuses"
+name = "health-{name}"
+id = "{id:vm-{name}}/providers/Microsoft.ResourceHealth/availabilityStatuses/current"
+properties = { targetResourceId = "{id:vm-{name}}", targetResourceType = "microsoft.compute/virtualmachines", availabilityState = "{health}", reasonType = "", occurredTime = "{taken:-2.1}" }
+
+[[parts.vm.items]]
+table = "guestconfigurationresources"
+type = "Microsoft.GuestConfiguration/guestConfigurationAssignments"
+name = "AzureWindowsBaseline-{name}"
+when = "{guest}"
+id = "{id:vm-{name}}/providers/Microsoft.GuestConfiguration/guestConfigurationAssignments/AzureSecurityBaseline"
+properties = { targetResourceId = "{id:vm-{name}}", complianceStatus = "{guest}", lastComplianceStatusChecked = "{taken:-0.6}", guestConfiguration = { name = "AzureSecurityBaseline", version = "1.0" } }
+
+[[parts.vm.items]]
+table = "recoveryservicesresources"
+type = "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems"
+name = "vm;iaasvmcontainerv2;{group};vm-{name}"
+when = "{backup}"
+id = "{id:{backup}}/backupFabrics/Azure/protectionContainers/iaasvmcontainer;iaasvmcontainerv2;{group};vm-{name}/protectedItems/vm;iaasvmcontainerv2;{group};vm-{name}"
+properties = { backupManagementType = "AzureIaasVM", friendlyName = "vm-{name}", sourceResourceId = "{id:vm-{name}}", virtualMachineId = "{id:vm-{name}}", protectionState = "Protected", protectionStatus = "Healthy", lastBackupStatus = "{job}", lastBackupTime = "{taken:-0.3}", lastRecoveryPoint = "{taken:-0.3}", policyId = "{id:{backup}}/backupPolicies/bkpol-vm-daily" }
+
+[[parts.vm.items]]
+table = "recoveryservicesresources"
+type = "Microsoft.RecoveryServices/vaults/backupJobs"
+name = "job-{name}"
+when = "{backup}"
+id = "{id:{backup}}/backupJobs/{uuid:job {name}}"
+properties = { backupManagementType = "AzureIaasVM", operation = "Backup", status = "{job}", entityFriendlyName = "vm-{name}", dataSourceId = "{id:vm-{name}}", startTime = "{taken:-0.3}", endTime = "{taken:-0.27}", duration = "PT43M" }
+
+# A workload's own network: one subnet to run in, one for private endpoints,
+# the rules on both, and a route that sends everything through the hub's
+# firewall. `net` and `pep_net` are the first three numbers of each subnet.
+[parts.spoke]
+needs = ["space", "net", "pep_net", "hub", "firewall_ip"]
+
+[parts.spoke.params]
+delegation = "(unset)"
+rules = [
+  { name = "allow-https-from-contoso", properties = { priority = 100, direction = "Inbound", access = "Allow", protocol = "Tcp", sourceAddressPrefix = "VirtualNetwork", sourcePortRange = "*", destinationAddressPrefix = "*", destinationPortRange = "443" } },
+  { name = "deny-everything-else", properties = { priority = 4096, direction = "Inbound", access = "Deny", protocol = "*", sourceAddressPrefix = "*", sourcePortRange = "*", destinationAddressPrefix = "*", destinationPortRange = "*" } },
+]
+
+[[parts.spoke.items]]
+type = "Microsoft.Network/virtualNetworks"
+name = "vnet-{name}"
+[parts.spoke.items.properties]
+addressSpace = { addressPrefixes = ["{space}"] }
+dhcpOptions = { dnsServers = ["{firewall_ip}"] }
+subnets = [
+  { name = "snet-{name}", properties = { addressPrefix = "{net}.0/24", delegations = "{delegation}", networkSecurityGroup = { id = "{id:nsg-{name}}" }, routeTable = { id = "{id:rt-{name}}" }, privateEndpointNetworkPolicies = "Enabled" } },
+  { name = "snet-pep-{name}", properties = { addressPrefix = "{pep_net}.0/24", networkSecurityGroup = { id = "{id:nsg-{name}}" }, privateEndpointNetworkPolicies = "Enabled" } },
+]
+virtualNetworkPeerings = [{ name = "peer-{name}-to-hub", properties = { peeringState = "Connected", allowVirtualNetworkAccess = true, allowForwardedTraffic = true, allowGatewayTransit = false, useRemoteGateways = true, remoteVirtualNetwork = { id = "{id:{hub}}" } } }]
+
+[[parts.spoke.items]]
+type = "Microsoft.Network/networkSecurityGroups"
+name = "nsg-{name}"
+properties = { securityRules = "{rules}" }
+
+[[parts.spoke.items]]
+type = "Microsoft.Network/routeTables"
+name = "rt-{name}"
+properties = { routes = [{ name = "udr-default-to-firewall", properties = { addressPrefix = "0.0.0.0/0", nextHopType = "VirtualAppliance", nextHopIpAddress = "{firewall_ip}" } }] }
+
+# A private endpoint and the network interface Azure makes for it.
+[parts.pep]
+# `net` is the first three numbers of the subnet's addresses.
+needs = ["target", "service", "subnet", "net"]
+[[parts.pep.items]]
+type = "Microsoft.Network/privateEndpoints"
+name = "{name}"
+properties = { subnet = { id = "{subnet}" }, networkInterfaces = [{ id = "{id:nic-{name}}" }], customNetworkInterfaceName = "nic-{name}", privateLinkServiceConnections = [{ name = "{service}", properties = { privateLinkServiceId = "{id:{target}}", groupIds = ["{service}"], privateLinkServiceConnectionState = { status = "Approved", description = "Approved by the platform team" } } }] }
+[[parts.pep.items]]
+type = "Microsoft.Network/networkInterfaces"
+name = "nic-{name}"
+properties = { enableAcceleratedNetworking = false, privateEndpoint = { id = "{id:{name}}" }, ipConfigurations = [{ name = "{service}", properties = { primary = true, privateIPAddressVersion = "IPv4", privateIPAddress = "{net}.{octet:{name}}", privateIPAllocationMethod = "Dynamic", subnet = { id = "{subnet}" } } }] }
+
+# A private DNS zone and its link to the hub that resolves names for everyone.
+[parts.private_dns]
+needs = ["network"]
+[[parts.private_dns.items]]
+type = "Microsoft.Network/privateDnsZones"
+name = "{name}"
+properties = { numberOfVirtualNetworkLinks = 1 }
+[[parts.private_dns.items]]
+type = "Microsoft.Network/privateDnsZones/virtualNetworkLinks"
+name = "{name}/link-{network}"
+properties = { virtualNetwork = { id = "{id:{network}}" } }
+
+# --------------------------------------------------------------------- links
+
+[[links]]
+from = "Microsoft.Network/virtualNetworks"
+path = "properties.subnets.*.properties.networkSecurityGroup.id"
+to = "properties.subnets"
+how = "add"
+value = { id = "{from}" }
+
+[[links]]
+from = "Microsoft.Network/virtualNetworks"
+path = "properties.subnets.*.properties.routeTable.id"
+to = "properties.subnets"
+how = "add"
+value = { id = "{from}" }
+
+[[links]]
+from = "Microsoft.Network/virtualNetworks"
+path = "properties.ddosProtectionPlan.id"
+to = "properties.virtualNetworks"
+how = "add"
+value = { id = "{from}" }
+
+# A peering is written once, on the spoke. This is the hub's half.
+[[links]]
+from = "Microsoft.Network/virtualNetworks"
+path = "properties.virtualNetworkPeerings.*.properties.remoteVirtualNetwork.id"
+to = "properties.virtualNetworkPeerings"
+how = "add"
+value = { name = "{from_name}", id = "{to}/virtualNetworkPeerings/{from_name}", properties = { peeringState = "Connected", allowVirtualNetworkAccess = true, allowForwardedTraffic = true, allowGatewayTransit = true, useRemoteGateways = false, remoteVirtualNetwork = { id = "{from_resource}" } } }
+
+[[links]]
+from = "Microsoft.Network/networkInterfaces"
+path = "properties.ipConfigurations.*.properties.publicIPAddress.id"
+to = "properties.ipConfiguration"
+how = "set"
+value = { id = "{from}" }
+
+[[links]]
+from = "Microsoft.Network/azureFirewalls"
+path = "properties.ipConfigurations.*.properties.publicIPAddress.id"
+to = "properties.ipConfiguration"
+how = "set"
+value = { id = "{from}" }
+
+[[links]]
+from = "Microsoft.Network/azureFirewalls"
+path = "properties.firewallPolicy.id"
+to = "properties.firewalls"
+how = "add"
+value = { id = "{from}" }
+
+[[links]]
+from = "Microsoft.Network/bastionHosts"
+path = "properties.ipConfigurations.*.properties.publicIPAddress.id"
+to = "properties.ipConfiguration"
+how = "set"
+value = { id = "{from}" }
+
+[[links]]
+from = "Microsoft.Network/virtualNetworkGateways"
+path = "properties.ipConfigurations.*.properties.publicIPAddress.id"
+to = "properties.ipConfiguration"
+how = "set"
+value = { id = "{from}" }
+
+[[links]]
+from = "Microsoft.Network/applicationGateways"
+path = "properties.frontendIPConfigurations.*.properties.publicIPAddress.id"
+to = "properties.ipConfiguration"
+how = "set"
+value = { id = "{from}" }
+
+[[links]]
+from = "Microsoft.Network/applicationGateways"
+path = "properties.firewallPolicy.id"
+to = "properties.applicationGateways"
+how = "add"
+value = { id = "{from}" }
+
+[[links]]
+from = "Microsoft.Network/loadBalancers"
+path = "properties.frontendIPConfigurations.*.properties.publicIPAddress.id"
+to = "properties.ipConfiguration"
+how = "set"
+value = { id = "{from}" }
+
+[[links]]
+from = "Microsoft.Network/privateEndpoints"
+path = "properties.privateLinkServiceConnections.*.properties.privateLinkServiceId"
+to = "properties.privateEndpointConnections"
+how = "add"
+value = { id = "{to}/privateEndpointConnections/{from_name}", properties = { privateEndpoint = { id = "{from_resource}" }, privateLinkServiceConnectionState = { status = "Approved" } } }
+
+[[links]]
+from = "Microsoft.Compute/virtualMachines"
+path = "properties.networkProfile.networkInterfaces.*.id"
+to = "properties.virtualMachine"
+how = "set"
+value = { id = "{from_resource}" }
+
+[[links]]
+from = "Microsoft.Compute/virtualMachines"
+path = "properties.storageProfile.osDisk.managedDisk.id"
+to = "managedBy"
+how = "set"
+value = "{from_resource}"
+
+# Only a data disk names its machine; the machine lists them.
+[[links]]
+from = "Microsoft.Compute/disks"
+path = "managedBy"
+to = "properties.storageProfile.dataDisks"
+how = "add"
+value = { name = "{from_name}", createOption = "Attach", caching = "ReadOnly", managedDisk = { id = "{from_resource}" } }
+
+[[links]]
+from = "Microsoft.Web/sites"
+path = "properties.serverFarmId"
+to = "properties.numberOfSites"
+how = "count"
+
+[[links]]
+from = "Microsoft.DesktopVirtualization/workspaces"
+path = "properties.applicationGroupReferences.*"
+to = "properties.workspaceArmPath"
+how = "set"
+value = "{from_resource}"

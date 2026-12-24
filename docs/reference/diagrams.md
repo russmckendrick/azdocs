@@ -24,24 +24,38 @@ azdocs report  --format pdf        # summarised, page-width canvases
 azdocs diagram --type resource-groups --format svg   # full detail
 ```
 
-## Assessment figures use the shared pipeline
+## Reports use the shared pipeline
 
-The default PDF/Word assessment selects focused relationship figures rather
-than an exhaustive estate hierarchy. `graph/assessment.rs` creates
-`EstateGraph`s, and `assets.rs` sends them through the same `page`, `layout`,
-`route`, `text`, `icons`, `svg` and `png` components used elsewhere. Report composition
-must never draw its own cards, positions, paths, colours or text wrapping.
+The PDF and Word reports draw two kinds of graph, both picked by
+`assets::build_studies`: the peered networks, and the resource groups worth a
+picture. A group with a handful of resources, or of one or two types, is a list and
+not a picture. `--everything` draws every group that would say more than its list,
+largest first, up to `[report] max_group_diagrams`.
 
-Studies select up to two connection types, ranked by cross-group links and then
-connection count. All links in selected types are retained, grouped by destination
-and split at the node budget. A figure follows the sources feeding one destination
-so crossing lines cannot imply an unrecorded junction.
-Figures fold known NIC/disk/child attachments
-with explicit counts, retain named external group frames, and split large
-connection sets. Counts describe all resources represented by an aggregate,
-not a claim that every member has every drawn connection. Captions and adjacent
-evidence tables explain the scope. The optional technical reference includes
-resource-group summary diagrams, subject to the caps below, and complete registers.
+They go through the same `page`, `layout`, `route`, `text`, `icons`, `svg` and `png`
+components as every other diagram. Report composition must never draw its own cards,
+positions, paths or text wrapping for resources and connections. Charts are a different
+thing: bars, rings, spans and tiles come from `report/figure`, which draws a closed set of
+forms from the theme.
+
+Figures fold known NIC, disk and child attachments with explicit counts, retain named
+external group frames, and split large connection sets. Counts describe all resources
+represented by an aggregate, not a claim that every member has every drawn connection.
+
+## The workbook
+
+`diagram/workbook.rs` decides which sheets the draw.io file has; `drawio.rs` draws them.
+
+- The first sheet is an **index** (`drawio/index.rs`): every other sheet by name, with
+  how much is on it, as a link.
+- Then the estate: **Network**, **Private links**, **Security groups** and **Regions**. A
+  sheet with nothing to show is left out.
+- Then one sheet for each resource group with something in it, in the index's order.
+
+Each sheet has a heading that says what it shows, a link back to the index and, for a
+group, a link to it in the Azure portal. Private links and security groups use
+`LayoutMode::Columns`: rows on the left joined to what they use on the right, each line
+straight across.
 
 ## Page sizing
 
@@ -140,14 +154,13 @@ still cross an unrelated box; that is accepted.
 A resource group splits into two zones, following the Azure reference
 topologies:
 
-- **Virtual network** — blue dashed border, resources nested in subnets.
-- **Not in a virtual network** — orange dashed border, everything else,
+- **Virtual network** — pale blue, resources nested in subnets.
+- **Not in a virtual network** — white, everything else,
   aggregated by type in `Summary`.
 
-Headers are top-left, not centred: `[icon] Virtual network · name` with the
-CIDR right-aligned in the same band. The kind reads as a quiet grey prefix so
-the name is what the eye lands on. A centred header competes with the content
-beneath it.
+Headers are top-left, not centred: the icon, then the name, with the CIDR or count
+right-aligned in the same band in grey. The icon and the legend say what kind it is, so
+the name is what the eye lands on. A centred header competes with the content beneath it.
 
 A **neighbourhood** graph (one resource and its direct relationships, as the
 desktop's map draws) is built inside its resource group's frame too, with the
@@ -167,21 +180,25 @@ Tiles beyond `MAX_TILES` (11) collapse into a single
 
 ## Colour
 
-| Element | Hex | Usage |
+| Element | Fill | Border or line |
 |---|---|---|
-| VNet | `#0078D4` | Border and label |
-| Subnet | `#8A8886` | Dashed border |
-| Not in a VNet | `#D97706` / `#B45309` | Border / label |
-| Resource group | `#8A8886` | Dashed border |
-| Peering connected | `#107C10` | Edge |
-| Peering disconnected / initiated | `#D13438` | Edge |
-| Peering state unavailable | `#605E5C` | Neutral edge; no inferred failure |
-| Text primary | `#323130` | Labels |
-| Text secondary | `#605E5C` | Sublabels, CIDRs |
+| Tenant | `#FFFFFF` | `#D2D2D7` |
+| Subscription | `#F5F5F7` | `#D2D2D7` |
+| Resource group | `#F5F5F7` | `#DCDCE0` |
+| Virtual network | `#EAF3FE` | `#8CC0F8` |
+| Subnet | `#FFFFFF` | `#CFDDEE` |
+| Not in a virtual network | `#FFFFFF` | `#DCDCE0` |
+| Peering, connected | | `#248A3D` |
+| Peering, disconnected or initiated | | `#C0000E` |
+| Peering, state not recorded | | `#606065`; it does not imply a failure |
+| Private link, security group | | `#15A58E` |
+| Other connection | | `#606065`, with an arrow |
+| Text; second lines and address ranges | | `#1D1D1F`; `#606065` |
 
-Each container kind has its own dash rhythm — subnet `4,3`, VNet and
-unnetworked `7,4`, resource group `6,5` — so the legend can name them and a
-reader tells them apart by border alone.
+Containers are told apart by fill and depth, as panels are in the desktop app, and no
+border is dashed. Corners tighten inwards, so nested ones stay parallel. The values are in
+`drawio::container_palette`, which the SVG shares. Mermaid has its own class colours,
+chosen to read on GitHub.
 
 Every diagram carries a legend keyed to the kinds actually present
 (`graph::legend_kinds`), so a simple diagram is not captioned with boundaries

@@ -90,7 +90,8 @@ local conventions does not need a fork. Adding Rust should be the exception.
 The desktop combines a balanced Overview page with focused evidence workspaces.
 It looks and behaves like a native app: a see-through, full-height sidebar, one toolbar, the
 system typeface, and neutral greys in light and dark. Saturated colour identifies
-data, signals, selection and primary actions. This look is desktop-only; document exports keep their selected report theme. The
+data, signals, selection and primary actions. The built-in
+report theme carries the same look into documents, and an organisation can replace it. The
 Overview shows each figure once, and leads to the exact stored results behind it.
 See the [design language](docs/reference/design.md).
 

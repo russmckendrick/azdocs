@@ -43,7 +43,7 @@ the illustrative Contoso data.
 | [Tags](../../desktop/gpui/src/shell/review/tags.rs) | Verify key presence, missing keys and recorded audit gaps separately on a snapshot taken before a change of configuration. |
 | [Changes](../../desktop/gpui/src/shell/review/history.rs) | Compare dated values, check removed fields and open the earlier snapshot in another window. |
 | [Collected data](../../desktop/gpui/src/queries.rs) | Search categories, review provenance and open resources only for rows with reliable joins. |
-| [Publish](../../desktop/gpui/src/shell/tools.rs) | Confirm group and subscription scope, technical reference, destination and generated files. |
+| [Publish](../../desktop/gpui/src/shell/tools.rs) | Confirm each cover in PDF, Word and PowerPoint, Include everything, group and subscription scope, destination and generated files. In Infrastructure as Code: each language, the file list open and closed, Next, Copy file and an export. |
 | [Settings](../../desktop/gpui/src/shell/tools/settings.rs) | Verify unsaved edit protection when leaving for Collect snapshot or Website screenshots, motion preferences and redacted diagnostics. |
 
 ## Native capabilities to build next

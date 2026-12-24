@@ -20,9 +20,10 @@ by id. See [snapshots](snapshots.md).
 
 ## The report says "Showing 20 of 300 rows". Where is the rest?
 
-Printed formats stop tables at `[report] max_evidence_rows` and say so; the
-CSV and XLSX exports and the snapshot database hold everything. See
-[reports › honest caps](reports.md#honest-caps).
+Reports stop tables at `[report] max_evidence_rows` and say so. Export with
+`--everything` to print every row; the CSV and Excel exports and the snapshot
+database also hold everything. See
+[reports › include everything](reports.md#include-everything).
 
 ## A finding names a resource that is not in the inventory. Is that a bug?
 

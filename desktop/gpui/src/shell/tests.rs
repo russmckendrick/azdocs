@@ -287,8 +287,20 @@ fn unit_every_view_renders_and_marks_its_tab(cx: &mut TestAppContext) {
                 Route::Regions => assert!(win.find("region-search").visible()),
                 Route::Exports => {
                     assert!(win.find("folder").visible());
-                    assert!(win.find(("export-style", 0usize)).bounds().size.width > px(200.));
-                    win.click(("export-style", 1usize), cx);
+                    assert!(win.find("generate").visible());
+                    let cover = |id: &'static str| win.find(id).bounds().size;
+                    assert!(cover("full-report").width > px(150.));
+                    assert!(cover("full-report").height > cover("full-report").width);
+                    win.click("findings-report", cx);
+                }
+                Route::Iac => {
+                    for language in ["iac-bicep", "iac-terraform", "iac-azcli"] {
+                        win.click(language, cx);
+                        win.render_frame(cx);
+                        assert!(win.find("iac-copy-file").visible(), "{language}");
+                        assert!(win.find(language).bounds().size.width > px(150.));
+                    }
+                    assert!(win.find("iac-export-folder").visible());
                 }
                 Route::Settings => assert!(win.find("load-config").visible()),
                 Route::Findings | Route::Governance | Route::Changes => {
@@ -302,6 +314,32 @@ fn unit_every_view_renders_and_marks_its_tab(cx: &mut TestAppContext) {
         })
         .unwrap();
     }
+}
+
+#[gpui_kit::test]
+fn unit_code_folds_its_files_away_at_minimum_size(cx: &mut TestAppContext) {
+    let (window, shell) = open_at(cx, 960., 590.);
+    cx.update_window(window, |_, win, cx| go(&shell, Route::Iac, win, cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        assert!(win.try_find(("iac-file", 0usize)).is_none());
+        for id in [
+            "iac-azcli",
+            "iac-copy-file",
+            "iac-folder",
+            "iac-export-folder",
+        ] {
+            let bounds = win.find(id).bounds();
+            assert!(bounds.right() <= px(960.), "{id}");
+            assert!(bounds.bottom() <= px(590.), "{id}");
+        }
+        win.click("iac-files", cx);
+        win.render_frame(cx);
+        assert!(win.find(("iac-file", 0usize)).visible());
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]

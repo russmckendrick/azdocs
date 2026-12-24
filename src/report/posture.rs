@@ -249,6 +249,27 @@ impl PostureReport {
         self.tables_with_words(&labels.report.posture)
     }
 
+    /// The figures in [`Self::tables`], for a format that can add them up.
+    /// None where the table prints words.
+    pub(crate) fn figures(&self) -> Vec<Vec<Vec<Option<f64>>>> {
+        let figure = |cell: &Cell| match cell {
+            Cell::Count(value) => Some(*value as f64),
+            Cell::Number(value) => Some(value.round()),
+            Cell::Amount(value) => Some((value * 100.0).round() / 100.0),
+            Cell::Text(_) | Cell::Label(_) | Cell::Unknown => None,
+        };
+        self.datasets
+            .iter()
+            .map(|dataset| {
+                dataset
+                    .rows
+                    .iter()
+                    .map(|row| row.iter().map(figure).collect())
+                    .collect()
+            })
+            .collect()
+    }
+
     /// Desktop retains these resolved words on the backend; only rendered evidence crosses IPC.
     pub fn tables_with_words(&self, words: &crate::labels::PostureLabels) -> Vec<EvidenceTable> {
         let label = |key: &str| words.values.get(key).unwrap_or(&words.unknown).clone();

@@ -13,7 +13,7 @@ azdocs diagram --type hierarchy|resources|network|vnets|resource-groups|workbook
 | `network` | VNets/subnets as containers, VMs placed in their subnets, dashed peering edges, NSG associations, private-endpoint links |
 | `vnets` | One diagram per VNet: its subnets and resources, plus dashed stubs to peered VNets |
 | `resource-groups` | One diagram per resource group: VNet subtrees homed there plus a "Not in a virtual network" zone |
-| `workbook` | A single multi-sheet `.drawio` file: network topology, VNet peerings, every per-VNet and per-RG sheet, then a **Regions** sheet with the resource-locations map |
+| `workbook` | A single multi-sheet `.drawio` file: an index that links to every sheet, then Network, Private links, Security groups, a **Regions** map and one sheet for each resource group |
 
 Diagrams exported here are drawn at **full detail** — every resource gets its
 own icon and name, using a natural 1400px working width. The same graphs
@@ -39,8 +39,10 @@ marker. Locations with no place on the map, such as `global`, are listed in
 one caption under it. The sheet is omitted when no resource has a placeable
 region; `svg`/`png` write the map alone as `regions.svg` or `regions.png`.
 
-The desktop's Draw.io Diagram Workbook uses the same workbook output name under
-the directory you choose. Other diagram types and image formats are available
+Every sheet has a heading, a link back to the index and, for a resource group, a link
+to it in the Azure portal.
+
+The desktop's **draw.io workbook** uses the same output name in the folder you choose. Other diagram types and image formats are available
 through the CLI.
 
 A `network` diagram is shaped like this (actual azdocs Mermaid output — GitHub

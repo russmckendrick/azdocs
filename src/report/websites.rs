@@ -1,8 +1,5 @@
 //! Saved raster evidence shared by offline report emitters.
-use super::{
-    document::{Block, TableColumn, TableKind, TableLink},
-    site::html_escape,
-};
+use super::site::html_escape;
 use crate::{
     error::StoreError,
     labels::{Labels, fill},
@@ -11,7 +8,6 @@ use crate::{
 };
 use base64::Engine as _;
 use std::{
-    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     path::Path,
 };
@@ -31,6 +27,9 @@ pub struct WebsiteRow {
     pub target: String,
     pub status: String,
     pub captured_at: Option<String>,
+    /// The same time as it is stored, for a format that has dates.
+    #[serde(skip)]
+    pub captured_stamp: Option<String>,
     pub final_url: Option<String>,
     /// Slug of the saved PNG under `websites/`, when one exists.
     pub image: Option<String>,
@@ -94,7 +93,7 @@ impl WebsiteReport {
             .collect()
     }
 
-    /// One row per website endpoint, worded for a table: the assessment, the
+    /// One row per website endpoint, worded for a table: the reports, the
     /// Markdown index and the workbook all draw this instead of reading the
     /// endpoint and capture records themselves.
     pub fn rows(&self, labels: &Labels) -> Vec<WebsiteRow> {
@@ -110,7 +109,10 @@ impl WebsiteReport {
                         endpoint.status.as_str()
                     },
                 );
-                let captured = capture.filter(|c| !c.png.is_empty() && c.captured_at.is_some());
+                // A data export leaves the pictures in the store, so a missing
+                // one says nothing about whether there was a capture.
+                let stamp = capture.and_then(|c| c.captured_at.clone());
+                let pictured = capture.filter(|c| !c.png.is_empty() && c.captured_at.is_some());
                 WebsiteRow {
                     resource_id: endpoint.resource_id.clone(),
                     resource_name: endpoint.resource_name.clone(),
@@ -120,13 +122,12 @@ impl WebsiteReport {
                         .or_else(|| endpoint.hostname.clone())
                         .unwrap_or_else(|| endpoint.source.clone()),
                     status: words.states.get(state).unwrap_or(&words.no_image).clone(),
-                    captured_at: captured
-                        .and_then(|c| c.captured_at.as_deref())
-                        .map(print_time),
+                    captured_at: stamp.as_deref().map(print_time),
+                    captured_stamp: stamp,
                     final_url: capture
                         .and_then(|c| c.final_url.clone())
                         .filter(|url| capture.is_some_and(|c| *url != c.url)),
-                    image: captured.map(|c| self.image_slug(&c.url)),
+                    image: pictured.map(|c| self.image_slug(&c.url)),
                     error: capture.and_then(|c| c.error.clone()),
                 }
             })
@@ -228,147 +229,6 @@ impl WebsiteReport {
         html.push_str("</section>");
         html
     }
-
-    pub(crate) fn print_blocks<'a>(
-        &'a self,
-        resource_id: &str,
-        labels: &'a Labels,
-        blocks: &mut Vec<Block<'a>>,
-    ) {
-        let ids = BTreeSet::from([resource_id.to_owned()]);
-        let entries = self.entries(Some(&ids));
-        if entries.is_empty() {
-            return;
-        }
-        let words = &labels.common.websites;
-        blocks.push(Block::SubLabel {
-            title: Cow::Borrowed(&words.title),
-        });
-        // Keep the gallery together; every URL and attempt belongs to one
-        // section afterwards, with a table for each website, including those
-        // without a saved image.
-        for endpoint in &entries {
-            if let Some(capture) = endpoint.url.as_ref().and_then(|url| self.captures.get(url))
-                && capture.captured_at.is_some()
-                && !capture.png.is_empty()
-            {
-                blocks.push(Block::RasterImage {
-                    slug: self.image_slug(&capture.url),
-                    png: &capture.png,
-                    caption: Cow::Borrowed(&capture.url),
-                });
-            }
-        }
-        blocks.push(Block::SubLabel {
-            title: Cow::Borrowed(&words.links_title),
-        });
-        for endpoint in entries {
-            let mut rows = Vec::new();
-            let mut links = Vec::new();
-            let capture = endpoint.url.as_ref().and_then(|url| self.captures.get(url));
-            let state = capture.map(|c| c.status.as_str()).unwrap_or(
-                if endpoint.status.as_str() == "ready" {
-                    "pending"
-                } else {
-                    endpoint.status.as_str()
-                },
-            );
-            let status = words.states.get(state).unwrap_or(&words.no_image);
-            let target = endpoint
-                .url
-                .as_deref()
-                .or(endpoint.hostname.as_deref())
-                .unwrap_or(&endpoint.source);
-            if let Some(url) = &endpoint.url {
-                links.push(TableLink {
-                    row: rows.len(),
-                    column: 1,
-                    target: url.clone(),
-                    external: true,
-                });
-            }
-            rows.push(vec![
-                Cow::Borrowed(words.website.as_str()),
-                Cow::Borrowed(target),
-            ]);
-            rows.push(vec![
-                Cow::Borrowed(labels.common.columns.status.as_str()),
-                Cow::Borrowed(status.as_str()),
-            ]);
-            if let Some(capture) = capture {
-                if let Some(time) = &capture.captured_at
-                    && !capture.png.is_empty()
-                {
-                    rows.push(vec![
-                        Cow::Borrowed(words.capture_time.as_str()),
-                        Cow::Owned(print_time(time)),
-                    ]);
-                }
-                if let Some(url) = &capture.final_url
-                    && url != &capture.url
-                {
-                    links.push(TableLink {
-                        row: rows.len(),
-                        column: 1,
-                        target: url.clone(),
-                        external: true,
-                    });
-                    rows.push(vec![
-                        Cow::Borrowed(words.final_url.as_str()),
-                        Cow::Borrowed(url),
-                    ]);
-                }
-                if capture.status != crate::model::websites::CaptureStatus::Captured {
-                    rows.push(vec![
-                        Cow::Borrowed(words.attempt_time.as_str()),
-                        Cow::Owned(print_time(&capture.attempted_at)),
-                    ]);
-                    if !capture.png.is_empty() {
-                        rows.push(vec![
-                            Cow::Borrowed(words.capture_note.as_str()),
-                            Cow::Borrowed(words.previous_image.as_str()),
-                        ]);
-                    }
-                }
-                if let Some(error) = &capture.error {
-                    rows.push(vec![
-                        Cow::Borrowed(words.failure_detail.as_str()),
-                        Cow::Borrowed(error.as_str()),
-                    ]);
-                }
-            } else if endpoint.status.as_str() == "missing_evidence" {
-                rows.push(vec![
-                    Cow::Borrowed(labels.common.columns.coverage.as_str()),
-                    Cow::Borrowed(words.missing_evidence.as_str()),
-                ]);
-            }
-            blocks.push(Block::Table {
-                style: TableKind::Data,
-                // Compact records stay together; long redirects can paginate
-                // without dropping any part of the stored URL.
-                keep_together: rows
-                    .iter()
-                    .flatten()
-                    .map(|value| value.chars().count())
-                    .sum::<usize>()
-                    <= 600,
-                columns: vec![
-                    TableColumn {
-                        label: Cow::Borrowed(&labels.common.columns.setting),
-                        mono: false,
-                        weight: 1,
-                    },
-                    TableColumn {
-                        label: Cow::Borrowed(&labels.common.columns.value),
-                        mono: false,
-                        weight: 2,
-                    },
-                ],
-                rows,
-                links,
-            });
-        }
-    }
 }
 
 fn print_time(value: &str) -> String {
@@ -380,77 +240,4 @@ fn print_time(value: &str) -> String {
                 .to_string()
         },
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::websites::{CaptureStatus, EndpointStatus};
-
-    #[test]
-    fn print_blocks_puts_all_images_before_separate_website_tables_including_uncaptured_urls() {
-        let mut report = WebsiteReport::default();
-        for host in [
-            "first.example.com",
-            "second.example.com",
-            "missing.example.com",
-        ] {
-            let url = format!("https://{host}/");
-            report.endpoints.push(WebsiteEndpoint {
-                resource_id: "/resource".into(),
-                resource_name: "fixture".into(),
-                source: "fixture".into(),
-                hostname: Some(host.into()),
-                url: Some(url.clone()),
-                status: EndpointStatus::Ready,
-            });
-            if !host.starts_with("missing") {
-                report.captures.insert(
-                    url.clone(),
-                    WebsiteCapture {
-                        url,
-                        final_url: None,
-                        captured_at: Some("2026-09-12T10:00:00Z".into()),
-                        attempted_at: "2026-09-13T10:00:00Z".into(),
-                        status: CaptureStatus::Failed,
-                        error: Some("DNS failure".into()),
-                        renderer: Some("fixture".into()),
-                        width: Some(1440),
-                        height: Some(900),
-                        png: vec![1],
-                    },
-                );
-            }
-        }
-        let labels = Labels::default();
-        let mut blocks = Vec::new();
-        report.print_blocks("/resource", &labels, &mut blocks);
-        let images: Vec<_> = blocks
-            .iter()
-            .enumerate()
-            .filter_map(|(i, block)| matches!(block, Block::RasterImage { .. }).then_some(i))
-            .collect();
-        let tables: Vec<_> = blocks
-            .iter()
-            .enumerate()
-            .filter(|(_, block)| matches!(block, Block::Table { .. }))
-            .collect();
-        assert_eq!(images.len(), 2);
-        assert_eq!(tables.len(), 3);
-        assert!(images.iter().all(|index| *index < tables[0].0));
-        let mut values = Vec::new();
-        for (_, block) in tables {
-            let Block::Table { rows, links, .. } = block else {
-                unreachable!()
-            };
-            assert_eq!(links.len(), 1);
-            assert!(links[0].external);
-            values.extend(rows.iter().flatten().map(|value| value.as_ref()));
-        }
-        assert!(values.contains(&"Not captured"));
-        assert!(values.contains(&"DNS failure"));
-        assert!(values.contains(&"Showing the previous successful capture."));
-        assert!(values.contains(&"12 Sep 2026, 10:00:00 UTC"));
-        assert!(values.contains(&"13 Sep 2026, 10:00:00 UTC"));
-    }
 }

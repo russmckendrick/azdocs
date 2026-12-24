@@ -14,6 +14,10 @@ use super::{DiagramParams, IacParams, ReportParams, Session};
 
 pub fn report(session: &Session, p: ReportParams) -> Result<String> {
     let mut args = options(&p.folder, "format", &p.format)?;
+    push(&mut args, "report", p.report);
+    if p.everything == Some(true) {
+        args.push("--everything".into());
+    }
     push(&mut args, "severity", p.severity);
     scope(&mut args, p.snapshot, p.subscription, p.resource_group);
     run(session, "report", args)

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <!-- The cover's three sheets on a widescreen slide. A presentation holds
+       this as a picture, so the shadows here can be blurred. The left half
+       stays dark at the foot, because titles and figures are set there. -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0.55" y2="1">
+      <stop offset="0" stop-color="{{cover_top}}"/>
+      <stop offset="1" stop-color="{{cover_bottom}}"/>
+    </linearGradient>
+    <linearGradient id="sheet-1" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="370">
+      <stop offset="0" stop-color="{{cover_sheet_1}}"/>
+      <stop offset="1" stop-color="{{cover_foot_1}}"/>
+    </linearGradient>
+    <linearGradient id="sheet-2" gradientUnits="userSpaceOnUse" x1="0" y1="90" x2="0" y2="610">
+      <stop offset="0" stop-color="{{cover_sheet_2}}"/>
+      <stop offset="1" stop-color="{{cover_foot_2}}"/>
+    </linearGradient>
+    <linearGradient id="sheet-3" gradientUnits="userSpaceOnUse" x1="0" y1="150" x2="0" y2="800">
+      <stop offset="0" stop-color="{{cover_sheet_3}}"/>
+      <stop offset="1" stop-color="{{cover_foot_3}}"/>
+    </linearGradient>
+    <!-- In sRGB: the default is linear light, which has too few dark steps, so
+         a shadow on charcoal would show an edge. -->
+    <filter id="shade" x="-40%" y="-20%" width="180%" height="150%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="34"/>
+    </filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#paper)"/>
+  <g transform="skewX(-17)">
+    <rect x="1392" y="-160" width="372" height="985" rx="84" fill="{{cover_bottom}}" fill-opacity="0.5" filter="url(#shade)"/>
+    <rect x="1400" y="-160" width="372" height="955" rx="84" fill="url(#sheet-3)"/>
+    <rect x="1094" y="-160" width="372" height="795" rx="84" fill="{{cover_bottom}}" fill-opacity="0.5" filter="url(#shade)"/>
+    <rect x="1102" y="-160" width="372" height="765" rx="84" fill="url(#sheet-2)"/>
+    <rect x="796" y="-160" width="372" height="560" rx="84" fill="{{cover_bottom}}" fill-opacity="0.5" filter="url(#shade)"/>
+    <rect x="804" y="-160" width="372" height="530" rx="84" fill="url(#sheet-1)"/>
+  </g>
+</svg>

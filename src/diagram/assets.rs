@@ -38,33 +38,10 @@ pub struct DiagramAsset {
     pub group_key: Option<String>,
 }
 
-/// Default ceiling on per-group diagrams. Past this the Diagrams chapter is
-/// longer than the report it belongs to. Exceeding it is logged, never silent.
+/// Ceiling on per-group diagrams, and the default of `[report]
+/// max_group_diagrams` for the printed reports. Exceeding it is logged, never
+/// silent.
 pub const MAX_GROUP_DIAGRAMS: usize = 60;
-
-/// Selected report figures use the same graph, page, layout, route, icon and
-/// SVG pipeline as the other diagram exports. Selection never draws geometry.
-pub fn build_assessment(
-    analysis: &crate::report::analysis::ReportAnalysis,
-    labels: &crate::labels::Labels,
-    max_figure_nodes: usize,
-) -> Vec<DiagramAsset> {
-    super::graph::assessment::build(analysis, labels, max_figure_nodes)
-        .into_iter()
-        .map(|named| DiagramAsset {
-            svg: svg::render_for(&named.graph, DiagramDetail::Summary, &labels.diagram),
-            mermaid: mermaid::render_for(&named.graph, DiagramDetail::Summary, &labels.diagram),
-            kind: if named.group_key.is_some() {
-                DiagramAssetKind::ResourceGroup
-            } else {
-                DiagramAssetKind::Network
-            },
-            slug: named.slug,
-            title: named.sheet_name,
-            group_key: named.group_key,
-        })
-        .collect()
-}
 
 /// Build the overview diagrams for a snapshot, rendered to SVG. Empty graphs
 /// (e.g. the network view of a VNet-less estate) are omitted.
@@ -93,29 +70,85 @@ pub fn build_overviews(
     let network = EstateGraph::network(store, snapshot_id, scope, labels)?;
     push("network", DiagramAssetKind::Network, &network);
 
-    assets.extend(build_group_summaries(store, snapshot_id, scope, labels)?);
+    assets.extend(group_summaries(store, snapshot_id, scope, labels)?);
     Ok(assets)
 }
 
-/// Reference-only exports need group figures, without the unused estate
-/// hierarchy and network overview rendered for the HTML site.
-pub fn build_group_summaries(
+/// The groups worth a picture and the peered networks, for the printed
+/// reports. Everything takes in each group whose picture would say more than
+/// its list does, largest first, up to `cap`.
+pub fn build_studies(
     store: &Store,
     snapshot_id: &str,
     scope: &DiagramScope,
     labels: &DiagramLabels,
-) -> Result<Vec<DiagramAsset>, DiagramError> {
-    build_group_summaries_capped(store, snapshot_id, scope, labels, MAX_GROUP_DIAGRAMS)
-}
-
-/// The same, with the cap supplied by `[report] max_group_diagrams`.
-pub fn build_group_summaries_capped(
-    store: &Store,
-    snapshot_id: &str,
-    scope: &DiagramScope,
-    labels: &DiagramLabels,
+    insight: &crate::report::insight::Insight,
+    depth: crate::report::ReportDepth,
     cap: usize,
 ) -> Result<Vec<DiagramAsset>, DiagramError> {
+    /// Fewer resources, or fewer types of them, are a list rather than a
+    /// picture.
+    const FEWEST: (usize, usize) = (5, 3);
+    let everything = depth == crate::report::ReportDepth::Everything;
+    let wanted: Vec<&str> = insight
+        .groups
+        .iter()
+        .filter(|group| {
+            group.drawn || (everything && group.resources >= FEWEST.0 && group.types >= FEWEST.1)
+        })
+        .map(|group| group.key.as_str())
+        .collect();
+    if wanted.len() > cap {
+        tracing::warn!(
+            total = wanted.len(),
+            cap,
+            "too many resource groups to draw; the rest are listed without a diagram"
+        );
+    }
+    let studied: std::collections::BTreeSet<&str> = wanted.into_iter().take(cap).collect();
+    let mut groups =
+        EstateGraph::per_resource_group(store, snapshot_id, scope, DiagramDetail::Summary, labels)?;
+    groups.retain(|named| {
+        !named.graph.nodes.is_empty()
+            && named
+                .group_key
+                .as_deref()
+                .is_some_and(|key| studied.contains(key))
+    });
+    let mut assets: Vec<_> = groups.iter().map(|named| summary(named, labels)).collect();
+    let peerings = EstateGraph::peered(store, snapshot_id, scope, labels)?;
+    if !peerings.edges.is_empty() {
+        assets.push(DiagramAsset {
+            slug: "peerings".to_owned(),
+            title: peerings.title.clone(),
+            kind: DiagramAssetKind::Network,
+            svg: svg::render_for(&peerings, DiagramDetail::Summary, labels),
+            mermaid: mermaid::render_for(&peerings, DiagramDetail::Summary, labels),
+            group_key: None,
+        });
+    }
+    Ok(assets)
+}
+
+fn summary(named: &super::graph::NamedGraph, labels: &DiagramLabels) -> DiagramAsset {
+    DiagramAsset {
+        slug: format!("rg-{}", named.slug),
+        title: named.sheet_name.clone(),
+        kind: DiagramAssetKind::ResourceGroup,
+        svg: svg::render_for(&named.graph, DiagramDetail::Summary, labels),
+        mermaid: mermaid::render_for(&named.graph, DiagramDetail::Summary, labels),
+        group_key: named.group_key.clone(),
+    }
+}
+
+/// One summarised diagram for each resource group, for the docs tree and site.
+fn group_summaries(
+    store: &Store,
+    snapshot_id: &str,
+    scope: &DiagramScope,
+    labels: &DiagramLabels,
+) -> Result<Vec<DiagramAsset>, DiagramError> {
+    let cap = MAX_GROUP_DIAGRAMS;
     let mut assets = Vec::new();
     // One summarised diagram per resource group. The estate-wide view cannot
     // show 294 resources on a page at any readable size, but a group at a time
@@ -135,14 +168,7 @@ pub fn build_group_summaries_capped(
         if named.graph.nodes.is_empty() {
             continue;
         }
-        assets.push(DiagramAsset {
-            slug: format!("rg-{}", named.slug),
-            title: named.sheet_name.clone(),
-            kind: DiagramAssetKind::ResourceGroup,
-            svg: svg::render_for(&named.graph, DiagramDetail::Summary, labels),
-            mermaid: mermaid::render_for(&named.graph, DiagramDetail::Summary, labels),
-            group_key: named.group_key.clone(),
-        });
+        assets.push(summary(named, labels));
     }
     Ok(assets)
 }

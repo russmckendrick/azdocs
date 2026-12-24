@@ -129,8 +129,14 @@ struct ReportParams {
     /// Folder to write into, as an absolute path. Created if needed; files of
     /// the same name are replaced
     folder: PathBuf,
-    /// pdf, docx, html, md, xlsx, csv or all
+    /// pdf, docx, pptx, html, md, xlsx, csv or all
     format: String,
+    /// For pdf, docx and pptx: infrastructure (what is run and how it
+    /// connects), findings (what to fix) or full (both). Defaults to full
+    report: Option<String>,
+    /// For pdf and docx: list every resource, setting and finding, not only
+    /// the most important. Much longer. Defaults to false
+    everything: Option<bool>,
     /// Subscription id to limit the report to
     subscription: Option<String>,
     /// Resource group name to limit the report to

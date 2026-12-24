@@ -7,7 +7,7 @@ pipeline's secret store. Environment-only operation needs no config file:
 # Inject these through your CI secret manager, not literal values in a script:
 # AZDOCS_TENANT_ID, AZDOCS_CLIENT_ID, AZDOCS_CLIENT_SECRET
 azdocs collect --notes "pipeline collection"
-azdocs report --format all --include-reference
+azdocs report --format all
 ```
 
 ## GitHub Actions example
@@ -40,7 +40,7 @@ jobs:
         run: |
           azdocs check
           azdocs collect --quiet --fail-on partial --notes "$GITHUB_SHA"
-          azdocs report --format all --include-reference
+          azdocs report --format all
       - uses: actions/upload-artifact@v4
         with:
           name: azure-estate-report

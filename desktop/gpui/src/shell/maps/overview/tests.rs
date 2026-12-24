@@ -92,7 +92,7 @@ fn unit_review_comparison_counts_resource_changes_only() {
     let labels = Labels::builtin().unwrap();
     let estate = Estate::load(Source::default(), &labels).unwrap();
     let diff = Comparison::load(&estate).unwrap().unwrap();
-    assert_eq!(diff.date, "16 Aug 2026");
+    assert_eq!(diff.date, "16 Aug 2026 · 09:40");
     assert_eq!(diff.rows.map(|r| r.count), [2, 3, 1]);
 }
 

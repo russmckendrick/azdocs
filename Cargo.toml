@@ -70,6 +70,8 @@ minijinja = { version = "2.24.0", features = ["loader"] }
 pulldown-cmark = { version = "0.13.4", default-features = false, features = ["html"] }
 quick-xml = "0.42.0"
 ratatui = "0.30.2"
+# Already in the tree; the sample estate answers the query pack with it.
+regex = "1"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "gzip", "http2", "charset", "form"] }
 resvg = { version = "0.48.1", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
 rusqlite = { version = "0.44", features = ["bundled", "serde_json"] }
@@ -88,6 +90,7 @@ typst-assets = { version = "0.15.1", features = ["fonts"] }
 typst-layout = "0.15.1"
 typst-pdf = "0.15.1"
 usvg = "0.48.1"
+zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 uuid = { version = "1.26.1", features = ["v4"] }
 
 [target.'cfg(windows)'.dependencies]
@@ -97,7 +100,6 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Secur
 insta = { version = "1.48.0", features = ["json", "yaml", "filters"] }
 lopdf = "0.45.0"
 wiremock = "0.6.5"
-zip = "8.6.0"
 
 # Debug-mode rasterisation is unusably slow without optimising the pixel
 # pipeline; these only affect dev builds of the named dependencies.

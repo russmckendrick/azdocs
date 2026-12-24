@@ -210,6 +210,37 @@ pub enum QueryPackError {
     },
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum KqlError {
+    #[error("cannot read the query: {0}")]
+    Syntax(String),
+    #[error("the sample's query engine does not know {0}")]
+    Unsupported(String),
+}
+
+/// The sample estate's files are edited by hand, so each says where to look.
+#[derive(Debug, thiserror::Error)]
+pub enum SampleError {
+    #[error("failed to read {file}: {source}")]
+    Read {
+        file: String,
+        source: std::io::Error,
+    },
+    #[error("failed to parse {file}: {source}")]
+    Parse {
+        file: String,
+        source: Box<toml::de::Error>,
+    },
+    #[error("{entry}: {problem}")]
+    Entry { entry: String, problem: String },
+    #[error("query `{query}`: {source}")]
+    Query { query: String, source: KqlError },
+    #[error(transparent)]
+    Pack(#[from] QueryPackError),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
 /// Each reads on after "was not installed:" or "could not look for updates:".
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {

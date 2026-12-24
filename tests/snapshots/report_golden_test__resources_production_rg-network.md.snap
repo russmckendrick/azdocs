@@ -1,6 +1,5 @@
 ---
 source: tests/report_golden_test.rs
-assertion_line: 46
 expression: content
 ---
 # rg-network
@@ -17,12 +16,12 @@ expression: content
 **Application Security Group** (`microsoft.network/applicationsecuritygroups`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
 
-**Related**: vm-app-01-nic (nsg attached)
+**Related**: vm-app-01-nic (NSG attached)
 
 `/subscriptions/sub-prod/resourceGroups/rg-network/providers/Microsoft.Network/applicationSecurityGroups/asg-web`
 
@@ -31,13 +30,13 @@ expression: content
 **Azure Firewall** (`microsoft.network/azurefirewalls`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
 | Threat Intel Mode | Alert |
 
-**Related**: azurefirewallsubnet (nic in subnet) · fwpol-hub (depends on) · pip-fw (attached to)
+**Related**: azurefirewallsubnet (NIC in subnet) · fwpol-hub (depends on) · pip-fw (attached to)
 
 `/subscriptions/sub-prod/resourceGroups/rg-network/providers/Microsoft.Network/azureFirewalls/fw-hub`
 
@@ -46,7 +45,7 @@ expression: content
 **Gateway Connection** (`microsoft.network/connections`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -62,7 +61,7 @@ expression: content
 **Firewall Policy** (`microsoft.network/firewallpolicies`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -77,7 +76,7 @@ expression: content
 **Local Network Gateway** (`microsoft.network/localnetworkgateways`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -92,7 +91,7 @@ expression: content
 **NAT Gateway** (`microsoft.network/natgateways`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -109,12 +108,12 @@ expression: content
 > ⚠️ **HIGH** — nsg-app: rule allow-ssh allows Internet -> port 22
 > ⚠️ **HIGH** — nsg-app: rule allow-ssh opens management port 22 to the Internet
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
 
-**Related**: shared (nsg attached)
+**Related**: shared (NSG attached)
 
 `/subscriptions/sub-prod/resourceGroups/rg-network/providers/Microsoft.Network/networkSecurityGroups/nsg-app`
 
@@ -124,7 +123,7 @@ expression: content
 
 > ⚠️ **INFO** — nsg-unused is not associated with any subnet or NIC
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -138,7 +137,7 @@ expression: content
 
 > ⚠️ **INFO** — privatelink.blob.core.windows.net is linked to no virtual network
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -153,14 +152,14 @@ expression: content
 **Private DNS Zone** (`microsoft.network/privatednszones`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
 | Number Of Virtual Network Links | 1 |
 | Number Of Record Sets | 2 |
 
-**Related**: link-hub (attached to) · vnet-hub (dns linked)
+**Related**: link-hub (attached to) · vnet-hub (DNS linked)
 
 `/subscriptions/sub-prod/resourceGroups/rg-network/providers/Microsoft.Network/privateDnsZones/privatelink.database.windows.net`
 
@@ -169,7 +168,7 @@ expression: content
 **Private DNS VNet Link** (`microsoft.network/privatednszones/virtualnetworklinks`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | Global |
 | Tags | env=prod |
@@ -185,7 +184,7 @@ expression: content
 **Public IP Address** (`microsoft.network/publicipaddresses`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -201,7 +200,7 @@ expression: content
 **Public IP Address** (`microsoft.network/publicipaddresses`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -217,7 +216,7 @@ expression: content
 **Public IP Address** (`microsoft.network/publicipaddresses`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -233,7 +232,7 @@ expression: content
 **Route Table** (`microsoft.network/routetables`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -249,7 +248,7 @@ expression: content
 
 > ⚠️ **INFO** — rt-unused is associated with no subnet
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
@@ -262,14 +261,14 @@ expression: content
 **Virtual Network Gateway** (`microsoft.network/virtualnetworkgateways`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
 | Gateway Type | Vpn |
 | Vpn Type | RouteBased |
 
-**Related**: cn-onprem (attached to) · gateway (nic in subnet) · pip-vgw (attached to)
+**Related**: cn-onprem (attached to) · gateway (NIC in subnet) · pip-vgw (attached to)
 
 `/subscriptions/sub-prod/resourceGroups/rg-network/providers/Microsoft.Network/virtualNetworkGateways/vgw-hub`
 
@@ -278,11 +277,11 @@ expression: content
 **Virtual Network** (`microsoft.network/virtualnetworks`)
 
 
-| Setting | Value |
+|  | Value |
 |---|---|
 | Location | UK South |
 | Tags | env=prod |
 
-**Related**: azurefirewallsubnet (subnet of) · gateway (subnet of) · privatelink.database.windows.net (dns linked) · shared (subnet of) · vnet-app (peered with)
+**Related**: azurefirewallsubnet (subnet of) · gateway (subnet of) · privatelink.database.windows.net (DNS linked) · shared (subnet of) · vnet-app (peered with)
 
 `/subscriptions/sub-prod/resourceGroups/rg-network/providers/Microsoft.Network/virtualNetworks/vnet-hub`
