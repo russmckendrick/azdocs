@@ -110,7 +110,7 @@ pub fn kind_display_names() -> &'static BTreeMap<String, String> {
 pub fn display_location(location: &str) -> Cow<'_, str> {
     location_display_names()
         .get(&location.to_ascii_lowercase())
-        .map_or_else(|| Cow::Borrowed(location), |name| Cow::Owned(name.clone()))
+        .map_or(Cow::Borrowed(location), |name| Cow::Owned(name.clone()))
 }
 
 /// Friendly name for a resource-specific Azure `kind` value. Exact and

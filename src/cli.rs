@@ -570,6 +570,27 @@ pub enum QueryOutputFormat {
     Csv,
 }
 
+#[derive(Debug, Subcommand)]
+pub enum ConfigCommand {
+    /// Show redacted settings and the resolved tenant values
+    Show,
+    /// Validate configuration without acquiring Azure credentials
+    Validate,
+    /// Migrate legacy credentials to a named tenant and the OS credential store
+    Migrate {
+        #[arg(long, default_value = "default")]
+        reference: String,
+        #[arg(long, default_value = "Default tenant")]
+        name: String,
+    },
+    /// Replace a tenant secret in the OS credential store (never pass it as an argument)
+    SetSecret {
+        /// Read a secret from stdin instead of an interactive password prompt
+        #[arg(long)]
+        stdin: bool,
+    },
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -681,25 +702,4 @@ mod tests {
         assert_eq!(args.subscription.as_deref(), Some("sub-prod"));
         assert_eq!(args.resource_group.as_deref(), Some("rg-app"));
     }
-}
-
-#[derive(Debug, Subcommand)]
-pub enum ConfigCommand {
-    /// Show redacted settings and the resolved tenant values
-    Show,
-    /// Validate configuration without acquiring Azure credentials
-    Validate,
-    /// Migrate legacy credentials to a named tenant and the OS credential store
-    Migrate {
-        #[arg(long, default_value = "default")]
-        reference: String,
-        #[arg(long, default_value = "Default tenant")]
-        name: String,
-    },
-    /// Replace a tenant secret in the OS credential store (never pass it as an argument)
-    SetSecret {
-        /// Read a secret from stdin instead of an interactive password prompt
-        #[arg(long)]
-        stdin: bool,
-    },
 }
