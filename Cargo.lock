@@ -812,7 +812,7 @@ checksum = "be5eb007b7cacc6c660343e96f650fedf4b5a77512399eb952ca6642cf8d13f7"
 
 [[package]]
 name = "azdocs"
-version = "0.4.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -863,7 +863,7 @@ dependencies = [
 
 [[package]]
 name = "azdocs-capture"
-version = "0.4.1"
+version = "1.0.0"
 dependencies = [
  "block2 0.6.2",
  "cairo-rs",
@@ -886,7 +886,7 @@ dependencies = [
 
 [[package]]
 name = "azdocs-cli"
-version = "0.4.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "azdocs",
@@ -911,7 +911,7 @@ dependencies = [
 
 [[package]]
 name = "azdocs-gpui"
-version = "0.4.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-channel",

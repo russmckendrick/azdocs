@@ -8,6 +8,10 @@ are cut from the Unreleased section at tag time; see
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
+See [docs/releases/1.0.0.md](docs/releases/1.0.0.md).
+
 ### Added
 
 - One program for everything. `azdocs` is now the desktop app (`azdocs app`), the
@@ -271,7 +275,8 @@ Softer Azure desktop theme and clearer Settings surfaces. See
 First public release: CLI, TUI and desktop explorer. See
 [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
-[Unreleased]: https://github.com/russmckendrick/azdocs/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/russmckendrick/azdocs/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/russmckendrick/azdocs/compare/v0.4.1...v1.0.0
 [0.4.1]: https://github.com/russmckendrick/azdocs/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/russmckendrick/azdocs/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/russmckendrick/azdocs/compare/v0.2.0...v0.3.0
