@@ -41,6 +41,143 @@ fn unit_every_builtin_query_runs() {
     }
 }
 
+/// The summaries a check gives for one network security group with this rule.
+fn open_rule(check: &str, addresses_and_ports: Value) -> Vec<String> {
+    let mut properties = json!({
+        "priority": 100, "direction": "Inbound", "access": "Allow", "protocol": "Tcp",
+    });
+    let (Value::Object(all), Value::Object(given)) = (&mut properties, addresses_and_ports) else {
+        unreachable!()
+    };
+    all.extend(given);
+    let Value::Object(group) = json!({
+        "id": "/subscriptions/s/resourcegroups/g/providers/microsoft.network/networksecuritygroups/nsg",
+        "name": "nsg", "type": "microsoft.network/networksecuritygroups",
+        "resourceGroup": "g", "subscriptionId": "s",
+        "properties": {"securityRules": [{"name": "rule", "properties": properties}]},
+    }) else {
+        unreachable!()
+    };
+    let pack = QueryPack::builtin().unwrap();
+    let checks = pack.all();
+    let def = checks.iter().find(|def| def.name == check).unwrap();
+    let rows = BTreeMap::from([("resources".to_owned(), vec![group])]);
+    let now = chrono::Utc::now();
+    kql::run(&def.kql, &Tables { rows: &rows, now })
+        .unwrap()
+        .iter()
+        .map(|row| row["summary"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+const FROM_INTERNET: &str = "nsg_open_to_internet";
+const MANAGEMENT: &str = "nsg_management_ports_open";
+
+/// Azure sends the list fields of a one-value rule as `[]`, and an empty list
+/// is not "empty" to KQL. Reading it in place of the single value dropped the
+/// rule from both checks.
+#[test]
+fn unit_open_rule_is_found_when_its_lists_are_empty() {
+    let rule = json!({
+        "sourceAddressPrefix": "*", "sourceAddressPrefixes": [],
+        "destinationPortRange": "3389", "destinationPortRanges": [],
+    });
+
+    assert_eq!(
+        open_rule(FROM_INTERNET, rule.clone()),
+        ["nsg: rule rule allows Internet -> Tcp 3389"]
+    );
+    assert_eq!(
+        open_rule(MANAGEMENT, rule),
+        ["nsg: rule rule exposes management port 3389 to the Internet"]
+    );
+}
+
+#[test]
+fn unit_open_rule_is_found_when_it_has_no_lists() {
+    let rule = json!({"sourceAddressPrefix": "Internet", "destinationPortRange": "22"});
+
+    assert_eq!(
+        open_rule(FROM_INTERNET, rule.clone()),
+        ["nsg: rule rule allows Internet -> Tcp 22"]
+    );
+    assert_eq!(
+        open_rule(MANAGEMENT, rule),
+        ["nsg: rule rule exposes management port 22 to the Internet"]
+    );
+}
+
+#[test]
+fn unit_open_rule_is_found_when_only_its_lists_are_filled() {
+    let rule = json!({
+        "sourceAddressPrefix": "", "sourceAddressPrefixes": ["10.0.0.0/8", "0.0.0.0/0"],
+        "destinationPortRange": "", "destinationPortRanges": ["443", "3380-3390"],
+    });
+
+    assert_eq!(
+        open_rule(FROM_INTERNET, rule.clone()),
+        ["nsg: rule rule allows Internet -> Tcp 443,3380-3390"]
+    );
+    assert_eq!(
+        open_rule(MANAGEMENT, rule),
+        ["nsg: rule rule exposes management port 3380-3390 to the Internet"]
+    );
+}
+
+#[test]
+fn unit_open_rule_is_found_when_one_list_is_filled_and_the_other_empty() {
+    let sources = json!({
+        "sourceAddressPrefix": "", "sourceAddressPrefixes": ["Internet"],
+        "destinationPortRange": "*", "destinationPortRanges": [],
+    });
+    let ports = json!({
+        "sourceAddressPrefix": "*", "sourceAddressPrefixes": [],
+        "destinationPortRange": "", "destinationPortRanges": ["22"],
+    });
+
+    for rule in [sources, ports] {
+        assert_eq!(open_rule(FROM_INTERNET, rule.clone()).len(), 1, "{rule}");
+        assert_eq!(open_rule(MANAGEMENT, rule.clone()).len(), 1, "{rule}");
+    }
+}
+
+#[test]
+fn unit_rule_is_left_alone_when_it_is_not_open_to_the_internet() {
+    let private = json!({
+        "sourceAddressPrefix": "10.0.0.0/8", "sourceAddressPrefixes": [],
+        "destinationPortRange": "3389", "destinationPortRanges": [],
+    });
+    // Its source is an application security group, so every address is blank.
+    let group = json!({
+        "sourceAddressPrefix": "", "sourceAddressPrefixes": [],
+        "destinationPortRange": "22", "destinationPortRanges": [],
+    });
+    let mut denied = json!({
+        "sourceAddressPrefix": "*", "sourceAddressPrefixes": [],
+        "destinationPortRange": "22", "destinationPortRanges": [],
+    });
+    let mut outbound = denied.clone();
+    denied["access"] = json!("Deny");
+    outbound["direction"] = json!("Outbound");
+
+    for rule in [private, group, denied, outbound] {
+        for check in [FROM_INTERNET, MANAGEMENT] {
+            assert!(open_rule(check, rule.clone()).is_empty(), "{check} {rule}");
+        }
+    }
+}
+
+#[test]
+fn unit_open_web_port_is_not_reported_as_a_management_port() {
+    let rule = json!({
+        "sourceAddressPrefix": "*", "sourceAddressPrefixes": [],
+        "destinationPortRange": "443", "destinationPortRanges": [],
+    });
+
+    assert_eq!(open_rule(FROM_INTERNET, rule.clone()).len(), 1);
+    assert!(open_rule(MANAGEMENT, rule).is_empty());
+}
+
 /// Developer affordance: replays the pack over a real collection and compares
 /// the engine's answers with the ones Azure gave. Prints names and counts,
 /// never what a row says.
@@ -87,9 +224,13 @@ fn compares_with_a_real_collection() {
         let ran = runs
             .iter()
             .any(|run| run.query_name == def.name && run.error.is_none());
+        let table = def
+            .kql
+            .lines()
+            .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with("//"))
+            .unwrap_or_default();
         // Tables other than `resources` are not stored as collected.
-        if !ran || !def.kql.trim_start().starts_with("resources") || def.kql.contains("servicesres")
-        {
+        if !ran || !table.trim_start().starts_with("resources") || def.kql.contains("servicesres") {
             continue;
         }
         let ours = kql::run(

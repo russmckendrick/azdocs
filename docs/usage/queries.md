@@ -62,6 +62,8 @@ resources
   `take`/`limit`/`sample` when all rows are required, and retain scalar output
   columns; sorting alone does not make every query pageable. Truncated results
   without a continuation token are an error.
+- Test a list with `array_length(x) > 0`, not `isnotempty(x)`. Azure often sends an empty
+  list as `[]`, which `isnotempty` calls not empty.
 - Never name a projected column `count` — it's a KQL reserved word and ARG
   rejects it with HTTP 400.
 
