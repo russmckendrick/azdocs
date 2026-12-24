@@ -216,6 +216,21 @@ all files, `.github/workflows/update-tap.yml` writes `Casks/azdocs.rb` in
 and cask it replaces, records both renames for Homebrew, and pushes the commit. The workflow can also be dispatched manually with an existing release
 tag to repair or repeat only the tap update.
 
+## Publish the website
+
+[azdocs.cloud](https://azdocs.cloud) is built from the `azdocs-cloud` repository. Its
+Contoso export is made on a Mac, so a release does not update it by itself. With the
+released `main` checked out here and `azdocs-cloud` beside it:
+
+```sh
+cd ../azdocs-cloud
+pnpm publish:contoso
+gh workflow run deploy.yml
+```
+
+The first command needs a signed-in Mac and `gh`. It exports the sample, photographs
+the app and uploads both; the second rebuilds and deploys the site.
+
 ## Verify the published release
 
 Treat the uploaded files, rather than local build output, as the release
