@@ -373,6 +373,13 @@ the unconnected shelf.
 - `data/fonts-pdf` is apart from `data/fonts` because font-book insertion order
   matters and everything in `data/fonts` is loaded.
 
+## The website
+
+azdocs.cloud is a separate repository, `azdocs-cloud`. Its Contoso pictures, reports and
+downloads are exported and photographed on a Mac and uploaded from there; GitHub only
+builds the site, because its Macs have no Retina screen. After a release, follow
+[releasing](docs/development/releasing.md#publish-the-website).
+
 ## Paths & outputs
 
 - Config/db live in platform dirs (`directories::ProjectDirs` — on macOS
