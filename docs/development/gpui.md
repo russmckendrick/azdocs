@@ -106,15 +106,15 @@ press its buttons, so **the feature must never be in a release**, and nothing in
 repository turns it on. In these pictures the sidebar is a plain tint, because the
 driver's window does not show the desktop behind it.
 
-The maps and globes can be drawn without a window at all:
+The website draws its own globe and network, from what the app knows about the estate:
 
 ```sh
-cargo run -p azdocs-gpui --example map_pictures -- contoso.db pictures/
+cargo run -p azdocs-gpui --example network -- contoso.db folder/
 ```
 
-It writes an SVG of the globe for each region in use and of the map for each
-subscription, with every group open, and an `index.json` naming what is in them. The
-website uses both; see [the sample estate](sample-estate.md#the-website).
+It writes `network.json`, with every resource, its region and its links, and the icon of
+each type in `icons/`. It opens no window. See
+[the sample estate](sample-estate.md#the-website).
 
 ## Check by hand
 

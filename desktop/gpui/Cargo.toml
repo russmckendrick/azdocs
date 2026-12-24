@@ -11,6 +11,9 @@ repository.workspace = true
 
 [features]
 dev-stats = ["gpui-kit/profiler"]
+# Lets a script click through the app and photograph it, for the website. Anyone who can
+# start the app could then control it, so this must never be in a release.
+driver = ["gpui-kit/driver"]
 
 [dependencies]
 azdocs = { workspace = true }

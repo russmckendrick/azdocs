@@ -135,7 +135,8 @@ picture.
 
 [azdocs.cloud](https://azdocs.cloud) shows Contoso and nothing else. Its build compiles
 azdocs, writes the sample and exports what each page needs: reports, workbooks, code,
-the database, [maps and photographs of the app](gpui.md#drive-the-app-from-a-script).
+the database, [the network and photographs of the app](gpui.md#drive-the-app-from-a-script),
+and answers from the MCP server.
 A change here therefore reaches the site the next time it is built.
 
 The site names a few resources, such as `nsg-build-dev-uks-001`. If one of them goes, or a

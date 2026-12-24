@@ -5,6 +5,7 @@ mod components;
 mod data;
 mod explorer;
 mod glass;
+mod network;
 mod queries;
 mod record;
 mod sample_estate;
@@ -13,7 +14,6 @@ mod theme;
 mod updates;
 mod work;
 
-use anyhow::Context as _;
 use azdocs::labels::Labels;
 use gpui_kit::*;
 use shell::Shell;
@@ -123,6 +123,12 @@ fn init(cx: &mut App, labels: Arc<Labels>) {
     });
 }
 
+/// Writes the resources and links of a database to a folder, without a window. The
+/// website is built from these; `examples/network.rs` is the command for it.
+pub fn write_network(database: &std::path::Path, out: &std::path::Path) -> anyhow::Result<()> {
+    network::write(database, out)
+}
+
 /// How the window was asked to open.
 #[derive(Debug, Default)]
 pub struct Launch {
@@ -198,25 +204,41 @@ fn open_workspace(
         window_background: theme::material(),
         ..Default::default()
     };
-    let built = std::rc::Rc::new(std::cell::RefCell::new(None));
-    let slot = built.clone();
-    let window = cx.open_window(options, move |window, cx| {
-        let shell = cx.new(|cx| {
-            let mut shell = Shell::new(source, window, cx);
-            shell.lay_glass(window);
-            shell
+    // The toolkit's own helper starts the driver, which it keeps to itself. Its page
+    // is opaque, so a picture has the sidebar's tint and not the desktop behind it.
+    #[cfg(feature = "driver")]
+    {
+        gpui_kit::open_window(options, cx, move |window, cx| {
+            cx.new(|cx| {
+                let mut shell = Shell::new(source, window, cx);
+                shell.lay_glass(window);
+                shell
+            })
+        })
+    }
+    #[cfg(not(feature = "driver"))]
+    {
+        use anyhow::Context as _;
+        let built = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let slot = built.clone();
+        let window = cx.open_window(options, move |window, cx| {
+            let shell = cx.new(|cx| {
+                let mut shell = Shell::new(source, window, cx);
+                shell.lay_glass(window);
+                shell
+            });
+            *slot.borrow_mut() = Some(shell.clone());
+            // The toolkit paints its background under the whole window, which would
+            // cover what the system shows through the sidebar.
+            cx.new(|cx| base::Root::new(shell, window, cx).bg(transparent_black()))
         });
-        *slot.borrow_mut() = Some(shell.clone());
-        // The toolkit paints its background under the whole window, which would
-        // cover what the system shows through the sidebar.
-        cx.new(|cx| base::Root::new(shell, window, cx).bg(transparent_black()))
-    });
-    cx.spawn(async move |_| {
-        let window = window.await?;
-        let shell = built
-            .borrow_mut()
-            .take()
-            .context("the window opened without its content")?;
-        Ok((window.into(), shell))
-    })
+        cx.spawn(async move |_| {
+            let window = window.await?;
+            let shell = built
+                .borrow_mut()
+                .take()
+                .context("the window opened without its content")?;
+            Ok((window.into(), shell))
+        })
+    }
 }
