@@ -26,6 +26,27 @@ Use `--tenant <reference-or-tenant-id>` to select the estate. Explicit snapshot
 IDs remain usable offline without credentials; a supplied tenant selection
 enforces ownership. See [tenant history](snapshots.md#tenant-isolation).
 
+## Which one should I send?
+
+| Reader | Command |
+|---|---|
+| A manager who wants the headlines | `azdocs report --format pptx` |
+| An engineer working through fixes | `azdocs report --format xlsx` or `--format pdf --report findings` |
+| A customer or auditor wanting the whole picture | `azdocs report --format pdf` |
+| Someone who will edit and add their own words | `azdocs report --format docx` |
+| A wiki or Git repository | `azdocs report --format md` |
+| A script or a data tool | `azdocs report --format csv` |
+
+Put your own name on any of them with [`[branding]`](configuration.md#branding):
+
+```toml
+[branding]
+company = "Contoso"
+title = "Azure Estate Review"
+primary_color = "#0078d4"
+logo = "logo.png"
+```
+
 ## Scoping
 
 `--subscription`, `--resource-group` and `--severity` narrow every format to
@@ -43,6 +64,11 @@ comparisons and group studies are drawn from what is in scope.
   `--severity high` PDF is a findings-led brief. Resources are untouched.
 
 The desktop's **Reports & IaC** page offers the same three controls.
+
+```sh
+azdocs report --format pdf --resource-group rg-erp-prod-uks-001 --out ./erp
+azdocs report --format docx --subscription <id> --severity high --out ./urgent
+```
 
 ## Changes since the previous snapshot
 

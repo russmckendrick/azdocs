@@ -1,6 +1,6 @@
 # Desktop review
 
-[Development](README.md) · [App internals](gpui.md) · [Using the app](../usage/desktop.md) · [Design](../reference/design.md)
+[Development](README.md) · [App internals](gpui.md) · [Using the app](../usage/desktop.md) · [Design](design.md)
 
 ## Still to validate
 

@@ -78,7 +78,7 @@ commands → collect / report / diagram / iac / tui → store / model ← arg / 
   each rendered once as SVG and once as Mermaid; truncation always logged.
   Every emitter keys its legend off `graph::legend_kinds`. drawio legend cells
   use their own `l{i}` id family, so the frozen `n{i}`/`e{i}` scheme is untouched.
-  Full standards: [docs/reference/diagrams.md](docs/reference/diagrams.md).
+  Full standards: [docs/development/diagrams.md](docs/development/diagrams.md).
 - Report emitters: md/csv plus the themed set — html/site/xlsx, pdf (embedded
   Typst, `templates/typst/`), docx (`report/docx/`) and pptx (`report/pptx/`, our own
   OOXML writer). The themed ones take `&BrandingContext` (`report/branding.rs`), which
@@ -184,7 +184,7 @@ clap `///` help, MCP tool descriptions, thiserror messages, `[branding] title`/`
 renders them into an ordinary database by running the real query pack over them
 offline (`src/sample/kql/`), so **a finding in the sample is always worked out, never
 typed in**. The desktop app opens it when there is no database, and `azdocs sample`
-writes it to a file. Full guide: [docs/reference/sample-estate.md](docs/reference/sample-estate.md).
+writes it to a file. Full guide: [docs/development/sample-estate.md](docs/development/sample-estate.md).
 
 - A new Azure service is an entry in each file, with Microsoft's abbreviation as its
   `prefix`. Names follow the Cloud Adoption Framework; a test checks them.
@@ -242,14 +242,14 @@ Chrome decays with nesting depth; fonts and leaf sizes never do.
 
 ## Desktop design
 
-[docs/reference/design.md](docs/reference/design.md) is the only description of how the
+[docs/development/design.md](docs/development/design.md) is the only description of how the
 desktop app looks. Read it before changing anything visible, and do not restate its
 rules here or in another file: copies are how they drift.
 
 - `desktop/gpui/assets/tokens.css` is the **only** place a colour value is written
   down. `theme.rs` parses it at start-up.
-- `docs/reference/design.html` is **generated** from `tokens.css` and
-  `docs/marks/manifest.json` by `docs/reference/tools/build_design_sheet.py`. Re-run
+- `docs/development/design.html` is **generated** from `tokens.css` and
+  `docs/marks/manifest.json` by `docs/development/tools/build_design_sheet.py`. Re-run
   the script after changing a token. It fails if the two dark blocks disagree.
 - Shared parts are in `components.rs`; the glass behind the sidebar is in `glass.rs`.
 - `shell/places.rs` holds the five places and their views, and `shell/find.rs` finds

@@ -31,6 +31,22 @@ Use `--tenant <reference-or-tenant-id>` to select the estate. Explicit snapshot
 IDs remain usable offline without credentials; a supplied tenant selection
 enforces ownership. See [tenant history](snapshots.md#tenant-isolation).
 
+## A first session
+
+```sh
+azdocs browse
+```
+
+1. Press Enter on the newest snapshot.
+2. Press `/`, type `nsg`, then move through the matches.
+3. `Tab` to the detail pane to read its tags and properties; `n` and `Enter`
+   follow a connection.
+4. Press `f` for findings, `Tab` until only **high** remain, and `Enter` to jump
+   to the resource.
+5. `q` quits.
+
+It is read-only and works over SSH, which suits a jump host with no desktop.
+
 ## Keys
 
 | Key | Action |

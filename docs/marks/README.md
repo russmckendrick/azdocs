@@ -9,7 +9,7 @@ dot is the finding they share.
   <img src="assets/azdocs-lockup-primary.svg" alt="azdocs mark and wordmark" width="560">
 </picture>
 
-The marks also appear on the [design sheet](../reference/design.html), which is
+The marks also appear on the [design sheet](../development/design.html), which is
 generated from this folder's manifest, so a renamed file fails the build and does
 not leave a broken picture.
 
@@ -67,7 +67,7 @@ AZDOCS_MARK_PREVIEW_DIR=docs/marks/png AZDOCS_MARK_PREVIEW_SCALE=1 \
   cargo test --test marks_assets_test
 python3 docs/marks/tools/build_icons.py    # packaging/, on macOS
 INSTA_UPDATE=always cargo test --test diagram_golden_test
-python3 docs/reference/tools/build_design_sheet.py
+python3 docs/development/tools/build_design_sheet.py
 ```
 
 The draw.io golden files hold the mark, so they change with it.

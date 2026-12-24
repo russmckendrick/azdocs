@@ -9,25 +9,17 @@ as a new snapshot. With no filters, every loaded query runs; see the
 [query reference](../reference/queries.md) for the built-in catalogue:
 
 ```mermaid
-sequenceDiagram
-    participant C as collect
-    participant E as Entra ID
-    participant A as Resource Graph
-    participant R as ARM RBAC
-    participant S as SQLite
+flowchart LR
+    signin[Sign in] --> check[Check permissions] --> query[Run the queries] --> link[Work out how<br/>resources connect] --> save[(Snapshot)]
+```
 
-    C->>E: client-credentials token
-    C->>A: discover visible subscriptions
-    C->>R: inspect principal assignments and role definitions
-    R-->>C: advisory permission verdict
-    loop selected queries, bounded concurrency
-        C->>A: KQL query
-        A-->>C: rows (paginated via $skipToken)
-        C->>S: ingest rows
-    end
-    Note over C,S: offline post-passes
-    C->>S: derive relationship edges from properties JSON
-    C->>S: required-tags audit findings
+A typical run looks like this:
+
+```sh
+azdocs check                               # can the identity see what you expect?
+azdocs collect --dry-run                   # which queries and subscriptions?
+azdocs collect --notes "quarter-end review"
+azdocs snapshots show latest               # rows, timings and errors per query
 ```
 
 Choose a configured profile with `--tenant <reference>`. Collection performs the shared
@@ -44,7 +36,7 @@ progress and outcomes; the CLI does not capture websites. See
 
 ```sh
 azdocs collect --subscriptions <id>,<id>       # specific subscriptions
-azdocs collect --categories networking,security
+azdocs collect --categories networking,security   # see the list below
 azdocs collect --queries all_resources         # only named queries
 azdocs collect --skip-queries orphaned_resources
 azdocs collect --concurrency 2                 # gentler on ARG quota
@@ -56,6 +48,11 @@ azdocs collect --quiet --fail-on partial       # pipeline-friendly
 `--subscriptions` values must be subscription UUIDs and `--concurrency` must be
 between 1 and 64, the same rules the config file enforces. A credential that
 can see no subscriptions stops before a snapshot is created.
+
+The categories are `ai`, `analytics`, `arc`, `avd`, `compliance`, `compute`,
+`cost`, `databases`, `governance`, `identity`, `integration`, `inventory`,
+`monitoring`, `networking`, `operations`, `resilience`, `security` and
+`storage`. `azdocs query list --category security` shows what each one runs.
 
 Filters apply to the query pack; they do not automatically add dependency
 queries. For example, omitting `all_resources` leaves the typed resource inventory
@@ -106,4 +103,17 @@ queries remain in collection coverage and snapshot details. `--fail-on partial`
 retains strict behaviour and exits non-zero for warnings too. Existing snapshots
 keep the status recorded when they were collected.
 
-Next: [Reports](reports.md)
+## Common recipes
+
+| You want to | Run |
+|---|---|
+| Collect one tenant of several | `azdocs --tenant acme collect` |
+| Refresh only the security checks | `azdocs collect --categories inventory,security` |
+| Keep each customer in its own database | `azdocs --db acme.db --tenant acme collect` |
+| Be gentle with a very large tenant | `azdocs collect --concurrency 2` |
+| Fail a pipeline if anything was missed | `azdocs collect --quiet --fail-on partial` |
+
+Keep `inventory` in a filtered run: without it there are no resources for the
+findings, diagrams and required-tag checks to refer to.
+
+Next: [Explore it](desktop.md) or [export reports](reports.md)

@@ -93,7 +93,7 @@ system typeface, and neutral greys in light and dark. Saturated colour identifie
 data, signals, selection and primary actions. The built-in
 report theme carries the same look into documents, and an organisation can replace it. The
 Overview shows each figure once, and leads to the exact stored results behind it.
-See the [design language](docs/reference/design.md).
+See the [design language](docs/development/design.md).
 
 The product voice matches it: technical, calm, direct, evidence-led. Say what
 was collected and when; do not imply live state; do not decorate.

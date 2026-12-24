@@ -27,6 +27,16 @@ them together, and never delete the companions while a collect is running.
 `azdocs snapshots verify` checks the file, and `snapshots delete --vacuum`
 or `prune --vacuum` returns space after removing snapshots.
 
+## Back up and move
+
+To move your history to another computer, close azdocs, copy `azdocs.db` with any
+`-wal` and `-shm` files and `azdocs.toml`, then on the new machine run:
+
+```sh
+azdocs snapshots verify
+azdocs --tenant acme config set-secret   # secrets do not travel with the file
+```
+
 ## Sensitivity
 
 The database holds resource configuration, identifiers, findings, executed

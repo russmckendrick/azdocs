@@ -122,7 +122,7 @@ Python 3.11+ is required for the documentation checker. From the repository root
 
 ```sh
 python3 docs/development/tools/check_docs.py
-python3 docs/reference/tools/build_design_sheet.py --check
+python3 docs/development/tools/build_design_sheet.py --check
 ```
 
 The checker validates local Markdown/HTML links and anchors, parses TOML examples,

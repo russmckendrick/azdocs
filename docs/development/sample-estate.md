@@ -27,7 +27,7 @@ flowchart LR
 
 Nobody types a finding in. The renderer makes the rows Azure Resource Graph
 would return, and a small offline reader of KQL runs the real
-[query pack](queries.md) over them. A storage account that allows public access
+[query pack](../reference/queries.md) over them. A storage account that allows public access
 gets its finding because the query found it, so a new query applies to the
 sample the day it is added.
 
@@ -130,6 +130,17 @@ nothing asks the real addresses, which may belong to someone.
 
 A new web address in `contoso.toml` needs a page too. The tests fail until it has a
 picture.
+
+## The website
+
+[azdocs.cloud](https://azdocs.cloud) shows Contoso and nothing else. Its build compiles
+azdocs, writes the sample and exports what each page needs: reports, workbooks, code,
+the database, [maps and photographs of the app](gpui.md#drive-the-app-from-a-script).
+A change here therefore reaches the site the next time it is built.
+
+The site names a few resources, such as `nsg-build-dev-uks-001`. If one of them goes, or a
+setting it describes takes another value, the site's build stops and says which. The
+fix is in `src/data/story.json` in the website's repository.
 
 ## Names
 

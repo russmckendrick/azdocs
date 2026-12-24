@@ -1,6 +1,6 @@
 /* The desktop app's colours, and the only place one is written down.
    src/theme.rs reads them when the app starts, and
-   docs/reference/tools/build_design_sheet.py draws the design sheet from them
+   docs/development/tools/build_design_sheet.py draws the design sheet from them
    and checks that the two dark blocks agree.
 
    Neutral greys carry the interface. Colour is left for actions, selection

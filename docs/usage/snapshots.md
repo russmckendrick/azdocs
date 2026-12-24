@@ -39,6 +39,19 @@ azdocs snapshots diff e4fb3710 latest --format md      # paste into a review
 azdocs snapshots diff e4fb3710 latest --format json    # the full structure
 ```
 
+For example, on the [sample estate](getting-started.md):
+
+```text
+Comparing 90a0415e -> 5a1e3b2c: 6 added, 9 removed, 9 changed (9 field changes); 6 new findings, 9 resolved
+
+change    resource                  field                                before            after
+changed   nsg-build-dev-uks-001     …securityRules.0…sourceAddressPrefix 10.10.0.128/26    *
+changed   aks-platform-prod-uks-001 properties.kubernetesVersion         1.33              1.34
+changed   vm-erp-prod-uks-001       properties.hardwareProfile.vmSize    Standard_E4s_v5   Standard_E8s_v5
+```
+
+(Resource IDs are shortened here; the command prints them in full.)
+
 Resources are compared by ARM id. A resource is **added**, **removed**, or
 **changed**, and a changed resource lists every field that differs: name,
 type, kind, location, resource group, SKU, identity, tags and every leaf of
@@ -64,6 +77,18 @@ paths = ["myVendor.lastSeen", "instanceView.*"]
 
 `*` matches one path segment; a trailing `*` matches everything beneath.
 See [CI](ci.md) for retaining a baseline.
+
+### Questions it answers
+
+| Question | Command |
+|---|---|
+| What changed since the last collection? | `azdocs snapshots list`, then `snapshots diff <previous> latest` |
+| What did the change window really change? | Collect before and after, with `--notes`, and diff the two |
+| Did we fix last month's findings? | Look at **resolved** in the diff |
+| Feed the changes into a script | `--format json \| jq '.counts'` |
+
+In the desktop app the same comparison is **Review › Changes** and
+**Snapshots › Timeline**.
 
 ## Deleting and pruning
 

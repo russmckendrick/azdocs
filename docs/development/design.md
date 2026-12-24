@@ -5,20 +5,20 @@ one toolbar, the system typeface, neutral greys in light and dark, and colour ke
 for data, signals, selection and actions.
 
 This page is the only written description of the look. It covers the desktop app
-alone: PDF and Word use the selected [document theme](themes.md).
+alone: PDF and Word use the selected [document theme](../reference/themes.md).
 
 | Where | What it holds |
 |---|---|
 | This page | The rules and the reasons for them |
 | [tokens.css](../../desktop/gpui/assets/tokens.css) | Every colour value. Nowhere else states one |
 | [design.html](design.html) | Swatches, type and marks, because Markdown cannot show a colour. Generated, so never edit it |
-| [Map contract](../development/desktop-relationships.md) | What a map must show and how links are drawn |
+| [Map contract](desktop-relationships.md) | What a map must show and how links are drawn |
 
 After changing a token, rebuild the swatches. CI runs the second command.
 
 ```sh
-python3 docs/reference/tools/build_design_sheet.py
-python3 docs/reference/tools/build_design_sheet.py --check
+python3 docs/development/tools/build_design_sheet.py
+python3 docs/development/tools/build_design_sheet.py --check
 ```
 
 ## Rules that get broken most
@@ -119,7 +119,7 @@ The `--cat-*` set has a fixed order that charts never cycle; the tail folds into
 
 macOS and Windows use the system typeface, and Linux the bundled Inter. Apple's fonts
 and SF Symbols may not be bundled. ARM ids, hashes and stored values use a monospace
-face. The PDF has [its own fonts](themes.md#fonts).
+face. The PDF has [its own fonts](../reference/themes.md#fonts).
 
 | Role | Size | Weight |
 |---|---:|---:|
@@ -201,7 +201,7 @@ dark version; see [its rules](../marks/USAGE.md).
 
 ## Maps
 
-The [map contract](../development/desktop-relationships.md) covers what a map must show.
+The [map contract](desktop-relationships.md) covers what a map must show.
 The regions view draws the bundled Natural Earth coastline as a globe or a flat map,
 offline. Pins stay on their published coordinates from `data/azure_regions.toml`.
 Regions in use are solid with a count and others are hollow. A location the catalogue

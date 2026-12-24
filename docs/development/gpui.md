@@ -83,6 +83,51 @@ cargo test --locked -p azdocs-gpui --features dev-stats unit_workspace_frame_pro
 The probe uses the Contoso fixture at 1380 × 750 and names each
 [view](../usage/desktop.md#find-your-way-around) as it draws it. Compare the same machine, window size and build profile.
 
+## Drive the app from a script
+
+The `driver` feature lets a script click, type and take screenshots over standard
+input, one command a line, with a line of JSON for each answer:
+
+```sh
+cargo build -p azdocs-cli -p azdocs-gpui --features azdocs-cli/app,azdocs-gpui/driver
+GPUI_KIT_DRIVER=stdin GPUI_KIT_DRIVER_SIZE=1380x850 target/debug/azdocs app contoso.db
+```
+
+```text
+key secondary-2
+click label:Map
+wait 900
+screenshot /tmp/map.png
+quit
+```
+
+No pointer moves on the desktop. Anything that can write to the program's input can
+press its buttons, so **the feature must never be in a release**, and nothing in this
+repository turns it on. In these pictures the sidebar is a plain tint, because the
+driver's window does not show the desktop behind it.
+
+The maps and globes can be drawn without a window at all:
+
+```sh
+cargo run -p azdocs-gpui --example map_pictures -- contoso.db pictures/
+```
+
+It writes an SVG of the globe for each region in use and of the map for each
+subscription, with every group open, and an `index.json` naming what is in them. The
+website uses both; see [the sample estate](sample-estate.md#the-website).
+
+## Check by hand
+
+The tests open every workspace, but look at these yourself after a large change:
+
+- In **Estate › Map**, expand two groups, follow a link between their resources,
+  and check that Back restores the scope and camera.
+- In **Regions**, check the three columns, the hover tooltips on the pins and
+  **All Azure regions**.
+- In **Snapshots › Timeline** with a single snapshot, check that the empty place
+  for the next one opens **Collect snapshot**.
+- Export each report format, and open the Office files in Office.
+
 ## Maintain and verify
 
 The group and topology builders (`src/topology/`), governance analysis and map
@@ -94,7 +139,7 @@ app uses the system typeface on macOS and Windows and the embedded Inter
 elsewhere; the Azure artwork and the label pack are embedded too.
 
 With no database open, [`sample_estate.rs`](../../desktop/gpui/src/sample_estate.rs) renders
-[Contoso](../reference/sample-estate.md) into a temporary file, dated this morning, and removes
+[Contoso](sample-estate.md) into a temporary file, dated this morning, and removes
 it when the app quits. From there it is an ordinary database. `Estate::path` is `None`
 for it, which stops what would need a file of the user's or a real website.
 The app's tests open `tests/fixtures/estate.json` in its place.

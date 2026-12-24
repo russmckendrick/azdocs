@@ -1,7 +1,10 @@
 # Queries
 
-Live query execution accepts `--tenant <reference>` and repeats the shared
-[permission preflight](permissions.md). Stored query evidence remains offline.
+azdocs asks Azure its questions with [Azure Resource Graph](https://learn.microsoft.com/en-us/azure/governance/resource-graph/overview)
+queries written in KQL. You can run any of them on demand, and add your own.
+
+`query run` goes to Azure, with the same [permission check](permissions.md) as a
+collection, and saves nothing. Pass `--tenant <reference>` to choose which.
 
 ## Ad-hoc queries
 
@@ -35,6 +38,39 @@ resources
 | order by id asc
 '''
 ```
+
+### Example: a check of your own
+
+Findings turn into rows in every report, the desktop app and your assistant's
+answers. This one flags storage accounts still allowing TLS older than 1.2. Save
+it as `storage_old_tls.toml` in the user queries folder:
+
+```toml
+name = "storage_old_tls"
+category = "security"
+kind = "finding"
+severity = "medium"
+title_field = "summary"
+description = "Storage accounts that accept TLS below 1.2"
+kql = '''
+resources
+| where type == "microsoft.storage/storageaccounts"
+| where tostring(properties.minimumTlsVersion) != "TLS1_2"
+| project id, name, subscriptionId, resourceGroup,
+          summary = strcat(name, " accepts TLS below 1.2")
+| order by id asc
+'''
+```
+
+Then try it, and collect:
+
+```sh
+azdocs query run ./storage_old_tls.toml   # test against Azure
+azdocs query list                         # confirm it is in the pack
+azdocs collect
+```
+
+Check the [built-in pack](../reference/queries.md) first: it may already be there.
 
 ### Rules
 

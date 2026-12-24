@@ -45,6 +45,26 @@ the config file, including database, logo and font directory paths.
 | Linux | `~/.config/azdocs/azdocs.toml` | `~/.local/share/azdocs/azdocs.db` |
 | Windows | `%APPDATA%\azdocs\config\azdocs.toml` | `%APPDATA%\azdocs\data\azdocs.db` |
 
+## Common setups
+
+**One estate, on your laptop.** Run `azdocs init`, or fill in Settings. The secret
+goes to your system's credential store and there is nothing else to do.
+
+**A consultant with several customers.** One named tenant each, and `--tenant` to
+choose:
+
+```sh
+azdocs --tenant acme collect
+azdocs --tenant northwind report --format pdf
+```
+
+**A server or pipeline.** No credential store: reference an environment variable.
+
+```sh
+AZDOCS_TENANT_ID=… AZDOCS_CLIENT_ID=… \
+  azdocs init --non-interactive --secret-env AZDOCS_ACME_SECRET
+```
+
 ## Version 2 format
 
 ```toml

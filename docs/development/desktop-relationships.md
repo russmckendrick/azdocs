@@ -1,6 +1,6 @@
 # Map contract
 
-[Development](README.md) · [App internals](gpui.md) · [Design language](../reference/design.md)
+[Development](README.md) · [App internals](gpui.md) · [Design language](design.md)
 
 What a map in the desktop app must show, which code owns which part, and the
 defects this has to keep out. A map can look tidy on a small fixture and still be

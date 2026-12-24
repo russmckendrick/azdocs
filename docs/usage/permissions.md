@@ -18,31 +18,34 @@ inaccessible subscriptions, coverage limitations and time. Collection feedback
 retains its permission warning. A draft test belongs only to that draft;
 identity, credential or scope edits invalidate it. Live execution checks again.
 
-## Evidence and limits
+## Try it
 
-Subscription discovery uses Azure Resource Graph. ARM assignment requests use
-`assignedTo('<principal-object-id>')`, including supported transitive group
-expansion and assignments above, at and below the subscription scope. The
-principal object ID comes from the acquired token; an unavailable ID produces
-an unverifiable result. No Microsoft Graph permission is requested.
+```sh
+azdocs check                              # a readable summary
+azdocs --tenant acme check --format json  # for scripts
+```
 
-Role definitions determine safety, never role names. `Actions` minus
-`NotActions`, and `DataActions` minus `NotDataActions`, are evaluated within each
-permission block; grants from different blocks and roles are then combined.
-An exclusion in one block cannot cancel another block's grant. Unsupported
-wildcard subtraction or conditional grants cannot yield a reassuring verdict.
+## What to do about each verdict
 
-The checker follows continuation links only on the ARM origin, detects cycles,
-retries throttling/server errors up to three attempts and bounds requests and
-the assignment/definition phase. Partial page evidence is retained, with a
-coverage warning. Missing permissions to inspect RBAC produce **Unable to
-verify**, not a request for more privileged credentials.
+| Verdict | What it usually means | What to do |
+|---|---|---|
+| Read-only | The identity has Reader, or equivalent, everywhere that was inspected | Nothing |
+| Broader grants | The same application also holds a role that can change things | Use a separate service principal for azdocs, with Reader only |
+| Unable to verify | The identity may not read its own role assignments, or a role is conditional | Check the assignments in the Azure Portal. Collection still works |
 
-This is evidence about active Azure RBAC grants in the checked scopes. It is
-not tenant-wide effective-access certification, and does not certify service
-ACLs, inactive eligible roles or access through other authentication systems.
+## How it decides, and its limits
 
-API semantics: [assignment queries](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-assignments-list-rest),
-[role definitions and permission exclusions](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-definitions).
+The role's **permissions** decide the verdict, never its name: `Actions` less
+`NotActions`, and `DataActions` less `NotDataActions`, for every assignment at,
+above and below each subscription, including through groups. No Microsoft Graph
+permission is needed, and nothing is ever written to test it.
+
+This is evidence about active Azure RBAC assignments in the checked scopes. It
+does not certify effective access across a tenant, service-level access lists,
+eligible roles that are not activated, or other sign-in systems.
+
+Microsoft's descriptions:
+[listing assignments](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-assignments-list-rest) and
+[role definitions](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-definitions).
 
 Next: [Collecting](collecting.md)

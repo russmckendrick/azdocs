@@ -10,6 +10,14 @@ One program is the desktop app, the `azdocs` command and the
 | Windows x86-64 | MSI | Archive |
 | Linux x86-64 and ARM64 | DEB or archive | Homebrew or archive |
 
+**Most people:** on a Mac or Linux use [Homebrew](#homebrew); on Windows download
+the MSI from [GitHub Releases](#github-releases). Then check it:
+
+```sh
+azdocs --version
+azdocs check --help
+```
+
 ## Homebrew
 
 ```sh

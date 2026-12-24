@@ -32,7 +32,7 @@ jobs:
       - name: "🔗 Check documentation"
         run: python3 docs/development/tools/check_docs.py
       - name: "🎨 Check design sheet"
-        run: python3 docs/reference/tools/build_design_sheet.py --check
+        run: python3 docs/development/tools/build_design_sheet.py --check
 
   test:
     name: "🦀 Test · ${{ matrix.os }}"

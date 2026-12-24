@@ -5,6 +5,17 @@ with Static Web Apps, App Service, Application Gateways and Azure Front Door.
 The images are saved in the selected SQLite snapshot. Capture progress and
 failures are separate from Azure's complete/partial collection outcome.
 
+## In short
+
+1. Open the desktop app and choose a snapshot.
+2. Go to **Snapshots › Website screenshots**.
+3. Choose **Capture all websites**.
+4. Export any report: the pictures go with it.
+
+Capture visits your websites from your computer, so they will see the request,
+and pages behind a sign-in show the sign-in page. Only capture estates you are
+allowed to probe.
+
 ## Capture and review
 
 **Snapshots › Website screenshots** is a gallery of every website in the open snapshot,
@@ -32,13 +43,10 @@ login page, access-denied page or HTTP error page is useful evidence and is save
 DNS, certificate, navigation and timeout failures are recorded separately.
 Downloads, popups, device permission requests and non-HTTP(S) navigation are denied.
 
-macOS uses WebKit, Windows uses WebView2, and Linux uses WebKitGTK. This does not
-install Chrome or a browser driver. WebView2 uses Chromium as part of Windows'
-native webview runtime. Capture previews appear inside the collection panel,
-without opening another browser window. A fixed-size isolated child view renders
-the original 1440 × 900 image outside the visible workspace and sends image
-previews to the panel. The view is destroyed after each attempt, including
-cancellation and timeouts.
+Screenshots use the web engine that comes with your system (WebKit on macOS,
+WebView2 on Windows, WebKitGTK on Linux), so no browser or driver is installed.
+How capture is isolated is described for developers in the
+[capture pipeline](../development/website-screenshots.md).
 
 ## Which endpoints are included
 
@@ -73,4 +81,4 @@ was captured, and websites without a picture are listed. Excel has a Websites sh
 Exporters read stored evidence only; they never contact Azure or websites.
 The CLI has no capture command, but it can export screenshots saved by the desktop.
 The sample estate has pictures of a mock-up of each website. The addresses are made up, so
-the app will not photograph them. See [the sample estate](../reference/sample-estate.md#websites).
+the app will not photograph them. See [the sample estate](../development/sample-estate.md#websites).

@@ -96,12 +96,7 @@ position, expanded branches and selection.
 
 Choose a subscription or resource group by name to select it. Use its
 chevron to expand or collapse the branch, or click the heading on the
-map. Several groups can stay open together. Expanded groups use a
-widescreen layout — subnets pack side by side inside virtual networks,
-standalone services flow across 2–5 columns, collapsed sibling groups stack
-beside expanded ones, and resource labels wrap up to two lines — while
-cross-group connectors route orthogonally around intervening group boxes
-instead of cutting across them. A cross-group link ends on the neighbouring
+map. Several groups can stay open together. A cross-group link ends on the neighbouring
 group until you expand it, then follows the resource inside. **Connected
 only** hides groups without cross-group links and the isolated resources in
 the remaining groups.
@@ -142,48 +137,60 @@ session. Theme choice is stored separately in `gpui-theme` beside the
 default azdocs configuration, the glass opacity in `gpui-glass` and the
 choice about updates in `gpui-updates`.
 
-## Workspaces
+## What each view is for
 
-- On **Overview**, open a priority finding, select a severity or a failing check, or compare added, changed and
-  removed resources. The query count opens collection coverage on the timeline.
-- In **Map**, expand two groups and follow a link
-  between their resources. Verify Back restores scope and camera.
-- In **Regions**, browse the 3-column layout: full-height directory on the
-  left (showing active regions, unmapped locations and all unused Azure
-  regions by default), interactive globe/map in the centre with hover
-  tooltips on every pin, and a full-height inspector on the right with
-  region findings, clickable resource types, paired region and Azure metadata.
-  Toggle **All Azure regions** to hide unoccupied locations.
-- In **Tags**, compare any-tag coverage with coverage of each key among
-  tagged resources. Use Has and Missing to inspect complementary sets.
-  Recorded gaps come from the audit at collection. Today's configured
-  keys are in Settings.
-- In **Changes**, choose a baseline. Select a resource to see dated values
-  side by side or switch to findings, relationships, groups or subscriptions.
-- In **Timeline**, choose a snapshot by selecting its place on the timeline. It opens
-  at once, and you stay on the page. The line is the number of resources, the bars are
-  the findings by severity, and a warning sign marks a collection with gaps. The cards
-  below name what was added, changed and removed since the snapshot before, and which
-  findings are new or resolved. Select a card to read its whole list. The first snapshot
-  has nothing before it, so its cards show what it holds. With only one, the timeline
-  keeps a place for the next, which opens **Collect snapshot**.
-- In **What was collected**, see every query, whether it worked and how many rows it
-  brought back. A category with a failure is open and comes first.
-- In **Website screenshots**, look through the saved pictures. Select one for its
-  address, time and resource, and open it full size to step through the rest.
-- In **Collect snapshot**, see what a collection will read before you start it, and
-  follow the same page while it runs.
-- In **Reports and diagrams**, pick an export by its cover. The covers are the real
-  ones, with your company name, scope and dates; the Excel and draw.io pictures show
-  your estate. Choose PDF, Word or PowerPoint, and turn on **Include everything** for
-  a report that lists every resource and finding. The scope starts from the list or map you came
-  from. Text filters and selected rows do not restrict the exported files.
-- In **Infrastructure as Code**, pick Bicep, Terraform or Azure CLI. The window under
-  the covers holds every generated file; a dot marks the files with something to
-  resolve. The column beside it narrows the scope, shows how many resources have
-  their own type and how many use a general fallback, and lists what to check before
-  you deploy. **Next** goes from one TODO to the next, across files. In a small window
-  the button before the first tab opens the list of files. This works on the sample estate too.
+### Review changes and coverage
+
+- **Overview**: open a priority finding, select a severity or a failing check, or
+  compare added, changed and removed resources. The query count opens collection
+  coverage on the timeline.
+- **Review › Tags**: compare any-tag coverage with coverage of each key among
+  tagged resources. Use **Has** and **Missing** to see either side. Recorded gaps
+  come from the audit at collection; today's required keys are in Settings.
+- **Review › Changes**: choose a baseline. Select a resource to see dated values
+  side by side, or switch to findings, relationships, groups or subscriptions.
+
+### Regions
+
+The list on the left shows the regions you use and those you do not, the globe or
+map is in the middle, and the panel on the right holds the chosen region's
+findings, resource types, paired region and Azure details. Turn off **All Azure
+regions** to hide the empty ones.
+
+### Snapshots
+
+- **Timeline**: select a snapshot to open it. The line is the number of resources,
+  the bars are findings by severity, and a warning sign marks a collection with
+  gaps. The cards below name what was added, changed and removed since the
+  snapshot before, and which findings are new or resolved. Select a card to read
+  its whole list.
+- **What was collected**: every query, whether it worked and how many rows it
+  returned. Failures come first.
+- **Website screenshots**: the saved pictures, each with its address, time and
+  resource.
+- **Collect snapshot**: what a collection will read, then its progress.
+
+### Reports & IaC
+
+- **Reports and diagrams**: pick an export by its cover. The covers are real, with
+  your company name, scope and dates. Choose PDF, Word or PowerPoint, and turn on
+  **Include everything** for a report that lists every resource and finding. The
+  scope starts from the list or map you came from; text filters and selected rows
+  do not limit the exported files.
+- **Infrastructure as Code**: pick Bicep, Terraform or Azure CLI. Every generated
+  file is shown before you save it, with a dot on files that have something to
+  resolve and a list of what to check. **Next** steps through each TODO.
+
+## Common jobs
+
+| You want to | Do this |
+|---|---|
+| Find one resource | Command or Control K, type part of its name, press Enter |
+| See what a resource is connected to | **Show on map**, then **Focus mode** (F) |
+| Fix findings one kind at a time | **Review › Findings**, group by check |
+| Hand a list to someone | **Choose**, select rows, then copy IDs or export CSV |
+| Compare two dates side by side | **Window → New window**, then pick another date in one |
+| Send a report about one resource group | Open the group, then **Reports & IaC** |
 
 ## Follow an investigation
 

@@ -211,7 +211,7 @@ it does not use. The SVG draws it as a band below the content, Mermaid as a
 Official Azure service icons, embedded as base64 data URIs so an SVG needs no
 external assets. Icon selection is data: `data/icon_mapping.toml`, with the display
 names in `data/display_names.toml`. Adding a resource type is a TOML edit,
-never Rust. See [Queries](queries.md) for the same pattern applied to the query
+never Rust. See [Queries](../reference/queries.md) for the same pattern applied to the query
 pack.
 
 ## Determinism

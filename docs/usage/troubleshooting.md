@@ -1,5 +1,18 @@
 # Troubleshooting
 
+## Start with these
+
+```sh
+azdocs --version
+azdocs config validate                 # is the configuration sound?
+azdocs check                           # can it sign in, and what can it see?
+azdocs snapshots show latest           # which queries failed, and why?
+azdocs -v collect                      # more detail on stderr; -vv for more still
+```
+
+`azdocs config show` prints your settings with secrets removed, which is safe to
+attach to a bug report once you have taken out names and IDs.
+
 ## Common errors
 
 **`AADSTS7000215: Invalid client secret`** — wrong or expired secret. Service
@@ -33,6 +46,18 @@ profile is signing in to the public cloud. Set `cloud = "usgov"` or
 KQL is invalid for ARG (the classic: naming a column `count`). Test with
 `azdocs query run ./file.toml` before adding it to the pack.
 
+**`multiple tenants`, or a command asking you to choose one**: pass
+`--tenant <reference>`, or set `default_tenant` in the configuration.
+
+**A diagram is unreadably large**: narrow it with `--subscription` or
+`--resource-group`, or use `--type vnets` or `resource-groups` for one picture
+each. See [diagrams](diagrams.md#scoping).
+
+**`azdocs: command not found` after installing the Mac app from the disk image**:
+the command is inside the app. Run
+`/Applications/azdocs.app/Contents/MacOS/azdocs`, or link it into a folder on your
+`PATH`.
+
 **Reports look stale** — reports come from a stored snapshot, not live Azure.
 Run `azdocs collect` first.
 
@@ -43,7 +68,7 @@ The pack collects accessible control-plane configuration and service evidence:
 - RBAC assignments and role definitions are available through ARG, but the
   stored inventory is not a resolved effective-access graph or an Entra object
   directory. Live ARM permission diagnostics have their own
-  [coverage limits](permissions.md#evidence-and-limits).
+  [coverage limits](permissions.md#how-it-decides-and-its-limits).
 - Blob contents, Key Vault secret values, database contents and data-plane
   access checks are outside the collection scope.
 - Advisor recommendations contain estimated savings, not billed costs or
@@ -77,4 +102,4 @@ See [Operational evidence](../reference/operational-evidence.md) and
 - **`azdocs app` is not a command:** this build is the command alone. Install the
   [desktop package](installation.md#desktop-packages) for your platform.
 - **The assistant cannot start azdocs:** give it the full path to the program, and
-  check that `azdocs snapshots list` works. See [AI assistants](mcp.md#set-it-up).
+  check that `azdocs snapshots list` works. See [AI assistants](mcp.md#set-up-your-assistant).

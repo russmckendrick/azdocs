@@ -21,7 +21,7 @@ embedded in a report are **summarised** instead: resources aggregated by type
 (`Storage Account ×13`) at a fixed A4 text-column width. Height follows the
 content within the page budget; the page-fraction label describes that height
 rather than adding padding to reach a fixed fraction. See
-[Diagram standards](../reference/diagrams.md) for the full contract.
+[Diagram standards](../development/diagrams.md) for the full contract.
 
 `hierarchy`, `resources`, and `network` write one file
 (`output/azdocs-<type>.<ext>`). The fan-out types write one file per scope
@@ -92,6 +92,21 @@ links, NSG placement) use a finer dot than dashed peerings.
 Use `--tenant <reference-or-tenant-id>` to select the estate. Explicit snapshot
 IDs remain usable offline without credentials; a supplied tenant selection
 enforces ownership. See [tenant history](snapshots.md#tenant-isolation).
+
+## Which one do I want?
+
+| Question | Command |
+|---|---|
+| How is the estate organised? | `azdocs diagram --type hierarchy --format png` |
+| How do the networks join up? | `azdocs diagram --type network` |
+| One page per virtual network, for a wiki | `azdocs diagram --type vnets --format svg` |
+| What is in each resource group? | `azdocs diagram --type resource-groups --format png` |
+| Everything, to tidy up by hand | `azdocs diagram --type workbook` |
+| Text that lives in a README | `azdocs diagram --type network --format mermaid` |
+
+To edit a `.drawio` file, open it at [app.diagrams.net](https://app.diagrams.net),
+in the draw.io desktop app or with the VS Code draw.io extension. It is a copy:
+exporting again replaces it, so save your edited version under another name.
 
 ## Formats
 

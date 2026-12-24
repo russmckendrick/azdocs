@@ -36,11 +36,12 @@ relationships or export reports offline.
 
 ## Documentation
 
-Full documentation lives in [docs/](docs/README.md):
-
-- [Usage](docs/usage/README.md) — install, configure, collect, explore, export, assistants, CI
-- [Development](docs/development/README.md) — architecture, data model, testing, contributing
-- [Reference](docs/reference/README.md) — queries, operational evidence, themes, labels and diagram standards
+- **[Getting started](docs/usage/getting-started.md)** — try it on a made-up estate,
+  then on yours
+- [Using azdocs](docs/usage/README.md) — install, connect, collect, explore, export,
+  AI assistants, CI
+- [Reference](docs/reference/README.md) — the query pack, themes and wording
+- [Development](docs/development/README.md) — for working on azdocs itself
 
 ## Install
 
@@ -100,12 +101,16 @@ Open **Settings › Tenants**, test and save the connection, then choose
 
 ### AI assistants
 
-```sh
-claude mcp add --scope user azdocs -- azdocs mcp
+`azdocs mcp` works with Claude, OpenAI Codex and ChatGPT desktop, GitHub Copilot,
+Grok Build (formerly Cursor), Gemini, Zed, opencode, Goose, LM Studio and other MCP clients. Most take:
+
+```json
+{ "mcpServers": { "azdocs": { "command": "azdocs", "args": ["mcp"] } } }
 ```
 
 Then ask what changed since the last snapshot. What the assistant reads goes to
-its provider; [read this first](docs/usage/mcp.md).
+whoever runs its model, so [read this first](docs/usage/mcp.md), and see
+[things to ask](docs/usage/assistant-examples.md).
 
 ## Configuration
 
@@ -201,17 +206,8 @@ and [operational evidence](docs/reference/operational-evidence.md).
 
 ## Development
 
-```sh
-cargo fmt --all --check
-cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked                                      # library and command
-cargo run --locked -p azdocs-cli --features app -- app   # with the desktop app
-```
-
-No Azure account is needed. Building the app needs Rust 1.100 and, on Linux,
-[graphics libraries](docs/usage/installation.md#from-source).
-See [Contributing](CONTRIBUTING.md) and [Testing](docs/development/testing.md)
-for golden-file review and native smoke tests.
+No Azure account is needed to build or test. See
+[development](docs/development/README.md) and [Contributing](CONTRIBUTING.md).
 
 ## Licence and security
 

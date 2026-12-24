@@ -35,6 +35,25 @@ The same offline engine is in the desktop app, under **Reports & IaC › Infrast
 Code**. It shows every file before you save it, how many resources needed a general
 fallback, and each TODO to resolve before you deploy.
 
+## A worked example
+
+Suppose you want Terraform for one resource group that was built by hand:
+
+```sh
+azdocs iac --format terraform --resource-group rg-erp-prod-uks-001 --out ./erp
+cd erp/terraform
+terraform init
+terraform plan      # read it carefully; do not apply yet
+```
+
+Treat the files as a **first draft**. Work through every `TODO`, supply the
+secrets azdocs cannot read, and expect the first plan to show differences. The
+export note tells you how many resources used a native resource type and how many
+fell back to `azapi_resource`.
+
+An assistant with file access can help tidy the draft. It should not run
+`apply` without you.
+
 ## Generated folder layouts
 
 ### Bicep (`bicep/`)

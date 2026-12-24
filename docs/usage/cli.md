@@ -4,6 +4,27 @@ Every `azdocs` subcommand shares the global flags below. Subcommand-specific
 options are covered on their own pages; this page collects the flags and
 environment variables that are easy to miss.
 
+## At a glance
+
+| Command | Does | Contacts Azure |
+|---|---|---|
+| [`init`](#init) | Writes a configuration file | No |
+| `check` | Tests sign-in, visible subscriptions and permissions | Yes |
+| [`config`](configuration.md#save-validate-and-diagnose) | Shows, validates and changes settings | No |
+| [`collect`](#collect) | Saves a new snapshot | Yes |
+| [`snapshots`](#snapshots) | Lists, compares and removes snapshots | No |
+| [`report`](reports.md) | Writes reports | No |
+| [`diagram`](diagrams.md) | Writes diagrams | No |
+| [`iac`](iac.md) | Writes Bicep, Terraform or Azure CLI | No |
+| [`query`](#query) | Lists, shows and runs queries | `run` only |
+| [`browse`](#browse) | Browses a snapshot in the terminal | No |
+| [`app`](#app) | Opens the desktop app | When you collect, test or capture |
+| [`mcp`](#mcp) | Serves snapshots to an AI assistant | No |
+| [`sample`](#sample) | Writes a made-up estate | No |
+| [`completions`](installation.md#shell-completions) | Prints shell completions | No |
+
+`azdocs <command> --help` lists every option.
+
 ## Global flags
 
 | Flag | Effect |
@@ -74,7 +95,7 @@ azdocs sample contoso.db --estate mine.toml   # an estate you describe
 Writes a database to try azdocs with, without an Azure subscription. Nothing is
 contacted. It prints the command to use next, with the tenant to select. The file
 must not exist yet, so it cannot replace a real one. See
-[the sample estate](../reference/sample-estate.md) for the file `--estate` reads.
+[the sample estate](../development/sample-estate.md) for the file `--estate` reads.
 
 ## `init`
 

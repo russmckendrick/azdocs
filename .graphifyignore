@@ -22,8 +22,8 @@ packaging/windows/AppIcon.ico
 target/
 output/
 
-# Committed render of docs/reference/design.md — indexing both duplicates it.
-docs/reference/design.html
+# Committed render of docs/development/design.md — indexing both duplicates it.
+docs/development/design.html
 
 # Symlink to AGENTS.md. Indexing both files the symlink resolves to creates a
 # second copy of every invariant node under a parallel `claude_*` id stem.
