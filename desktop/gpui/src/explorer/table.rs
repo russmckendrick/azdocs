@@ -1,10 +1,13 @@
 use super::*;
+use crate::record::{self, Jump};
 
 // Sizing the columns from the space above their minima keeps the same
 // proportions when a side pane opens. Compact mode folds Location into Type.
 const MINIMUMS: [f32; 4] = [6., 4., 5., 6.5];
 const DEFAULTS: [[f32; 4]; 2] = [[0.47, 0.34, 0.19, 0.], [0.60, 0.40, 0., 0.]];
 const DIVIDER: f32 = 0.75;
+/// The way to the map, after the last column.
+const PLACE: f32 = 1.75;
 
 pub(super) struct ColumnWidths {
     weights: [[f32; 4]; 2],
@@ -87,7 +90,7 @@ impl Explorer {
                         return;
                     };
                     let width = s.scroll.0.borrow().base_handle.bounds().size.width;
-                    let fixed = MINIMUMS.iter().sum::<f32>() + 2. + 3. * DIVIDER
+                    let fixed = MINIMUMS.iter().sum::<f32>() + 2. + PLACE + 4. * DIVIDER
                         - if compact { MINIMUMS[2] + DIVIDER } else { 0. };
                     let available = width - window.rem_size() * fixed;
                     if available <= px(0.) {
@@ -218,6 +221,13 @@ impl Explorer {
                                 _ => return,
                             }
                             cx.stop_propagation();
+                            return;
+                        }
+                        if e.keystroke.key == "m" {
+                            if let Some(ix) = s.model.selection.active {
+                                cx.emit(Jump::Map(ix));
+                                cx.stop_propagation();
+                            }
                             return;
                         }
                         let rows = &s.model.results.visible;
@@ -435,5 +445,30 @@ impl Explorer {
                 })
             })
             .child(cell(3, signals))
+            .child(
+                h_flex()
+                    .flex_none()
+                    .w(rems(PLACE))
+                    .when(ix.is_none(), |v| v.ml(rems(DIVIDER)))
+                    .justify_end()
+                    .when_some(ix, |v, ix| {
+                        let row = &self.model.estate.rows[ix];
+                        let selected = self.model.selection.rows.contains(&ix);
+                        v.child(
+                            record::map_button(
+                                ("row-map", ix),
+                                &row.resource.name,
+                                on_row(selected, p.secondary, cx),
+                                cx,
+                            )
+                            .on_click(cx.listener(
+                                move |_, _, _, cx| {
+                                    cx.stop_propagation();
+                                    cx.emit(Jump::Map(ix));
+                                },
+                            )),
+                        )
+                    }),
+            )
     }
 }

@@ -19,6 +19,11 @@ are cut from the Unreleased section at tag time; see
   through the sidebar.
 - Infrastructure as Code: starter Bicep, Terraform and Azure CLI files from a
   snapshot, with `azdocs iac` and in the desktop app.
+- **Show on map** wherever the desktop app names a resource. It opens the group,
+  selects the resource and brings it into view.
+- **Focus mode** gives the map the whole window and keeps only the connections of
+  what is selected bright.
+- The estate map and Regions can be saved as an SVG, still or animated.
 
 ### Changed
 
@@ -37,6 +42,8 @@ are cut from the Unreleased section at tag time; see
 - The Overview shows each figure once. It adds resources, findings and tag coverage
   by subscription, the most connected resources, and the other failing checks. The
   snapshot trend is only in Timeline now.
+- Connectors on the estate map go round cards and names and keep apart from each
+  other, and linked cards sit closer together.
 - **Find anything** searches views and resources together and replaces the
   workspace menu.
 - Collecting and website screenshots have moved from Settings to Snapshots.

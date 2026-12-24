@@ -1061,12 +1061,27 @@ impl Tools {
                 (&w.gpui.close_window, &CloseWindow),
             ]
             .map(|(name, action)| keys(name, win.keystroke_text_for(action, cx)));
+            let topology = &d.topology;
+            let map = [
+                (&w.gpui.show_map, "M"),
+                (&topology.tools.focus_mode, "F"),
+                (&topology.graph.open_record, "↩"),
+                (&w.gpui.estate_focus, "R"),
+                (&w.gpui.fit_canvas, "0"),
+            ]
+            .map(|(name, key)| keys(name, key.to_owned()));
             let places = Place::ALL.map(|v| keys(v.item(cx).0, v.shortcut(win, cx).to_string()));
             body = body
                 .child(titled(
                     &w.gpui.operations,
                     None,
                     group(cx).child(rows(operations, (0., 0.), cx)),
+                    cx,
+                ))
+                .child(titled(
+                    &w.gpui.estate_split,
+                    None,
+                    group(cx).child(rows(map, (0., 0.), cx)),
                     cx,
                 ))
                 .child(titled(

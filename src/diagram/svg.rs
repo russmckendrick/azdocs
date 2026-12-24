@@ -551,7 +551,7 @@ fn edge_line(out: &mut String, edge: &DiagEdge, routed: &route::EdgeRoute) {
     }
 }
 
-fn escape(value: &str) -> String {
+pub fn escape(value: &str) -> String {
     value
         .replace('&', "&amp;")
         .replace('<', "&lt;")

@@ -130,6 +130,13 @@ impl Shell {
             return;
         }
         self.remember(cx);
+        if let Some(ws) = self
+            .workspace
+            .as_ref()
+            .filter(|_| self.route == Route::Explore)
+        {
+            ws.maps.update(cx, |m, _| m.leave_focus());
+        }
         self.route = route;
         self.last[route.place() as usize] = route;
     }

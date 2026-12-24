@@ -88,7 +88,7 @@ The probe uses the Contoso fixture at 1380 × 750 and names each
 The group and topology builders (`src/topology/`), governance analysis and map
 projection come from the library. The app adds layout and drawing:
 [`shell/maps/explore/layout.rs`](../../desktop/gpui/src/shell/maps/explore/layout.rs)
-places diagrams and routes connectors. Colours come from
+places diagrams and `route.rs` beside it routes connectors. Colours come from
 [`tokens.css`](../../desktop/gpui/assets/tokens.css), read at start-up. The
 app uses the system typeface on macOS and Windows and the embedded Inter
 elsewhere; the Azure artwork and the label pack are embedded too.

@@ -132,7 +132,9 @@ impl Maps {
         if let Some(node) = self.node_for_row(ix) {
             self.active = Some(node);
             self.reveal_row(ix);
-            if let Some(tile) = self.scene.as_ref().and_then(|s| s.layout.nodes[node]) {
+            if self.browser.focused {
+                self.frame_focus();
+            } else if let Some(tile) = self.scene.as_ref().and_then(|s| s.layout.nodes[node]) {
                 let (width, height) = self.view;
                 let z = self.cam.z;
                 if !self.cam.contains(tile, self.view) {
@@ -148,6 +150,42 @@ impl Maps {
             self.neighbourhood(self.estate.rows[ix].resource.id.clone(), cx);
         }
         cx.notify()
+    }
+
+    /// Opens the estate at the place of this resource, large enough to read.
+    pub(in crate::shell) fn show_resource(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if matches!(self.request.mode, TopologyMode::Estate { .. }) {
+            self.select_linked(ix, cx);
+            if self.pending.is_none() {
+                let from = self.cam;
+                self.frame_row();
+                self.start = from;
+            }
+        } else {
+            self.open_branch(self.estate.rows[ix].group, Some(ix), cx);
+        }
+    }
+
+    pub(super) fn frame_row(&mut self) {
+        const READABLE: f32 = 0.75;
+        if self.linked.row.is_none() || !matches!(self.request.mode, TopologyMode::Estate { .. }) {
+            return;
+        }
+        let Some(tile) = self
+            .active
+            .and_then(|i| self.scene.as_ref()?.layout.nodes[i])
+        else {
+            return;
+        };
+        if self.cam.z >= READABLE && self.cam.contains(tile, self.view) {
+            return;
+        }
+        let z = self.cam.z.max(1.);
+        self.animate(Camera {
+            x: (self.view.0 - tile.w * z) / 2. - tile.x * z,
+            y: (self.view.1 - 62. - tile.h * z) / 2. - tile.y * z,
+            z,
+        });
     }
 
     pub(super) fn selection_panel(&self, width: f32, cx: &Context<Self>) -> Div {
@@ -265,14 +303,23 @@ impl Maps {
             ));
         }
         let owner = self.owner.clone();
-        dock.child(
+        // From the neighbourhood of a resource, the way back is to its place.
+        let here = matches!(&self.request.mode, TopologyMode::Neighbourhood { resource_id, .. } if *resource_id == row.resource.id);
+        dock.child(if here {
+            plain("linked-map")
+                .icon(Icon::new(IconName::Network).small())
+                .accessibility_label(names.show_map.clone())
+                .tooltip(names.show_map.clone())
+                .on_click(cx.listener(move |s, _, _, cx| s.show_resource(ix, cx)))
+        } else {
             plain("linked-focus")
                 .icon(Icon::new(IconName::GitBranch).small())
+                .accessibility_label(names.estate_focus.clone())
                 .tooltip(names.estate_focus.clone())
                 .on_click(cx.listener(move |s, _, _, cx| {
                     s.neighbourhood(s.estate.rows[ix].resource.id.clone(), cx)
-                })),
-        )
+                }))
+        })
         .child(
             choice("linked-drawer", self.browser.inspecting, cx)
                 .toggled(self.browser.inspecting)
@@ -410,6 +457,66 @@ mod tests {
         })
         .unwrap();
     }
+    #[gpui_kit::test]
+    fn unit_show_on_map_reaches_every_resource_and_back_returns(cx: &mut TestAppContext) {
+        let (window, shell) = crate::shell::tests::open(cx, 1380.);
+        let total = cx.update(|cx| {
+            let ws = shell.read(cx).workspace.as_ref().unwrap();
+            ws.estate.rows.len()
+        });
+        for ix in 0..total {
+            cx.update_window(window, |_, win, cx| {
+                shell.update(cx, |s, cx| {
+                    s.show(Route::Findings, win, cx);
+                    s.jump(crate::record::Jump::Map(ix), win, cx);
+                });
+                win.render_frame(cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            cx.update_window(window, |_, win, cx| {
+                win.render_frame(cx);
+                let shell = shell.read(cx);
+                assert_eq!(shell.route, Route::Explore);
+                let m = shell.workspace.as_ref().unwrap().maps.read(cx);
+                let name = &m.estate.rows[ix].resource.name;
+                assert!(matches!(m.request.mode, TopologyMode::Estate { .. }));
+                assert_eq!(m.linked.row, Some(ix), "{name}");
+                let node = m.active.unwrap_or_else(|| panic!("{name} is not drawn"));
+                let tile = m.scene.as_ref().unwrap().layout.nodes[node].unwrap();
+                assert!(m.cam.contains(tile, m.view), "{name} is out of view");
+                assert!(m.cam.z >= 0.75, "{name} is too small to read");
+            })
+            .unwrap();
+        }
+        cx.update_window(window, |_, win, cx| {
+            win.press("secondary-[", cx);
+            assert_eq!(shell.read(cx).route, Route::Findings);
+        })
+        .unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn unit_map_link_in_a_list_row_does_not_only_select_the_row(cx: &mut TestAppContext) {
+        let (window, shell) = crate::shell::tests::open(cx, 1380.);
+        cx.update_window(window, |_, win, cx| {
+            crate::shell::tests::go(&shell, Route::Estate, win, cx);
+            win.render_frame(cx);
+            win.click(("row-map", 0usize), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(window, |_, win, cx| {
+            win.render_frame(cx);
+            let shell = shell.read(cx);
+            assert_eq!(shell.route, Route::Explore);
+            let m = shell.workspace.as_ref().unwrap().maps.read(cx);
+            assert_eq!(m.linked.row, Some(0));
+            assert!(m.active.is_some());
+        })
+        .unwrap();
+    }
+
     #[gpui_kit::test]
     fn unit_folded_resource_stays_with_host_until_explicit_focus(cx: &mut TestAppContext) {
         let (window, shell) = open_app_group(cx, 1100.);

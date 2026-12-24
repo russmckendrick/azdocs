@@ -1117,7 +1117,30 @@ impl Review {
                 )
                 .child(lines(&r.title, &subtitle, selected, cx));
         }
-        item
+        item.children(self.locate(("entry-map", ix), ix, selected, cx))
+    }
+    /// The way to the map, for an entry about a resource in this snapshot.
+    fn locate(
+        &self,
+        id: impl Into<ElementId>,
+        ix: usize,
+        selected: bool,
+        cx: &App,
+    ) -> Option<Button> {
+        let row = self.estate.row_index(self.entries[ix].id.as_deref()?)?;
+        let owner = self.owner.clone();
+        Some(
+            record::map_button(
+                id,
+                &self.estate.rows[row].resource.name,
+                on_row(selected, palette(cx).secondary, cx),
+                cx,
+            )
+            .on_click(move |_, win, cx| {
+                cx.stop_propagation();
+                let _ = owner.update(cx, |s, cx| s.jump(Jump::Map(row), win, cx));
+            }),
+        )
     }
     fn group_row(&self, pos: usize, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (key, items) = &self.groups[pos];
@@ -1177,7 +1200,12 @@ impl Review {
                 cx,
             ))
             .when(self.grouping() == Grouping::Resource, |v| {
-                v.child(tally(items.len(), here, cx))
+                v.child(tally(items.len(), here, cx)).children(self.locate(
+                    ("grouped-map", pos),
+                    items[0],
+                    here,
+                    cx,
+                ))
             })
             .child(
                 Icon::new(IconName::ChevronRight)

@@ -4,7 +4,9 @@ use azdocs::labels::fill as label;
 
 mod connectors;
 mod directory;
+pub(super) mod focus;
 pub(super) mod layout;
+pub(super) mod route;
 pub(super) mod subscriptions;
 
 pub(super) struct Browser {
@@ -19,6 +21,8 @@ pub(super) struct Browser {
     pub(super) connections: bool,
     overview: bool,
     options: bool,
+    /// Only the map, with everything the choice does not touch faded.
+    pub(super) focused: bool,
     animate_trace: bool,
     pub(super) hover: Option<usize>,
     pub(super) class: Option<String>,
@@ -49,6 +53,7 @@ impl Browser {
             connections: false,
             overview: false,
             options: false,
+            focused: false,
             animate_trace: true,
             hover: None,
             class: None,
@@ -57,7 +62,7 @@ impl Browser {
         }
     }
 }
-fn kind_color(p: Palette, family: &str) -> Hsla {
+pub(super) fn kind_color(p: Palette, family: &str) -> Hsla {
     let i = match family {
         "network" => 0,
         "structure" => 1,
@@ -67,6 +72,19 @@ fn kind_color(p: Palette, family: &str) -> Hsla {
         _ => return p.secondary,
     };
     p.kinds[i]
+}
+/// The middle of the longest run, where a label covers the fewest turns.
+fn middle(path: &[Coord]) -> Coord {
+    let length = |s: &[Coord]| (s[1].x - s[0].x).abs() + (s[1].y - s[0].y).abs();
+    path.windows(2)
+        .max_by(|a, b| length(a).total_cmp(&length(b)))
+        .map_or_else(
+            || path.first().copied().unwrap_or(Coord { x: 0., y: 0. }),
+            |s| Coord {
+                x: (s[0].x + s[1].x) / 2.,
+                y: (s[0].y + s[1].y) / 2.,
+            },
+        )
 }
 fn center(tile: Tile) -> (f32, f32) {
     (tile.x + tile.w / 2., tile.y + tile.h / 2.)
@@ -306,6 +324,7 @@ impl Maps {
         {
             self.animate(Camera::fit(endpoints, self.view.0, self.view.1 - 62.));
         }
+        self.frame_focus();
         cx.notify();
     }
     pub(super) fn graph_key(
@@ -376,7 +395,9 @@ impl Maps {
                     let (x, y) = center(tile);
                     let z = self.cam.z;
                     let pt = self.cam.point(x, y);
-                    if pt.x < px(70.)
+                    if self.browser.focused {
+                        self.frame_focus();
+                    } else if pt.x < px(70.)
                         || pt.x > px(self.view.0 - 70.)
                         || pt.y < px(70.)
                         || pt.y > px(self.view.1 - 125.)
@@ -398,6 +419,10 @@ impl Maps {
         if self.browser.options {
             self.browser.options = false;
             cx.notify();
+            return;
+        }
+        if self.browser.focused {
+            self.toggle_focus(cx);
             return;
         }
         if self.connection.is_none() && self.active.is_none() && self.browser.class.is_none() {
@@ -616,6 +641,15 @@ impl Maps {
             );
         }
         bar.child(
+            plain("focus-mode")
+                .icon(Icon::new(IconName::Maximize).small())
+                .when(self.view.0 > 760., |v| v.label(t.tools.focus_mode.clone()))
+                .accessibility_label(t.tools.focus_mode.clone())
+                .tooltip(format!("{} · F", t.tools.focus_mode))
+                .on_click(cx.listener(|s, _, _, cx| s.toggle_focus(cx))),
+        )
+        .child(self.save_menu(Anchor::TopRight, cx))
+        .child(
             choice("map-options", self.browser.options, cx)
                 .label(words(cx).gpui.map_options.clone())
                 .on_click(cx.listener(|s, _, _, cx| {
@@ -968,7 +1002,9 @@ impl Maps {
             .min_w_0()
             .items_stretch()
             .bg(p.graph_canvas)
-            .when(!self.browser.hidden, |v| v.child(self.navigator(cx)));
+            .when(!self.browser.hidden && !self.focused(), |v| {
+                v.child(self.navigator(cx))
+            });
         let content = if self.route == Route::Estate {
             self.explorer.clone().into_any_element()
         } else {
@@ -991,7 +1027,11 @@ impl Maps {
     fn graph(&self, win: &Window, cx: &Context<Self>) -> Div {
         let p = palette(cx);
         let t = &words(cx).desktop.topology;
-        let mut main = v_flex().flex_1().min_w_0().child(self.trail(cx));
+        let mut main = v_flex().flex_1().min_w_0().child(if self.browser.focused {
+            self.focus_bar(cx)
+        } else {
+            self.trail(cx)
+        });
         if let Some(err) = &self.error {
             main = main.child(
                 h_flex()
@@ -1055,8 +1095,11 @@ impl Maps {
                 .iter()
                 .any(|l| l.source_id == g.nodes[i].id || l.target_id == g.nodes[i].id)
         });
+        let lit = self.lit();
+        let bright = |i: usize| lit.as_ref().is_none_or(|l| l.nodes[i]);
+        let shade = |i: usize| if bright(i) { 1. } else { focus::DIM };
         let mut labels = vec![];
-        stage = self.draw_subscriptions(stage, scene, cam, &mut labels, cx);
+        stage = self.draw_subscriptions(stage, scene, cam, lit.as_ref(), &mut labels, cx);
         let mut attached = BTreeMap::<&str, usize>::new();
         let mut peers = std::collections::BTreeSet::new();
         for (i, n) in g
@@ -1081,11 +1124,13 @@ impl Maps {
                     .bg(color.opacity(0.065))
                     .border_1()
                     .border_color(color.opacity(0.55))
-                    .rounded(px(14.)),
+                    .rounded(px(14.))
+                    .opacity(shade(i)),
             );
             let card = h_flex()
                 .id(("network", i))
                 .absolute()
+                .opacity(shade(i))
                 .left(pt.x + px(5.))
                 .top(pt.y - px(10.))
                 .max_w(px((tile.w * cam.z - 10.).max(1.)))
@@ -1125,6 +1170,7 @@ impl Maps {
                         .absolute()
                         .left(pt.x + px((tile.w - 44.) * cam.z / 2.))
                         .top(pt.y + px((tile.h - 44.) * cam.z / 2.))
+                        .opacity(shade(i))
                         .size(px(44. * cam.z))
                         .object_fit(ObjectFit::Contain),
                 );
@@ -1141,20 +1187,25 @@ impl Maps {
             for id in ids {
                 *attached.entry(id).or_default() += l.count;
             }
-            let hot = self.connection.map_or_else(
-                || active.is_some_and(|j| ids.contains(&g.nodes[j].id.as_str())),
-                |n| n == i,
-            );
+            let hot = match &lit {
+                Some(lit) => lit.links[i],
+                None => self.connection.map_or_else(
+                    || active.is_some_and(|j| ids.contains(&g.nodes[j].id.as_str())),
+                    |n| n == i,
+                ),
+            };
             let dim = self
                 .browser
                 .class
                 .as_ref()
                 .is_some_and(|k| k != &l.kind_class)
-                || (!hot && (tracing || self.connection.is_some()));
+                || (!hot && (tracing || lit.is_some() || self.connection.is_some()));
             if hot {
                 peers.extend(ids)
             }
-            let color = kind_color(p, &l.kind_class).opacity(if dim {
+            let color = kind_color(p, &l.kind_class).opacity(if dim && lit.is_some() {
+                0.1
+            } else if dim {
                 0.16
             } else if hot {
                 1.
@@ -1207,11 +1258,8 @@ impl Maps {
                     short_labels.insert(&l.label, color);
                     continue;
                 }
-                let mid = pts.len() / 2;
-                let at = cam.point(
-                    (pts[mid - 1].x + pts[mid].x) / 2.,
-                    (pts[mid - 1].y + pts[mid].y) / 2.,
-                );
+                let at = middle(pts);
+                let at = cam.point(at.x, at.y);
                 labels.push(
                     div()
                         .absolute()
@@ -1275,6 +1323,12 @@ impl Maps {
             } else {
                 p.node_border
             };
+            // Text keeps its size while the tile shrinks, so a name on two lines
+            // needs the room that the second line of a short one would have.
+            let detailed = service && cam.z > 0.88 && {
+                let name = azdocs::diagram::text::text_width(&n.name, 11.25) as f32 * 1.08;
+                name < w_px - 8. || cam.z >= 0.99
+            };
             let links = attached.get(n.id.as_str()).copied().unwrap_or_default();
             let node_tip = {
                 let mut parts = vec![n.name.clone()];
@@ -1303,6 +1357,7 @@ impl Maps {
                 .top(pt.y)
                 .w(px(w_px))
                 .h(px(h_px))
+                .opacity(shade(i))
                 .items_center()
                 .cursor_pointer()
                 .when(!service, |v| {
@@ -1382,6 +1437,7 @@ impl Maps {
                     v.child(
                         div()
                             .w_full()
+                            .flex_none()
                             .mt_1()
                             .px_1()
                             .text_center()
@@ -1394,12 +1450,13 @@ impl Maps {
                             .child(n.name.clone()),
                     )
                 })
-                .when(service && cam.z > 0.88, |v| {
+                .when(detailed, |v| {
                     v.child(
                         div()
                             .w_full()
                             .text_center()
                             .truncate()
+                            .line_height(rems(0.95))
                             .text_xs()
                             .text_color(p.secondary)
                             .child(n.subtitle.clone()),
@@ -1415,6 +1472,9 @@ impl Maps {
                 }))
                 .on_click(cx.listener(move |s, _, w, cx| s.node(i, true, w, cx)));
             stage = stage.child(block);
+            if !bright(i) {
+                continue;
+            }
             if n.finding_count > 0 && service && cam.z > 0.55 {
                 let sev_color = n
                     .resource_id
@@ -1635,13 +1695,13 @@ impl Maps {
                     t.relationship.pick(c.total_links)
                 ));
         }
-        let body = main
-            .child(stage)
-            .child(rail)
-            .when(self.linked.row.is_some(), |v| {
+        let body = main.child(stage).when(!self.browser.focused, |v| {
+            v.child(rail).when(self.linked.row.is_some(), |v| {
                 v.child(self.selection_panel(self.view.0, cx))
-            });
+            })
+        });
         if self.browser.inspecting
+            && !self.browser.focused
             && let Some(ix) = self.linked.row
         {
             h_flex()

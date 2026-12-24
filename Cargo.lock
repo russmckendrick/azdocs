@@ -913,6 +913,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "azdocs",
+ "base64 0.23.1",
  "chrono",
  "csv",
  "gpui-kit",

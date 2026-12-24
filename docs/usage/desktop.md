@@ -116,6 +116,22 @@ finding badges; legend family filters narrow both the canvas and the
 Select a connector or use **Connections** to trace it. Arrow keys move
 between nodes, Enter opens the record, R follows relationships and 0
 refits the core. Back restores the previous map and camera.
+
+**Show on map** is wherever a resource is named: in list rows, findings, tags and
+changes, search results, query rows, the Overview and every resource inspector. It
+opens the group, selects the resource and brings it into view. A folded resource
+leads to its host. Press M in the list, or ⌘ Enter (Ctrl Enter) in **Find
+anything**, to do the same. Back returns to where you were.
+
+**Focus mode**, or F, gives the map the whole window. Select a resource or a
+connector and only its connections stay bright; select another to move on. Escape
+returns.
+
+The download button above the **Map** and **Regions** views saves the open map as an
+SVG, still or animated. The estate is saved whole, whatever part of it is in view,
+with the filters, focus and colours on screen. An animated file moves in a web
+browser and stays still for people who ask for reduced motion.
+
 Use **View options** (anchored at the top right) for the minimap, path
 motion and shortcut help. The appearance pane offers reduced motion for the
 session. Theme choice is stored separately in `gpui-theme` beside the
@@ -159,7 +175,8 @@ default azdocs configuration, and the glass opacity in `gpui-glass`.
 ## Follow an investigation
 
 Select a finding to read its structured evidence. **Raw JSON** expands
-the original detail. Switch to **Connections** and choose **Show on map**.
+the original detail. Choose **Show on map** to see where the resource is, or **Explore
+connections** on the **Connections** tab for only what it touches.
 Back returns to the same finding, filters and inspector tab. Select
 **Details** to review the resource, copy fields, open the resource directly
 in the Azure Portal (tenant-scoped `#@<tenant>/resource<arm-id>` link, also

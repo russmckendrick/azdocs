@@ -240,10 +240,22 @@ impl Explorer {
                 }),
             ))
             .child(
-                plain("resource-changes")
+                h_flex()
                     .self_center()
-                    .label(words(cx).gpui.recorded_changes.clone())
-                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(Jump::Changes(ix)))),
+                    .flex_wrap()
+                    .justify_center()
+                    .gap_2()
+                    .child(
+                        plain("resource-map")
+                            .icon(Icon::new(IconName::Network).small())
+                            .label(words(cx).gpui.show_map.clone())
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(Jump::Map(ix)))),
+                    )
+                    .child(
+                        plain("resource-changes")
+                            .label(words(cx).gpui.recorded_changes.clone())
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(Jump::Changes(ix)))),
+                    ),
             )
             .child(record::body(
                 e,

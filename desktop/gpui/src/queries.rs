@@ -27,7 +27,11 @@ use std::sync::Arc;
 mod evidence;
 pub(crate) use evidence::collected;
 
-pub(crate) struct QueryResource(pub String);
+pub(crate) struct QueryResource {
+    pub id: String,
+    /// Its place on the map, rather than its record.
+    pub map: bool,
+}
 impl EventEmitter<QueryResource> for Queries {}
 
 #[derive(Default)]
@@ -742,16 +746,27 @@ impl Render for Queries {
                 .when_some(resource, |v, ri| {
                     let resource = &estate.rows[ri].resource;
                     let id = resource.id.clone();
-                    v.child(
-                        plain("query-open-resource")
-                            .self_start()
-                            .label(w.topology.graph.open_record.clone())
-                            .tooltip(resource.name.clone())
-                            .icon(Icon::new(IconName::ArrowRight).small())
-                            .on_click(
-                                cx.listener(move |_, _, _, cx| cx.emit(QueryResource(id.clone()))),
-                            ),
-                    )
+                    let place = id.clone();
+                    let open = plain("query-open-resource")
+                        .label(w.topology.graph.open_record.clone())
+                        .tooltip(resource.name.clone())
+                        .icon(Icon::new(IconName::ArrowRight).small())
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(QueryResource {
+                                id: id.clone(),
+                                map: false,
+                            })
+                        }));
+                    let map = plain("query-map")
+                        .label(words(cx).gpui.show_map.clone())
+                        .icon(Icon::new(IconName::Network).small())
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(QueryResource {
+                                id: place.clone(),
+                                map: true,
+                            })
+                        }));
+                    v.child(h_flex().flex_wrap().gap_2().child(open).child(map))
                 })
                 .children(self.indexed.columns.iter().filter_map(|k| {
                     let raw = row_val.get(k);

@@ -4,6 +4,7 @@ mod nested;
 mod overview;
 pub(super) use location::Location;
 mod explore;
+mod export;
 mod regions;
 use super::*;
 use azdocs::model::azure_values::{Region, region_catalogue};
@@ -392,8 +393,8 @@ impl Maps {
                         if let Some(trace) = trace {
                             s.restore_trace(trace)
                         } else {
-                            s.fit(false);
                             s.restore_linked_selection(cx);
+                            s.settle();
                             // There is no previous drawing to animate from on initial load.
                             if first {
                                 s.start = s.cam;
@@ -411,6 +412,18 @@ impl Maps {
         self.start = self.cam;
         self.cam = to;
         self.since = Instant::now();
+    }
+    /// Frames what the map was opened for: the bright part in focus mode, or the
+    /// chosen resource when the whole view would make it too small to read.
+    fn settle(&mut self) {
+        let from = self.cam;
+        self.fit(false);
+        if self.browser.focused {
+            self.frame_focus();
+        } else {
+            self.frame_row();
+        }
+        self.start = from;
     }
     fn fit(&mut self, all: bool) {
         if let Some(scene) = &self.scene {
@@ -433,8 +446,7 @@ impl Maps {
                 && let Some(ix) = self.group_index()
                 && let Some(mut tile) = scene.group_tile(&self.estate.groups[ix].id)
             {
-                tile.y -= 62.;
-                tile.h += 80.;
+                tile = explore::layout::lane_frame(tile);
                 target = Camera::fit(
                     std::iter::once(tile),
                     self.view.0,
@@ -504,7 +516,7 @@ impl Maps {
                                         s.view.0 != size.0 || (s.view.1 - size.1).abs() > 68.;
                                     s.view = size;
                                     if resized && s.route == Route::Explore {
-                                        s.fit(false);
+                                        s.settle();
                                     }
                                     cx.notify();
                                 }
@@ -561,6 +573,9 @@ impl Maps {
             }))
             .on_key_down(cx.listener(
                 |s, e: &KeyDownEvent, win, cx| match e.keystroke.key.as_str() {
+                    "f" if s.route == Route::Explore && !e.keystroke.modifiers.modified() => {
+                        s.toggle_focus(cx)
+                    }
                     key if s.route == Route::Explore && s.graph_key(key, win, cx) => {}
                     "0" => {
                         s.recenter(true, cx);

@@ -25,6 +25,9 @@ use std::{rc::Rc, sync::Arc};
 pub(crate) enum Jump {
     Finding(usize),
     Resource(usize),
+    /// Its place on the estate map.
+    Map(usize),
+    /// Only what it connects to.
     Network(usize),
     Changes(usize),
 }
@@ -104,6 +107,18 @@ pub(crate) fn identity(e: &Estate, ix: usize, icon: &Arc<Image>, cx: &App) -> Di
                 .text_color(palette(cx).secondary)
                 .child(format!("{sub}  /  {}", group.name)),
         )
+}
+
+/// Goes to the place of a resource on the map, from wherever it is named.
+pub(crate) fn map_button(id: impl Into<ElementId>, name: &str, ink: Hsla, cx: &App) -> Button {
+    let hint = &words(cx).gpui.show_map;
+    Button::new(id)
+        .ghost()
+        .xsmall()
+        .flex_none()
+        .icon(Icon::new(IconName::Network).text_color(ink))
+        .accessibility_label(format!("{hint} · {name}"))
+        .tooltip(hint.clone())
 }
 
 /// The same as [`identity`] on one line, for a resource that is not the subject.
@@ -204,7 +219,7 @@ pub(crate) fn body(
             primary("explore-resource")
                 .self_center()
                 .icon(Icon::new(IconName::GitBranch).small())
-                .label(w.gpui.show_map.clone())
+                .label(w.gpui.estate_focus.clone())
                 .on_click(move |_, win, cx| map(Jump::Network(ix), win, cx)),
         );
         for (outbound, heading) in [(true, &d.outbound), (false, &d.inbound)] {
@@ -224,31 +239,45 @@ pub(crate) fn body(
                 let relation = edge_label(link.kind, w);
                 if let Some(target) = e.row_index(&link.peer) {
                     let go = jump.clone();
+                    let locate = jump.clone();
                     let target_kind = e.rows[target].kind.clone();
                     items.push(
                         row_button(("neighbour", i), cx)
                             .accessibility_label(format!("{name} · {relation}"))
                             .tooltip(link.peer.clone())
                             .child(
-                                v_flex()
+                                h_flex()
                                     .w_full()
-                                    .items_start()
-                                    .gap_0p5()
+                                    .gap_2()
                                     .child(
-                                        div()
-                                            .w_full()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(p.accent)
-                                            .truncate()
-                                            .child(name.to_owned()),
+                                        v_flex()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .items_start()
+                                            .gap_0p5()
+                                            .child(
+                                                div()
+                                                    .w_full()
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(p.accent)
+                                                    .truncate()
+                                                    .child(name.to_owned()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .w_full()
+                                                    .text_xs()
+                                                    .text_color(p.secondary)
+                                                    .truncate()
+                                                    .child(format!("{relation} · {target_kind}")),
+                                            ),
                                     )
                                     .child(
-                                        div()
-                                            .w_full()
-                                            .text_xs()
-                                            .text_color(p.secondary)
-                                            .truncate()
-                                            .child(format!("{relation} · {target_kind}")),
+                                        map_button(("neighbour-map", i), name, p.secondary, cx)
+                                            .on_click(move |_, win, cx| {
+                                                cx.stop_propagation();
+                                                locate(Jump::Map(target), win, cx)
+                                            }),
                                     ),
                             )
                             .on_click(move |_, win, cx| go(Jump::Resource(target), win, cx))

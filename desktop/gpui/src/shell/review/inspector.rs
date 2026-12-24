@@ -75,6 +75,14 @@ impl Review {
             view = view
                 .child(title)
                 .child(group(cx).px_1().child(affected))
+                .child({
+                    let jump = jump.clone();
+                    plain("affected-map")
+                        .self_center()
+                        .icon(Icon::new(IconName::Network).small())
+                        .label(g.show_map.clone())
+                        .on_click(move |_, win, cx| jump(Jump::Map(i), win, cx))
+                })
                 .child(record::tabs(
                     self.drill.pane,
                     first,

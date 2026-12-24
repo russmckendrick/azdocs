@@ -2,15 +2,15 @@ use super::*;
 use crate::theme::Palette;
 use azdocs::labels::fill as label;
 #[derive(Clone, Copy)]
-struct Projection {
-    globe: bool,
+pub(super) struct Projection {
+    pub globe: bool,
     lon: f32,
     lat: f32,
-    scale: f32,
-    centre: Point<Pixels>,
+    pub scale: f32,
+    pub centre: Point<Pixels>,
 }
 impl Projection {
-    fn at(self, x: f32, y: f32) -> Option<Point<Pixels>> {
+    pub(super) fn at(self, x: f32, y: f32) -> Option<Point<Pixels>> {
         let (x, y) = if self.globe {
             let a = (x - self.lon).to_radians();
             let b = y.to_radians();
@@ -161,25 +161,31 @@ impl Maps {
     }
 }
 
-pub(super) fn atmosphere(p: Palette, rim: bool) -> Arc<Image> {
+/// The light and the rim of the globe, as gradients over a circle.
+pub(super) fn atmosphere_gradient(p: Palette, rim: bool, id: &str) -> String {
     let hex = |c: Hsla| format!("#{:06x}", u32::from(c.to_rgb()) >> 8);
     let sea = hex(p.sea);
     let ink = hex(p.kinds[1]);
     let edge = hex(p.coast);
     let light = hex(p.sea.blend(p.land.opacity(0.4)));
-    let gradient = if rim {
+    if rim {
         format!(
-            r#"<radialGradient id="a"><stop offset=".68" stop-color="{sea}" stop-opacity="0"/><stop offset=".95" stop-color="{sea}" stop-opacity=".4"/><stop offset="1" stop-color="{ink}" stop-opacity=".4"/></radialGradient>"#
+            r#"<radialGradient id="{id}"><stop offset=".68" stop-color="{sea}" stop-opacity="0"/><stop offset=".95" stop-color="{sea}" stop-opacity=".4"/><stop offset="1" stop-color="{ink}" stop-opacity=".4"/></radialGradient>"#
         )
     } else {
         format!(
-            r#"<radialGradient id="a" cx="42%" cy="32%" r="71%"><stop stop-color="{light}"/><stop offset=".77" stop-color="{sea}"/><stop offset="1" stop-color="{edge}"/></radialGradient>"#
+            r#"<radialGradient id="{id}" cx="42%" cy="32%" r="71%"><stop stop-color="{light}"/><stop offset=".77" stop-color="{sea}"/><stop offset="1" stop-color="{edge}"/></radialGradient>"#
         )
-    };
+    }
+}
+
+pub(super) fn atmosphere(p: Palette, rim: bool) -> Arc<Image> {
+    let edge = format!("#{:06x}", u32::from(p.coast.to_rgb()) >> 8);
+    let gradient = atmosphere_gradient(p, rim, "a");
     artwork(format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1280" viewBox="0 0 640 640"><defs>{gradient}</defs><circle cx="320" cy="320" r="319.5" stroke="{edge}" fill="url(#a)"/></svg>"#).into_bytes())
 }
 impl Projection {
-    fn polygon(&self, ring: &[f32]) -> Vec<Point<Pixels>> {
+    pub(super) fn polygon(&self, ring: &[f32]) -> Vec<Point<Pixels>> {
         let pts = ring.as_chunks::<2>().0;
         let Some((start, first)) = pts
             .iter()
@@ -222,6 +228,33 @@ impl Projection {
         }
         points
     }
+    /// The visible runs of the meridians and parallels.
+    pub(super) fn graticule(self) -> Vec<Vec<Point<Pixels>>> {
+        let mut runs = vec![];
+        for i in (-180i32..180).step_by(15) {
+            for meridian in [true, false] {
+                if !meridian && i.abs() >= 90 {
+                    continue;
+                }
+                let mut run = vec![];
+                for j in (-180i32..=180).step_by(2) {
+                    if meridian && j.abs() > 90 {
+                        continue;
+                    }
+                    let (lon, lat) = if meridian { (i, j) } else { (j, i) };
+                    if let Some(at) = self.at(lon as f32, lat as f32) {
+                        run.push(at)
+                    } else if !run.is_empty() {
+                        runs.push(std::mem::take(&mut run))
+                    }
+                }
+                if !run.is_empty() {
+                    runs.push(run)
+                }
+            }
+        }
+        runs
+    }
     fn draw(self, b: Bounds<Pixels>, land: &[Vec<f32>], p: Palette, win: &mut Window) {
         let mut terrain = PathBuilder::fill();
         let mut coast = PathBuilder::stroke(px(0.8));
@@ -253,27 +286,12 @@ impl Projection {
             win.paint_path(path, p.coast.blend(p.kinds[1].opacity(0.65)));
         }
         let mut grid = PathBuilder::stroke(px(0.65));
-        for i in (-180i32..180).step_by(15) {
-            for meridian in [true, false] {
-                if !meridian && i.abs() >= 90 {
-                    continue;
-                }
-                let mut drawing = false;
-                for j in (-180i32..=180).step_by(2) {
-                    if meridian && j.abs() > 90 {
-                        continue;
-                    }
-                    let (lon, lat) = if meridian { (i, j) } else { (j, i) };
-                    if let Some(at) = self.at(lon as f32, lat as f32) {
-                        if drawing {
-                            grid.line_to(b.origin + at)
-                        } else {
-                            grid.move_to(b.origin + at)
-                        }
-                        drawing = true;
-                    } else {
-                        drawing = false
-                    }
+        for run in self.graticule() {
+            for (i, at) in run.into_iter().enumerate() {
+                if i == 0 {
+                    grid.move_to(b.origin + at)
+                } else {
+                    grid.line_to(b.origin + at)
                 }
             }
         }
@@ -283,20 +301,116 @@ impl Projection {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Pin {
+    pub region: &'static Region,
+    pub total: usize,
+    pub at: Point<Pixels>,
+    pub active: bool,
+    pub hot: bool,
+}
+
+/// A region's name beside its pin, where nothing else is.
+pub(super) struct Callout {
+    pub region: &'static Region,
+    pub total: usize,
+    pub pin: Point<Pixels>,
+    pub active: bool,
+    pub rect: Bounds<Pixels>,
+    pub to: Point<Pixels>,
+}
+
+pub(super) fn callouts(mut pins: Vec<Pin>, (width, height): (f32, f32)) -> Vec<Callout> {
+    pins.sort_by_key(|p| std::cmp::Reverse((p.active, p.hot, p.total)));
+    let mut occupied = pins
+        .iter()
+        .filter(|p| p.total > 0 || p.hot)
+        .map(|p| Bounds::new(p.at - point(px(7.), px(7.)), size(px(14.), px(14.))))
+        .collect::<Vec<_>>();
+    let cap = ((width * height / 76000.) as usize).max(3);
+    let mut shown = vec![];
+    for pin in pins {
+        if !pin.hot && (pin.total == 0 || shown.len() >= cap) {
+            continue;
+        }
+        let w = (pin.region.display_name.chars().count() as f32 * 7.8
+            + if pin.total > 0 { 62. } else { 28. })
+        .min(width - 16.);
+        let gap = if width > 550. { 53. } else { 25. };
+        let x = f32::from(pin.at.x);
+        let y = f32::from(pin.at.y);
+        if !(0.0..=width).contains(&x) || !(0.0..=height).contains(&y) {
+            continue;
+        }
+        let mut sides = [x + gap, x - w - gap];
+        if !pin.active && x < width * 0.55 || x > width * 0.72 {
+            sides.reverse()
+        }
+        let Some(rect) = [-42., 42., 0., -84., 84., -126., 126.]
+            .into_iter()
+            .flat_map(|dy| {
+                sides.map(|xx| Bounds::new(point(px(xx), px(y + dy - 16.)), size(px(w), px(32.))))
+            })
+            .find(|a| {
+                a.left() > px(4.)
+                    && a.right() < px(width - 4.)
+                    && a.top() > px(6.)
+                    && a.bottom() < px(height - 6.)
+                    && !occupied.iter().any(|b| a.intersects(b))
+            })
+        else {
+            continue;
+        };
+        occupied.push(rect);
+        let edge = if pin.at.x < rect.left() {
+            rect.left()
+        } else {
+            rect.right()
+        };
+        shown.push(Callout {
+            region: pin.region,
+            total: pin.total,
+            pin: pin.at,
+            active: pin.active,
+            rect,
+            to: point(edge, rect.top() + px(16.)),
+        });
+    }
+    shown
+}
+
 impl Maps {
-    pub(super) fn world(&self, interactive: bool, cx: &Context<Self>) -> Stateful<Div> {
-        let p = palette(cx);
+    /// The regions to mark, in drawing order.
+    pub(super) fn pins(&self, proj: Projection, interactive: bool) -> Vec<Pin> {
+        self.regions
+            .iter()
+            .rev()
+            .filter_map(|&(region, total)| {
+                let active = self.region.as_deref() == Some(&region.name);
+                if total == 0 && (!interactive || (!self.all_regions && !active)) {
+                    return None;
+                }
+                Some(Pin {
+                    region,
+                    total,
+                    at: proj.at(region.longitude as f32, region.latitude as f32)?,
+                    active,
+                    hot: active || self.hovered == Some(&region.name),
+                })
+            })
+            .collect()
+    }
+
+    pub(super) fn projection(&self, interactive: bool) -> Projection {
         let (width, height) = self.view;
         let globe = interactive && self.globe;
-        let radius = self.radius();
-        let scale = if globe {
-            radius / 100.
-        } else {
-            (width / 420.).min(height / 184.) * if interactive { self.zoom } else { 1. }
-        };
-        let proj = Projection {
+        Projection {
             globe,
-            scale,
+            scale: if globe {
+                self.radius() / 100.
+            } else {
+                (width / 420.).min(height / 184.) * if interactive { self.zoom } else { 1. }
+            },
             lon: self.lon,
             lat: self.lat,
             centre: point(px(width / 2.), px(height / 2.))
@@ -305,7 +419,15 @@ impl Maps {
                 } else {
                     self.offset
                 },
-        };
+        }
+    }
+
+    pub(super) fn world(&self, interactive: bool, cx: &Context<Self>) -> Stateful<Div> {
+        let p = palette(cx);
+        let (width, height) = self.view;
+        let globe = interactive && self.globe;
+        let radius = self.radius();
+        let proj = self.projection(interactive);
         let layer = |rim| {
             img(self.sky[usize::from(rim)].clone())
                 .absolute()
@@ -353,18 +475,15 @@ impl Maps {
                 .size_full(),
             )
             .when(globe, |v| v.child(layer(true)));
-        let mut pins = vec![];
-        for &(r, n) in self.regions.iter().rev() {
-            if n == 0
-                && (!interactive || (!self.all_regions && self.region.as_deref() != Some(&r.name)))
-            {
-                continue;
-            }
-            let Some(pt) = proj.at(r.longitude as f32, r.latitude as f32) else {
-                continue;
-            };
-            let active = self.region.as_deref() == Some(&r.name);
-            let hot = active || self.hovered == Some(&r.name);
+        let pins = self.pins(proj, interactive);
+        for &Pin {
+            region: r,
+            total: n,
+            at: pt,
+            active: _,
+            hot,
+        } in &pins
+        {
             let size = if hot {
                 11.
             } else if n > 0 {
@@ -373,7 +492,6 @@ impl Maps {
                 6.
             };
             let color = if n > 0 { p.governance } else { p.secondary };
-            pins.push((r, n, pt, active, hot));
             if hot {
                 stage = stage.child(
                     div()
@@ -421,59 +539,15 @@ impl Maps {
                     ),
             );
         }
-        pins.sort_by_key(|(_, n, _, a, h)| std::cmp::Reverse((*a, *h, *n)));
-        let mut occupied = pins
-            .iter()
-            .filter(|(_, n, _, _, hot)| *n > 0 || *hot)
-            .map(|(_, _, pt, _, _)| {
-                Bounds::new(*pt - point(px(7.), px(7.)), size(px(14.), px(14.)))
-            })
-            .collect::<Vec<_>>();
-        let cap = ((width * height / 76000.) as usize).max(3);
-        let mut shown = 0;
-        for (r, n, pt, active, hot) in pins {
-            if !hot && (n == 0 || shown >= cap) {
-                continue;
-            }
-            let w = (r.display_name.chars().count() as f32 * 7.8 + if n > 0 { 62. } else { 28. })
-                .min(width - 16.);
-            let gap = if width > 550. { 53. } else { 25. };
-            let x = f32::from(pt.x);
-            let y = f32::from(pt.y);
-            if !(0.0..=width).contains(&x) || !(0.0..=height).contains(&y) {
-                continue;
-            }
-            let mut sides = [x + gap, x - w - gap];
-            if !active && x < width * 0.55 || x > width * 0.72 {
-                sides.reverse()
-            }
-            let Some(rect) = [-42., 42., 0., -84., 84., -126., 126.]
-                .into_iter()
-                .flat_map(|dy| {
-                    sides.map(|xx| {
-                        Bounds::new(point(px(xx), px(y + dy - 16.)), size(px(w), px(32.)))
-                    })
-                })
-                .find(|a| {
-                    a.left() > px(4.)
-                        && a.right() < px(width - 4.)
-                        && a.top() > px(6.)
-                        && a.bottom() < px(height - 6.)
-                        && !occupied.iter().any(|b| a.intersects(b))
-                })
-            else {
-                continue;
-            };
-            occupied.push(rect);
-            shown += 1;
-            let to = point(
-                if pt.x < rect.left() {
-                    rect.left()
-                } else {
-                    rect.right()
-                },
-                rect.top() + px(16.),
-            );
+        for Callout {
+            region: r,
+            total: n,
+            pin: pt,
+            active,
+            rect,
+            to,
+        } in callouts(pins, self.view)
+        {
             let color = if active { p.governance } else { p.secondary };
             stage = stage
                 .child(
@@ -1109,7 +1183,8 @@ impl Maps {
             .child(
                 tools("region-reset", IconName::RotateCcw, &t.zoom_reset)
                     .on_click(cx.listener(|s, _, _, cx| s.recenter(true, cx))),
-            );
+            )
+            .child(self.save_menu(Anchor::TopRight, cx));
         let unplaced_total: usize = self.unplaced.values().sum();
         let active_count = self.regions.iter().filter(|(_, n)| *n > 0).count();
         let unused_count = self.regions.len().saturating_sub(active_count);

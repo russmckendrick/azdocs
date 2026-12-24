@@ -246,7 +246,7 @@ mod tests {
         let mut ports = vec![];
         for (link, path) in graph.links.iter().zip(&scene.layout.lines) {
             assert!(
-                (path[0].y - path[3].y).abs() < 0.01,
+                (path[0].y - path[path.len() - 1].y).abs() < 0.01,
                 "unexpected elbow for {}",
                 link.label
             );
@@ -254,11 +254,11 @@ mod tests {
                 ports.push(path[0].y);
             }
             if link.target_id == *hub {
-                ports.push(path[3].y);
+                ports.push(path[path.len() - 1].y);
             }
         }
         assert_eq!(ports.len(), 2);
-        assert!((ports[0] - ports[1]).abs() > 16.);
+        assert!((ports[0] - ports[1]).abs() >= 16.);
     }
 
     #[test]

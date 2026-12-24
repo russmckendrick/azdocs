@@ -93,6 +93,13 @@ pub struct GpuiLabels {
     pub map_options: String,
     pub fit_selection: String,
     pub fit_canvas: String,
+    pub save_map: String,
+    pub save_map_static: String,
+    pub save_map_animated: String,
+    pub map_file: String,
+    pub map_saved: String,
+    pub map_not_saved: String,
+    pub focus_idle: String,
 
     pub recent_trend: String,
     pub affected: Plural,

@@ -438,6 +438,7 @@ impl Maps {
                             .child(quiet(meta, p))
                             .child(quiet(detail, p)),
                     )
+                    .children(resource(e, f).map(|row| self.locate(("priority-map", ix), row, cx)))
                     .child(next(p)),
             )
             .on_click(move |_, win, cx| {
@@ -540,6 +541,21 @@ impl Maps {
     }
 
     /// A line of a list: what it is, a note under it, and its share of the most.
+    /// The way from a resource named here to its place on the map.
+    fn locate(&self, id: impl Into<ElementId>, ix: usize, cx: &App) -> Button {
+        let owner = self.owner.clone();
+        crate::record::map_button(
+            id,
+            &self.estate.rows[ix].resource.name,
+            palette(cx).secondary,
+            cx,
+        )
+        .on_click(move |_, win, cx| {
+            cx.stop_propagation();
+            let _ = owner.update(cx, |s, cx| s.jump(crate::record::Jump::Map(ix), win, cx));
+        })
+    }
+
     fn ranked(
         &self,
         id: impl Into<ElementId>,
@@ -662,6 +678,7 @@ impl Maps {
                     (links, None),
                     cx,
                 )
+                .child(self.locate(("connected-map", ix), ix, cx))
                 .on_click(move |_, win, cx| {
                     let _ = owner.update(cx, |s, cx| {
                         s.jump(crate::record::Jump::Network(ix), win, cx)
@@ -953,6 +970,7 @@ impl Maps {
                                     .child(div().truncate().child(r.resource.name.clone()))
                                     .child(quiet(label, p).text_color(p.warning_text)),
                             )
+                            .child(self.locate(("gap-map", ix), ix, cx))
                             .child(next(p)),
                     )
                     .on_click(move |_, win, cx| {

@@ -13,6 +13,25 @@ const LANE_BAR_W: f32 = 320.;
 const LANE_BAR_H: f32 = 58.;
 const SERVICE_SIZE: f32 = 68.;
 const SERVICE_TOP: f32 = 2.;
+/// Between two rows of groups.
+const ROW_GAP: f32 = 64.;
+/// Around the groups of an open subscription: its name above, and room on every
+/// side for the lines between them.
+pub(super) const LANE_TOP: f32 = 78.;
+pub(super) const LANE_SIDE: f32 = 26.;
+pub(super) const LANE_FOOT: f32 = 34.;
+
+/// The frame of an open subscription round what is in it.
+pub(in crate::shell::maps) fn lane_frame(t: Tile) -> Tile {
+    let w = (t.w + LANE_SIDE * 2.).max(LANE_BAR_W);
+    Tile {
+        x: t.x + (t.w - w) / 2.,
+        y: t.y - LANE_TOP,
+        w,
+        h: t.h + LANE_TOP + LANE_FOOT,
+        entry: true,
+    }
+}
 
 type Measured = (
     HashMap<String, Coord>,
@@ -21,57 +40,30 @@ type Measured = (
 );
 
 #[derive(Clone, Copy)]
-struct Rect {
-    x1: f32,
-    y1: f32,
-    x2: f32,
-    y2: f32,
-    bottom_exit: Option<f32>,
+pub(super) struct Rect {
+    pub x1: f32,
+    pub y1: f32,
+    pub x2: f32,
+    pub y2: f32,
+    pub bottom_exit: Option<f32>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-enum Side {
+pub(super) enum Side {
     Left,
     Right,
     Top,
     Bottom,
 }
 
-#[derive(Clone, Copy)]
-enum TaxiDir {
-    Horizontal,
-    Vertical,
-}
-
-fn service_boundary(center: Coord) -> Rect {
+fn service_boundary(center: Coord, n: &TopologyNodeDto) -> Rect {
     let y1 = center.y - RESOURCE_H / 2. + SERVICE_TOP;
     Rect {
         x1: center.x - SERVICE_SIZE / 2.,
         x2: center.x + SERVICE_SIZE / 2.,
         y1,
         y2: y1 + SERVICE_SIZE,
-        bottom_exit: Some(center.y + RESOURCE_H / 2.),
-    }
-}
-
-fn port_position(bounds: Rect, side: Side, offset: f32) -> Coord {
-    match side {
-        Side::Left => Coord {
-            x: bounds.x1,
-            y: bounds.y1 + (bounds.y2 - bounds.y1) * offset,
-        },
-        Side::Right => Coord {
-            x: bounds.x2,
-            y: bounds.y1 + (bounds.y2 - bounds.y1) * offset,
-        },
-        Side::Top => Coord {
-            x: bounds.x1 + (bounds.x2 - bounds.x1) * offset,
-            y: bounds.y1,
-        },
-        Side::Bottom => Coord {
-            x: bounds.x1 + (bounds.x2 - bounds.x1) * offset,
-            y: bounds.bottom_exit.unwrap_or(bounds.y2),
-        },
+        bottom_exit: Some(y1 + SERVICE_SIZE + label_box(n).1),
     }
 }
 
@@ -544,7 +536,20 @@ fn layout_neighbourhood(
                 .iter()
                 .filter(|n| n.hop == Some(hop) && sides.get(n.id.as_str()) == Some(&side))
                 .collect();
-            members.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+            // The second step follows the first, so their lines do not cross.
+            let near: HashMap<&str, f32> = members
+                .iter()
+                .map(|n| (n.id.as_str(), neighbour_avg_y(&peers, &positions, &n.id)))
+                .collect();
+            members.sort_by(|a, b| {
+                let by_name = a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id));
+                if hop == 1 {
+                    return by_name;
+                }
+                near[a.id.as_str()]
+                    .total_cmp(&near[b.id.as_str()])
+                    .then(by_name)
+            });
             let len = members.len() as f32;
             for (index, node) in members.iter().enumerate() {
                 positions.insert(
@@ -711,6 +716,31 @@ fn group_box(
         let target_rows = ((nh / 156.).ceil() as usize).clamp(2, 4);
         rail.len().div_ceil(target_rows).clamp(2, 5).min(rail.len())
     };
+    if cols > 1 {
+        let index: HashMap<&str, usize> = nodes
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.id.as_str(), i))
+            .collect();
+        let peers = both_ways(links.iter().filter_map(|l| {
+            Some((
+                *index.get(l.source_id.as_str())?,
+                *index.get(l.target_id.as_str())?,
+            ))
+        }));
+        let mut order: Vec<usize> = rail.iter().map(|n| index[n.id.as_str()]).collect();
+        draw_together(
+            &mut order,
+            &peers,
+            // Straight across or down is one line; anything else has to turn.
+            |a, b| {
+                let (x, y) = (a.0.abs_diff(b.0) as f32, a.1.abs_diff(b.1) as f32);
+                x + y + if x > 0. && y > 0. { 0.5 } else { 0. }
+            },
+            |at| (at % cols, at / cols),
+        );
+        rail = order.into_iter().map(|i| &nodes[i]).collect();
+    }
     let rw = if cols > 0 {
         cols as f32 * 208. - 44.
     } else {
@@ -814,6 +844,89 @@ fn group_box(
     }
 }
 
+/// Which cards have a line between them, whether they are open or not.
+fn group_pairs(
+    graph: &TopologyGraphDto,
+    children: &nested::Children,
+) -> HashMap<usize, Vec<usize>> {
+    let mut card: HashMap<&str, usize> = graph
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.id.as_str(), i))
+        .collect();
+    for (&group, span) in children {
+        for n in &graph.nodes[span.clone()] {
+            card.insert(n.id.as_str(), group);
+        }
+    }
+    let pairs: std::collections::BTreeSet<(usize, usize)> = graph
+        .links
+        .iter()
+        .filter_map(|l| {
+            let a = *card.get(l.source_id.as_str())?;
+            let b = *card.get(l.target_id.as_str())?;
+            (a != b).then_some((a.min(b), a.max(b)))
+        })
+        .collect();
+    both_ways(pairs)
+}
+
+fn both_ways(pairs: impl IntoIterator<Item = (usize, usize)>) -> HashMap<usize, Vec<usize>> {
+    let mut map: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (a, b) in pairs {
+        map.entry(a).or_default().push(b);
+        map.entry(b).or_default().push(a);
+    }
+    map
+}
+
+/// Swaps things in a row or a grid while that brings linked ones closer, so
+/// their lines are short. What has no links keeps its order, by name, at the end.
+fn draw_together(
+    items: &mut [usize],
+    peers: &HashMap<usize, Vec<usize>>,
+    distance: impl Fn((usize, usize), (usize, usize)) -> f32,
+    place: impl Fn(usize) -> (usize, usize),
+) {
+    items.sort_by_key(|i| !peers.contains_key(i));
+    let linked = items.iter().take_while(|i| peers.contains_key(i)).count();
+    // Past this the search takes longer than it is worth.
+    if !(3..=80).contains(&linked) {
+        return;
+    }
+    let mut spot: HashMap<usize, usize> =
+        items.iter().enumerate().map(|(at, &i)| (i, at)).collect();
+    let pull = |i: usize, spot: &HashMap<usize, usize>| -> f32 {
+        peers[&i]
+            .iter()
+            .filter_map(|p| spot.get(p))
+            .map(|&at| distance(place(spot[&i]), place(at)))
+            .sum()
+    };
+    for _ in 0..12 {
+        let mut moved = false;
+        for a in 0..linked {
+            for b in a + 1..linked {
+                let (i, j) = (items[a], items[b]);
+                let before = pull(i, &spot) + pull(j, &spot);
+                spot.insert(i, b);
+                spot.insert(j, a);
+                if pull(i, &spot) + pull(j, &spot) < before - 0.01 {
+                    items.swap(a, b);
+                    moved = true;
+                } else {
+                    spot.insert(i, a);
+                    spot.insert(j, b);
+                }
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+}
+
 fn estate_plan(graph: &TopologyGraphDto, children: &nested::Children, viewport_w: f32) -> Measured {
     let mut positions = HashMap::new();
     let mut frames = HashMap::new();
@@ -859,6 +972,16 @@ fn estate_plan(graph: &TopologyGraphDto, children: &nested::Children, viewport_w
         lanes: Vec<LaneBlock<'a>>,
     }
 
+    let pairs = group_pairs(graph, children);
+    for items in lane_items.values_mut() {
+        draw_together(
+            items,
+            &pairs,
+            |a, b| (a.0 as f32 - b.0 as f32).abs(),
+            |at| (at, 0),
+        );
+    }
+
     let available = (viewport_w * 1.75).max(1320.);
     let mut bands: Vec<Band<'_>> = Vec::new();
     for lane in &graph.lanes {
@@ -868,10 +991,13 @@ fn estate_plan(graph: &TopologyGraphDto, children: &nested::Children, viewport_w
         if items.is_empty() {
             continue;
         }
+        // The first open group turns its network to the ones after it.
+        let first = items.iter().find(|i| children.contains_key(i));
         let cells: Vec<Cell<'_>> = items
             .iter()
-            .enumerate()
-            .map(|(k, &i)| {
+            .map(|i| {
+                let mirror = Some(i) == first && items.len() > 1;
+                let &i = i;
                 let n = &graph.nodes[i];
                 if let Some(span) = children.get(&i) {
                     let members = &graph.nodes[span.clone()];
@@ -883,7 +1009,7 @@ fn estate_plan(graph: &TopologyGraphDto, children: &nested::Children, viewport_w
                             ids.contains(l.source_id.as_str()) && ids.contains(l.target_id.as_str())
                         })
                         .collect();
-                    let gb = group_box(members, &links, viewport_w, k == 0 && items.len() > 1);
+                    let gb = group_box(members, &links, viewport_w, mirror);
                     Cell {
                         n,
                         w: gb.w,
@@ -938,15 +1064,20 @@ fn estate_plan(graph: &TopologyGraphDto, children: &nested::Children, viewport_w
         } else {
             side_stack.iter().map(|c| c.h + 16.).sum::<f32>() - 16.
         };
-        let pad_w = if lane.expanded { 36. } else { 0. };
+        let pad_w = if lane.expanded { LANE_SIDE * 2. } else { 0. };
         let main_w = rows.iter().map(|r| r.w).fold(0.0f32, f32::max);
         let w = (main_w + side_w + pad_w).max(LANE_BAR_W);
         let main_h = if rows.is_empty() {
             0.
         } else {
-            rows.iter().map(|r| r.h + 48.).sum::<f32>() - 48.
+            rows.iter().map(|r| r.h + ROW_GAP).sum::<f32>() - ROW_GAP
         };
-        let h = main_h.max(side_h) + if lane.expanded { 80. } else { 0. };
+        let h = main_h.max(side_h)
+            + if lane.expanded {
+                LANE_TOP + LANE_FOOT
+            } else {
+                0.
+            };
         let fits_band = bands.last().is_some_and(|b| b.w + 44. + w <= available);
         if !fits_band {
             bands.push(Band {
@@ -971,12 +1102,12 @@ fn estate_plan(graph: &TopologyGraphDto, children: &nested::Children, viewport_w
     for band in bands {
         let mut left = -band.w / 2.;
         for lane in band.lanes {
-            let content_top = top + if lane.expanded { 62. } else { 0. };
+            let content_top = top + if lane.expanded { LANE_TOP } else { 0. };
             let mut y = content_top;
             let main_origin_x = if lane.side_stack.is_empty() {
                 left
             } else {
-                left + 18.
+                left + LANE_SIDE
             };
             for row in lane.rows {
                 let mut x = if lane.side_stack.is_empty() {
@@ -1014,7 +1145,7 @@ fn estate_plan(graph: &TopologyGraphDto, children: &nested::Children, viewport_w
                     }
                     x += cell.w + 56.;
                 }
-                y += row.h + 48.;
+                y += row.h + ROW_GAP;
             }
             if !lane.side_stack.is_empty() {
                 let side_x = main_origin_x + lane.main_w + 40.;
@@ -1040,61 +1171,33 @@ fn estate_plan(graph: &TopologyGraphDto, children: &nested::Children, viewport_w
     (positions, frames, entry_ids)
 }
 
-fn connector_sides(source: Coord, target: Coord) -> (Side, Side, TaxiDir) {
-    let dx = target.x - source.x;
-    let dy = target.y - source.y;
-    if dx.abs() >= dy.abs() {
-        if dx >= 0. {
-            (Side::Right, Side::Left, TaxiDir::Horizontal)
-        } else {
-            (Side::Left, Side::Right, TaxiDir::Horizontal)
-        }
-    } else if dy >= 0. {
-        (Side::Bottom, Side::Top, TaxiDir::Vertical)
-    } else {
-        (Side::Top, Side::Bottom, TaxiDir::Vertical)
-    }
-}
-
-fn port_offset(position: usize, count: usize) -> f32 {
-    0.15 + ((position + 1) as f32 / (count + 1) as f32) * 0.7
-}
-
-fn projected_port_offsets(axes: &[f32], axis_start: f32, axis_end: f32) -> Vec<f32> {
-    let axis_len = (axis_end - axis_start).max(1.);
-    let min = 0.15f32;
-    let max = 0.85f32;
-    let gap = (14. / axis_len).min((max - min) / axes.len().saturating_sub(1).max(1) as f32);
-    let desired: Vec<f32> = axes
-        .iter()
-        .map(|&v| ((v - axis_start) / axis_len).clamp(min, max))
-        .collect();
-    let mut offsets = desired.clone();
-    for i in 1..offsets.len() {
-        offsets[i] = offsets[i].max(offsets[i - 1] + gap);
-    }
-    let n = offsets.len() as f32;
-    let desired_center = desired.iter().sum::<f32>() / n;
-    let packed_center = offsets.iter().sum::<f32>() / n;
-    let lower_shift = min - offsets[0];
-    let upper_shift = max - offsets[offsets.len() - 1];
-    let shift = (desired_center - packed_center)
-        .max(lower_shift)
-        .min(upper_shift);
-    offsets.into_iter().map(|v| v + shift).collect()
-}
-
 pub(in crate::shell::maps) fn plan(
     graph: &TopologyGraphDto,
     children: &nested::Children,
     viewport_w: f32,
 ) -> Layout {
-    let (positions, frames, entry_ids) = if graph.level == "estate" {
+    let (mut positions, frames, entry_ids) = if graph.level == "estate" {
         estate_plan(graph, children, viewport_w)
     } else {
         let all_links: Vec<&TopologyLinkDto> = graph.links.iter().collect();
         measure(&graph.nodes, &all_links, &graph.level, viewport_w)
     };
+    // Lines run on lanes, so the middle of everything they can meet sits on one.
+    for (i, n) in graph.nodes.iter().enumerate() {
+        if matches!(n.kind.as_str(), "vnet" | "subnet") || children.contains_key(&i) {
+            continue;
+        }
+        let icon = matches!(n.kind.as_str(), "resource" | "external");
+        let rise = if icon {
+            RESOURCE_H / 2. - SERVICE_TOP - SERVICE_SIZE / 2.
+        } else {
+            0.
+        };
+        if let Some(p) = positions.get_mut(&n.id) {
+            p.x = (p.x / route::PITCH).round() * route::PITCH;
+            p.y = ((p.y - rise) / route::PITCH).round() * route::PITCH + rise;
+        }
+    }
     let entry_set: HashSet<&str> = entry_ids.iter().map(String::as_str).collect();
     let mut bounds: HashMap<&str, Rect> = HashMap::with_capacity(graph.nodes.len());
     let nodes: Vec<Option<Tile>> = graph
@@ -1118,7 +1221,7 @@ pub(in crate::shell::maps) fn plan(
             bounds.insert(
                 n.id.as_str(),
                 if matches!(n.kind.as_str(), "resource" | "external") {
-                    service_boundary(p)
+                    service_boundary(p, n)
                 } else {
                     rect
                 },
@@ -1133,237 +1236,180 @@ pub(in crate::shell::maps) fn plan(
         })
         .collect();
 
-    // The icon sits above the centre of a service's full label box. Project
-    // its actual side port onto the opposite frame to avoid short doglegs.
-    let mut anchors: HashMap<&str, Coord> =
-        positions.iter().map(|(id, &p)| (id.as_str(), p)).collect();
-    for (&id, &rect) in &bounds {
-        if rect.bottom_exit.is_some()
-            && let Some(p) = positions.get(id)
-        {
-            anchors.insert(
-                id,
-                Coord {
-                    x: p.x,
-                    y: (rect.y1 + rect.y2) / 2.,
-                },
-            );
-        }
-    }
-
-    struct Endpoint<'a> {
-        index: usize,
-        edge_id: String,
-        is_target: bool,
-        node_id: &'a str,
-        side: Side,
-        opposite_axis: f32,
-    }
-    let mut working = Vec::with_capacity(graph.links.len());
-    let mut groups: HashMap<(&str, Side), Vec<Endpoint<'_>>> = HashMap::new();
-    for (index, l) in graph.links.iter().enumerate() {
-        let src = anchors
-            .get(l.source_id.as_str())
-            .copied()
-            .unwrap_or(Coord { x: 0., y: 0. });
-        let dst = anchors
-            .get(l.target_id.as_str())
-            .copied()
-            .unwrap_or(Coord { x: 0., y: 0. });
-        let (src_side, dst_side, dir) = connector_sides(src, dst);
-        working.push((l, src_side, dst_side, dir));
-        let edge_id = format!("relationship-{index}");
-        groups
-            .entry((l.source_id.as_str(), src_side))
-            .or_default()
-            .push(Endpoint {
-                index,
-                edge_id: edge_id.clone(),
-                is_target: false,
-                node_id: l.source_id.as_str(),
-                side: src_side,
-                opposite_axis: if matches!(src_side, Side::Left | Side::Right) {
-                    dst.y
-                } else {
-                    dst.x
-                },
-            });
-        groups
-            .entry((l.target_id.as_str(), dst_side))
-            .or_default()
-            .push(Endpoint {
-                index,
-                edge_id,
-                is_target: true,
-                node_id: l.target_id.as_str(),
-                side: dst_side,
-                opposite_axis: if matches!(dst_side, Side::Left | Side::Right) {
-                    src.y
-                } else {
-                    src.x
-                },
-            });
-    }
-
-    let mut offsets: HashMap<(usize, bool), f32> = HashMap::with_capacity(graph.links.len() * 2);
-    for mut endpoints in groups.into_values() {
-        endpoints.sort_by(|a, b| {
-            a.opposite_axis
-                .total_cmp(&b.opposite_axis)
-                .then_with(|| a.edge_id.cmp(&b.edge_id))
-                .then_with(|| a.is_target.cmp(&b.is_target))
-        });
-        let first = &endpoints[0];
-        let ep_bounds = bounds.get(first.node_id).copied();
-        let vertical = matches!(first.side, Side::Left | Side::Right);
-        let single_service =
-            endpoints.len() == 1 && ep_bounds.is_some_and(|b| b.bottom_exit.is_some());
-        let projected = if let Some(b) = ep_bounds
-            && !single_service
-        {
-            let axes: Vec<f32> = endpoints.iter().map(|e| e.opposite_axis).collect();
-            projected_port_offsets(
-                &axes,
-                if vertical { b.y1 } else { b.x1 },
-                if vertical { b.y2 } else { b.x2 },
-            )
-        } else {
-            (0..endpoints.len())
-                .map(|pos| port_offset(pos, endpoints.len()))
-                .collect()
-        };
-        for (ep, off) in endpoints.into_iter().zip(projected) {
-            offsets.insert((ep.index, ep.is_target), off);
-        }
-    }
-
-    // Collect expanded resource-group boxes so horizontal cross-group connectors
-    // route cleanly around intervening groups instead of slicing through them.
-    let mut node_owner_group: HashMap<&str, usize> = HashMap::new();
-    for (&group_idx, span) in children {
-        node_owner_group.insert(graph.nodes[group_idx].id.as_str(), group_idx);
-        for child in &graph.nodes[span.clone()] {
-            node_owner_group.insert(child.id.as_str(), group_idx);
-        }
-    }
-    let group_obstacles: Vec<(usize, Rect)> = children
-        .keys()
-        .filter_map(|&gi| {
-            let rect = *bounds.get(graph.nodes[gi].id.as_str())?;
-            Some((gi, rect))
-        })
-        .collect();
-
-    let mut detour_slot = 0usize;
-    let lines = working
-        .into_iter()
-        .enumerate()
-        .map(|(index, (l, src_side, dst_side, dir))| {
-            let src_off = offsets.get(&(index, false)).copied().unwrap_or(0.5);
-            let dst_off = offsets.get(&(index, true)).copied().unwrap_or(0.5);
-            let turn = (50. + (dst_off - 0.5) * 32. + (src_off - 0.5) * 18.).clamp(30., 70.);
-            let fraction = (turn * 10.).round() / 1000.;
-            let fallback = Rect {
-                x1: 0.,
-                y1: 0.,
-                x2: 0.,
-                y2: 0.,
-                bottom_exit: None,
-            };
-            let from = port_position(
-                bounds
-                    .get(l.source_id.as_str())
-                    .copied()
-                    .unwrap_or(fallback),
-                src_side,
-                src_off,
-            );
-            let to = port_position(
-                bounds
-                    .get(l.target_id.as_str())
-                    .copied()
-                    .unwrap_or(fallback),
-                dst_side,
-                dst_off,
-            );
-            if matches!(dir, TaxiDir::Horizontal) && !group_obstacles.is_empty() {
-                let src_g = node_owner_group.get(l.source_id.as_str()).copied();
-                let dst_g = node_owner_group.get(l.target_id.as_str()).copied();
-                let min_x = from.x.min(to.x);
-                let max_x = from.x.max(to.x);
-                let min_y = from.y.min(to.y);
-                let max_y = from.y.max(to.y);
-                let blocking: Vec<Rect> = group_obstacles
-                    .iter()
-                    .filter(|&&(gi, r)| {
-                        Some(gi) != src_g
-                            && Some(gi) != dst_g
-                            && r.x2 > min_x + 4.
-                            && r.x1 < max_x - 4.
-                            && r.y2 > min_y - 6.
-                            && r.y1 < max_y + 6.
-                    })
-                    .map(|&(_, r)| r)
-                    .collect();
-                if !blocking.is_empty() {
-                    let obs_top = blocking.iter().map(|r| r.y1).fold(f32::INFINITY, f32::min);
-                    let obs_bot = blocking
-                        .iter()
-                        .map(|r| r.y2)
-                        .fold(f32::NEG_INFINITY, f32::max);
-                    let obs_left = blocking.iter().map(|r| r.x1).fold(f32::INFINITY, f32::min);
-                    let obs_right = blocking
-                        .iter()
-                        .map(|r| r.x2)
-                        .fold(f32::NEG_INFINITY, f32::max);
-                    let stagger = (detour_slot as f32) * 8.;
-                    detour_slot += 1;
-                    let mid_y = (from.y + to.y) / 2.;
-                    let above = obs_top - 22. - stagger;
-                    let below = obs_bot + 22. + stagger;
-                    let detour_y = if (mid_y - above).abs() <= (mid_y - below).abs() {
-                        above
-                    } else {
-                        below
-                    };
-                    let (out_x, in_x) = if from.x <= to.x {
-                        (
-                            (obs_left - 20. - stagger * 0.5).max(from.x + 16.),
-                            (obs_right + 20. + stagger * 0.5).min(to.x - 16.),
-                        )
-                    } else {
-                        (
-                            (obs_right + 20. + stagger * 0.5).min(from.x - 16.),
-                            (obs_left - 20. - stagger * 0.5).max(to.x + 16.),
-                        )
-                    };
-                    return vec![
-                        from,
-                        Coord {
-                            x: out_x,
-                            y: from.y,
-                        },
-                        Coord {
-                            x: out_x,
-                            y: detour_y,
-                        },
-                        Coord {
-                            x: in_x,
-                            y: detour_y,
-                        },
-                        Coord { x: in_x, y: to.y },
-                        to,
-                    ];
-                }
-            }
-            let x = from.x + (to.x - from.x) * fraction;
-            let y = from.y + (to.y - from.y) * fraction;
-            match dir {
-                TaxiDir::Horizontal => vec![from, Coord { x, y: from.y }, Coord { x, y: to.y }, to],
-                TaxiDir::Vertical => vec![from, Coord { x: from.x, y }, Coord { x: to.x, y }, to],
-            }
-        })
-        .collect();
-
+    let lines = connectors(graph, children, &nodes, &bounds);
     Layout { nodes, lines }
+}
+
+/// The box round two others.
+pub(super) fn around(a: Tile, b: Tile) -> Tile {
+    let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+    Tile {
+        x,
+        y,
+        w: (a.x + a.w).max(b.x + b.w) - x,
+        h: (a.y + a.h).max(b.y + b.h) - y,
+        entry: a.entry,
+    }
+}
+
+/// What the router needs to know about every box, and the lines it makes.
+fn connectors(
+    graph: &TopologyGraphDto,
+    children: &nested::Children,
+    tiles: &[Option<Tile>],
+    bounds: &HashMap<&str, Rect>,
+) -> Vec<Vec<Coord>> {
+    let index: HashMap<&str, usize> = graph
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.id.as_str(), i))
+        .collect();
+    let mut owner = vec![None; graph.nodes.len()];
+    for (&group, span) in children {
+        owner[span.clone()].fill(Some(group));
+    }
+    // The frame of each open subscription comes after the nodes.
+    let mut lanes: HashMap<&str, usize> = HashMap::new();
+    let mut frames: Vec<route::Item> = vec![];
+    for lane in graph.lanes.iter().filter(|l| l.expanded) {
+        let Some(t) = graph
+            .nodes
+            .iter()
+            .zip(tiles)
+            .filter(|(n, _)| n.lane.as_deref() == Some(&lane.subscription_id))
+            .filter_map(|(_, t)| *t)
+            .reduce(around)
+        else {
+            continue;
+        };
+        let t = lane_frame(t);
+        lanes.insert(&lane.subscription_id, graph.nodes.len() + frames.len());
+        frames.push(route::Item {
+            bounds: Rect {
+                x1: t.x,
+                y1: t.y,
+                x2: t.x + t.w,
+                y2: t.y + t.h,
+                bottom_exit: None,
+            },
+            solid: vec![],
+            toll: Some(2.),
+            names: vec![Tile { h: 46., ..t }],
+            inside: vec![],
+            home: None,
+            icon: false,
+        });
+    }
+    let mut items: Vec<route::Item> = graph
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let tile = tiles[i].unwrap_or(Tile {
+                x: 0.,
+                y: 0.,
+                w: 0.,
+                h: 0.,
+                entry: false,
+            });
+            let home = n.lane.as_deref().and_then(|id| lanes.get(id)).copied();
+            let mut inside = vec![];
+            let mut at = n;
+            while let Some(&up) = at.parent_id.as_deref().and_then(|id| index.get(id)) {
+                inside.push(up);
+                at = &graph.nodes[up];
+            }
+            inside.extend(owner[i]);
+            inside.extend(home);
+            let icon = matches!(n.kind.as_str(), "resource" | "external");
+            let strip = |x: f32, y: f32, w: f32, h: f32| Tile {
+                x,
+                y,
+                w,
+                h,
+                entry: false,
+            };
+            let (toll, names) = match n.kind.as_str() {
+                "vnet" => (
+                    Some(4.),
+                    vec![strip(tile.x, tile.y - 14., name_width(n), 28.)],
+                ),
+                "subnet" => (
+                    Some(2.),
+                    vec![strip(tile.x, tile.y - 14., name_width(n), 28.)],
+                ),
+                _ if children.contains_key(&i) => {
+                    (Some(3.), vec![strip(tile.x, tile.y, tile.w, 42.)])
+                }
+                _ => (None, vec![]),
+            };
+            let solid = if toll.is_some() {
+                vec![]
+            } else if icon {
+                let mid = tile.x + tile.w / 2.;
+                let label = label_box(n);
+                let mut solid = vec![
+                    strip(
+                        mid - SERVICE_SIZE / 2.,
+                        tile.y + SERVICE_TOP,
+                        SERVICE_SIZE,
+                        SERVICE_SIZE,
+                    ),
+                    strip(
+                        mid - label.0 / 2.,
+                        tile.y + SERVICE_TOP + SERVICE_SIZE,
+                        label.0,
+                        label.1,
+                    ),
+                ];
+                if n.finding_count > 0 {
+                    solid.push(strip(mid - 54., tile.y - 6., 34., 18.));
+                }
+                solid
+            } else {
+                vec![tile]
+            };
+            route::Item {
+                bounds: bounds.get(n.id.as_str()).copied().unwrap_or(Rect {
+                    x1: tile.x,
+                    y1: tile.y,
+                    x2: tile.x + tile.w,
+                    y2: tile.y + tile.h,
+                    bottom_exit: None,
+                }),
+                solid,
+                toll,
+                names,
+                inside,
+                home,
+                icon,
+            }
+        })
+        .collect();
+    items.extend(frames);
+    let links: Vec<(usize, usize)> = graph
+        .links
+        .iter()
+        .map(|l| (index[l.source_id.as_str()], index[l.target_id.as_str()]))
+        .collect();
+    route::connect(&items, &links)
+}
+
+/// The width of a frame's name with the address beside it.
+fn name_width(n: &TopologyNodeDto) -> f32 {
+    (n.name.chars().count() + n.subtitle.chars().count()) as f32 * 6.4 + 48.
+}
+
+/// The room a service's name and second line take under its icon.
+fn label_box(n: &TopologyNodeDto) -> (f32, f32) {
+    let name = n.name.chars().count() as f32 * 6.6;
+    let detail = n.subtitle.chars().count() as f32 * 6.2;
+    let limit = RESOURCE_W - 8.;
+    let lines = if name > limit { 2. } else { 1. };
+    let lines = lines + if n.subtitle.is_empty() { 0. } else { 1. };
+    (
+        name.max(detail).min(limit) + 6.,
+        (4f32 + lines * 14.25).min(RESOURCE_H - SERVICE_TOP - SERVICE_SIZE),
+    )
 }

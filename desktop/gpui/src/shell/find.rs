@@ -90,10 +90,12 @@ impl Shell {
         }
     }
 
-    pub(super) fn open_found(&mut self, win: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_found(&mut self, map: bool, win: &mut Window, cx: &mut Context<Self>) {
         let hits = self.find_matches(cx);
-        if let Some(&hit) = hits.get(self.find_cursor).or_else(|| hits.first()) {
-            self.open_hit(hit, win, cx);
+        match hits.get(self.find_cursor).or_else(|| hits.first()) {
+            Some(&Hit::Resource(ix)) if map => self.show_on_map(ix, win, cx),
+            Some(&hit) => self.open_hit(hit, win, cx),
+            None => {}
         }
     }
 
@@ -190,7 +192,27 @@ impl Shell {
                                             .text_xs()
                                             .text_color(on_row(active, p.secondary, cx))
                                             .child(text.clone())
-                                    })),
+                                    }))
+                                    .when_some(
+                                        match hit {
+                                            Hit::Resource(ix) => Some(ix),
+                                            Hit::View(_) => None,
+                                        },
+                                        |v, ix| {
+                                            v.child(
+                                                record::map_button(
+                                                    ("find-map", ix),
+                                                    &e.rows[ix].resource.name,
+                                                    on_row(active, p.secondary, cx),
+                                                    cx,
+                                                )
+                                                .on_click(cx.listener(move |s, _, win, cx| {
+                                                    cx.stop_propagation();
+                                                    s.show_on_map(ix, win, cx)
+                                                })),
+                                            )
+                                        },
+                                    ),
                             )
                             .on_click(cx.listener(move |s, _, win, cx| s.open_hit(hit, win, cx)))
                     })

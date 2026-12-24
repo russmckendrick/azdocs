@@ -5,12 +5,12 @@ use super::page::Rung;
 /// Approximate rendered width. Character count rather than a measured advance,
 /// because the rasteriser resolves fonts from the system database and the
 /// emitter cannot know which face will actually be used.
-pub(crate) fn text_width(value: &str, font_px: f64) -> f64 {
+pub fn text_width(value: &str, font_px: f64) -> f64 {
     value.chars().count() as f64 * font_px * 0.55
 }
 
 /// Shorten to fit `limit` pixels, marking the cut.
-pub(crate) fn ellipsize(value: &str, font_px: f64, limit: f64) -> String {
+pub fn ellipsize(value: &str, font_px: f64, limit: f64) -> String {
     if text_width(value, font_px) <= limit {
         return value.to_owned();
     }
@@ -81,7 +81,7 @@ pub(crate) fn wrap_label(value: &str, rung: &Rung) -> Vec<String> {
 /// Chunking by character count split "Log Analytics Workspace" into
 /// "Log Analytics W" / "orkspace"; Azure type names are prose and hyphenated
 /// resource names have natural break points, so both are honoured.
-pub(crate) fn wrap_to_width(value: &str, font_px: f64, width: f64, lines: usize) -> Vec<String> {
+pub fn wrap_to_width(value: &str, font_px: f64, width: f64, lines: usize) -> Vec<String> {
     let width = width.max(font_px);
     if text_width(value, font_px) <= width {
         return vec![value.to_owned()];

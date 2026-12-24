@@ -2,8 +2,8 @@ use super::*;
 
 pub(in crate::shell::maps) struct SubscriptionFrame {
     pub(in crate::shell::maps) bounds: Tile,
-    lane: usize,
-    summary: String,
+    pub(in crate::shell::maps) lane: usize,
+    pub(in crate::shell::maps) summary: String,
 }
 
 fn summary(groups: usize, resources: usize, w: &Labels) -> String {
@@ -68,14 +68,7 @@ pub(in crate::shell::maps) fn frames(
         }
         bounds
             .entry(id)
-            .and_modify(|b| {
-                let right = (b.x + b.w).max(t.x + t.w);
-                let base = (b.y + b.h).max(t.y + t.h);
-                b.x = b.x.min(t.x);
-                b.y = b.y.min(t.y);
-                b.w = right - b.x;
-                b.h = base - b.y;
-            })
+            .and_modify(|b| *b = layout::around(*b, *t))
             .or_insert(*t);
     }
     graph
@@ -85,14 +78,7 @@ pub(in crate::shell::maps) fn frames(
         .filter(|(_, l)| l.expanded)
         .map(|(lane, l)| {
             let bounds = if let Some(t) = bounds.get(l.subscription_id.as_str()) {
-                let width = (t.w + 36.).max(320.);
-                Tile {
-                    x: t.x + (t.w - width) / 2.,
-                    y: t.y - 62.,
-                    w: width,
-                    h: t.h + 80.,
-                    entry: true,
-                }
+                layout::lane_frame(*t)
             } else {
                 // Hiding unconnected groups can leave an entire subscription empty.
                 // Retain its heading so it can still be collapsed.
@@ -174,6 +160,7 @@ impl Maps {
         stage: Stateful<Div>,
         scene: &Scene,
         cam: Camera,
+        lit: Option<&focus::Lit>,
         labels: &mut Vec<AnyElement>,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
@@ -214,7 +201,7 @@ impl Maps {
                 .left(pt.x + px(3.))
                 .top(pt.y + px(3.))
                 .w(px(width - 6.))
-                .h(px((53. * cam.z - 6.).min(60.)))
+                .h(px((layout::LANE_TOP * cam.z - 22.).clamp(20., 46.)))
                 .px_3()
                 .gap_2()
                 .rounded(px(13.))
@@ -252,6 +239,11 @@ impl Maps {
                 continue;
             };
             let n = &scene.graph.nodes[i];
+            let shade = if lit.is_none_or(|l| l.nodes[i]) {
+                1.
+            } else {
+                focus::DIM
+            };
             let pt = cam.point(b.x, b.y);
             let width = b.w * cam.z;
             stage = stage.child(
@@ -262,6 +254,7 @@ impl Maps {
                     .w(px(width))
                     .h(px(b.h * cam.z))
                     .rounded(px(12.))
+                    .opacity(shade)
                     .bg(p.graph_canvas)
                     .border(if self.active == Some(i) { px(2.) } else { HAIR })
                     .border_color(if self.active == Some(i) {
@@ -279,6 +272,7 @@ impl Maps {
                 .role(Role::Button)
                 .aria_label(n.name.clone())
                 .absolute()
+                .opacity(shade)
                 .left(pt.x + px(2.))
                 .top(pt.y + px(2.))
                 .w(px(width - 4.))

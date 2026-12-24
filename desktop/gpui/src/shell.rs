@@ -174,7 +174,9 @@ impl Shell {
                             s.find_scroll.scroll_to_item(0, ScrollStrategy::Top);
                             cx.notify();
                         }
-                        InputEvent::PressEnter { .. } => s.open_found(win, cx),
+                        InputEvent::PressEnter { secondary, .. } => {
+                            s.open_found(*secondary, win, cx)
+                        }
                         _ => {}
                     }
                 }
@@ -280,7 +282,14 @@ impl Shell {
                             &queries,
                             window,
                             |s, _, event: &queries::QueryResource, win, cx| {
-                                s.open_resource(&event.0, win, cx)
+                                let row = s
+                                    .workspace
+                                    .as_ref()
+                                    .and_then(|ws| ws.estate.row_index(&event.id));
+                                match row {
+                                    Some(ix) if event.map => s.show_on_map(ix, win, cx),
+                                    _ => s.open_resource(&event.id, win, cx),
+                                }
                             },
                         );
                         let snap = estate.snapshot();
@@ -599,6 +608,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
         let pane = self.pane(window);
+        let focused = self.map_focused(cx);
         if let Some(glass) = &mut self.glass {
             glass.place(pane, cx.theme().mode.is_dark(), window);
         }
@@ -699,8 +709,10 @@ impl Render for Shell {
                     s.focus.focus(w, cx);
                 }
             }))
-            .child(self.sidebar(self.compact(window), window, cx))
-            .child(self.sheet(window, cx))
+            .when(!focused, |v| {
+                v.child(self.sidebar(self.compact(window), window, cx))
+            })
+            .child(self.sheet(focused, window, cx))
             .when_some(
                 self.workspace.as_ref().filter(|_| self.finding),
                 |root, ws| root.child(self.find_panel(ws, cx)),
@@ -709,15 +721,26 @@ impl Render for Shell {
 }
 
 impl Shell {
+    /// The map has the whole window.
+    fn map_focused(&self, cx: &App) -> bool {
+        self.route == Route::Explore
+            && self
+                .workspace
+                .as_ref()
+                .is_some_and(|ws| ws.maps.read(cx).focused())
+    }
+
     /// Everything beside the sidebar.
-    fn sheet(&self, window: &Window, cx: &Context<Self>) -> Div {
+    fn sheet(&self, focused: bool, window: &Window, cx: &Context<Self>) -> Div {
         let p = palette(cx);
         let sheet = v_flex()
             .flex_1()
             .min_w_0()
             .min_h_0()
             .bg(p.canvas)
-            .child(self.header(window, cx))
+            .when(!focused, |v| v.child(self.header(window, cx)))
+            // With no toolbar, a message above would be under the window's buttons.
+            .when(focused, |v| v.child(self.body(cx)))
             .when_some(self.error.as_ref(), |v, error| {
                 let close = Button::new("dismiss-error")
                     .ghost()
@@ -740,7 +763,7 @@ impl Shell {
                     }));
                 v.child(self.banner(IconName::Info, p.accent, text, close, cx))
             })
-            .child(self.body(cx))
+            .when(!focused, |v| v.child(self.body(cx)))
             .child(self.activity.clone());
         #[cfg(feature = "dev-stats")]
         let sheet = sheet.children(self.pacing.clone().map(|meter| {
@@ -759,6 +782,15 @@ impl Shell {
 }
 
 impl Shell {
+    /// A line above the workspace that something worked, or did not.
+    fn tell(&mut self, text: String, cx: &mut Context<Self>) {
+        self.notice = Some(text);
+        cx.notify();
+    }
+    fn fail(&mut self, text: String, cx: &mut Context<Self>) {
+        self.error = Some(text);
+        cx.notify();
+    }
     fn jump(&mut self, event: record::Jump, win: &mut Window, cx: &mut Context<Self>) {
         use record::Jump;
         let Some(ws) = &self.workspace else { return };
@@ -770,6 +802,10 @@ impl Shell {
             if let Some(ws) = &self.workspace {
                 ws.reviews[0].update(cx, |s, cx| s.open_occurrence(i, win, cx));
             }
+            return;
+        }
+        if let Jump::Map(i) = event {
+            self.show_on_map(i, win, cx);
             return;
         }
         let (Jump::Resource(i) | Jump::Network(i) | Jump::Changes(i)) = event else {
@@ -789,6 +825,16 @@ impl Shell {
                 ws.reviews[2].update(cx, |s, cx| s.focus_resource_id(id, win, cx));
             }
         }
+    }
+    /// Opens the map where this resource is drawn.
+    fn show_on_map(&mut self, ix: usize, win: &mut Window, cx: &mut Context<Self>) {
+        self.finding = false;
+        // Back must return to what was in view, so record that before the map moves.
+        self.change_route(Route::Explore, cx);
+        if let Some(ws) = &self.workspace {
+            ws.maps.update(cx, |m, cx| m.show_resource(ix, cx));
+        }
+        self.activate(win, cx);
     }
     fn open_resource(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.finding = false;
